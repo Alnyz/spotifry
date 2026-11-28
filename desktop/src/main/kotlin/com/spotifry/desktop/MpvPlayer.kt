@@ -342,7 +342,9 @@ class MpvPlayer(
         }
         if (into == null) wants = false
         freshMpv()
-        if (loaded && !ended) startAt(at)
+        // the song was handed to the old mpv (maybe not started yet): the new one gets it too; still being looked up, it
+        // goes to the new one when found
+        if (playingUrl != null && !ended) startAt(if (loaded) at else pendingStart)
         _position.value = at
         publish()
     }
@@ -616,6 +618,8 @@ class MpvPlayer(
         if (voice == null) letGo("another song")
         // in Discord the last song's sound still waiting to be sent goes at once; through a join the voice is already new
         if (voice == null && mixer != null) freshMpv()
+        // set again once this song is handed to mpv
+        if (voice == null) playingUrl = null
         index = i
         order = if (!shuffle) null else order?.let { o -> o.indexOf(i).takeIf { it >= 0 }?.let(o::drop) } ?: newOrder()
         loaded = voice != null; buffering = voice == null; failed = false; ended = false

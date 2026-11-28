@@ -37,6 +37,7 @@ class MpvPlayerTest {
             if (song.id.startsWith("radio:")) throw AssertionError("a station is never looked up")
             if (song.id.startsWith("bad")) throw java.io.FileNotFoundException("no audio")
             if (song.id == "slow") kotlinx.coroutines.delay(1_500) // a link that takes a while, like YouTube's
+            slowServer?.let { if (song.id == "late") return ResolvedStream("http://127.0.0.1:${it.address.port}/late.wav", "audio/wav", 0, Long.MAX_VALUE) }
             return ResolvedStream(File(dir, "${song.id}.wav").path, "audio/wav", 0, Long.MAX_VALUE)
         }
     }
@@ -47,7 +48,10 @@ class MpvPlayerTest {
         player = MpvPlayer(StreamResolver(source, scope), scope, File(dir, "last.json"), listOf("--ao=null"))
     }
 
-    @After fun tearDown() { player?.close(); dir.deleteRecursively() }
+    /** Answers 1.5 s late, like the app's local copy of a song still coming in: mpv has the link but hasn't started. */
+    private var slowServer: com.sun.net.httpserver.HttpServer? = null
+
+    @After fun tearDown() { player?.close(); slowServer?.stop(0); dir.deleteRecursively() }
 
     private fun silence(seconds: Int): ByteArray {
         val rate = 8000; val data = ByteArray(rate * seconds * 2)
@@ -511,5 +515,41 @@ class MpvPlayerTest {
         pull(mixer, 400)
         assertEquals("silent part heard after the jump", 0, pull(mixer, 600))
         assertTrue("time follows the jump: ${p.position.value}", p.position.value in 19_500..22_500)
+    }
+
+    /** /play brings the bot in while the song is still being looked up: once it's found, Discord hears it. */
+    @Test fun joinWhileStillLookingUpIsHeard() {
+        File(dir, "slow.wav").writeBytes(tone(8))
+        val p = player!!
+        p.playList(listOf(Song("slow", "Slow", "A", 8, null)), 0)
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        assertTrue("heard in Discord", pull(mixer, 4000) > 1000)
+    }
+
+    /** /play brings the bot in just after the song started on the speakers: Discord hears it from there. */
+    @Test fun joinJustAfterStartIsHeard() {
+        File(dir, "slow.wav").writeBytes(tone(8))
+        val p = player!!
+        p.playList(listOf(Song("slow", "Slow", "A", 8, null)), 0)
+        wait("the song to play") { p.state.first { it.isPlaying } }
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        assertTrue("heard in Discord", pull(mixer, 3000) > 1000)
+    }
+
+    /** The bot comes in after mpv was handed the song but before it started: Discord still gets the song. */
+    @Test fun joinWhileMpvStartsIsHeard() {
+        val wav = tone(8)
+        slowServer = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 4).apply {
+            createContext("/") { ex -> Thread.sleep(1_500); ex.sendResponseHeaders(200, wav.size.toLong()); ex.responseBody.use { it.write(wav) } }
+            start()
+        }
+        val p = player!!
+        p.playList(listOf(Song("late", "Late", "A", 8, null)), 0)
+        Thread.sleep(400)
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        assertTrue("heard in Discord", pull(mixer, 5000) > 1000)
     }
 }
