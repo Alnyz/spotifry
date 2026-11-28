@@ -22,6 +22,7 @@ import java.io.File
 const val HOME_PICTURE_KEY = "desktop_home_picture"
 const val KEEP_IN_TRAY_KEY = "desktop_keep_in_tray"
 const val DISCORD_KEY = "desktop_discord_presence"
+const val DISCORD_BOT_KEY = "desktop_discord_bot"
 const val APP_VERSION = "desktop-1.4.1"
 /** The same version as gradle/libs.versions.toml, for the About line. */
 const val NEWPIPE_VERSION = "v0.26.5"
@@ -71,6 +72,10 @@ class Library(
     /** The playing song shows on your Discord profile. Off by default: others see it. */
     val discord = kotlinx.coroutines.flow.MutableStateFlow(prefs.getBoolean(DISCORD_KEY, false))
     fun setDiscord(on: Boolean) { prefs.edit().putBoolean(DISCORD_KEY, on).apply(); discord.value = on }
+
+    /** Your own Discord bot is on: it starts with the app. Its token is kept apart, in [com.spotifry.desktop.bot.BotTokenStore]. */
+    val discordBot = kotlinx.coroutines.flow.MutableStateFlow(prefs.getBoolean(DISCORD_BOT_KEY, false))
+    fun setDiscordBot(on: Boolean) { prefs.edit().putBoolean(DISCORD_BOT_KEY, on).apply(); discordBot.value = on }
 
     val recorder = PlayRecorder(history, listenLog) { id -> db.plays().count(id, System.currentTimeMillis()) }
 
