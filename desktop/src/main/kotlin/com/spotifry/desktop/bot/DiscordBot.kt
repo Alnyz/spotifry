@@ -86,6 +86,20 @@ fun failureText(e: Throwable): String {
     }
 }
 
+/** A value fetched until it is found once: while [fetch] fails, it is tried again at most every [every] ms. */
+internal class FoundOnce<T : Any>(private val every: Long, private val now: () -> Long = System::currentTimeMillis, private val fetch: () -> T) {
+    @Volatile private var value: T? = null
+    private var tried: Long? = null
+
+    @Synchronized fun get(): T? {
+        value?.let { return it }
+        val t = now()
+        tried?.let { if (t - it < every) return null }
+        tried = t
+        return runCatching(fetch).onFailure { System.err.println("discord bot: owner unknown: ${it.message}") }.getOrNull()?.also { value = it }
+    }
+}
+
 /** Discord closed the login with 4014: the bot asked for the members intent without having it turned on. */
 internal fun refusedIntent(e: Throwable): Boolean =
     generateSequence(e) { it.cause }.any { it.message?.let { m -> "4014" in m || m.contains("disallowed intent", ignoreCase = true) } == true }
@@ -265,13 +279,14 @@ private fun jdaConnection(token: String, bot: DiscordBot, members: Boolean): Bot
     }
     val ready = jda!!
     listener.jda = ready
-    val owners = runCatching {
+    // a lookup that failed is tried again on a later command, so a hiccup at start can't lock the owner out
+    val owners = FoundOnce(every = 30_000) {
         val info = ready.retrieveApplicationInfo().complete()
         info.team?.members?.map { it.user.id }?.toSet() ?: setOf(info.owner.id)
-    }.onFailure { System.err.println("discord bot: owner unknown: ${it.message}") }.getOrDefault(emptySet())
+    }.also { it.get() }
     return object : BotConnection {
         override val name: String = ready.selfUser.name
-        override val owners = owners
+        override val owners get() = owners.get() ?: emptySet()
         override val membersIntent = members
 
         override fun servers() = ready.guilds.map { g ->

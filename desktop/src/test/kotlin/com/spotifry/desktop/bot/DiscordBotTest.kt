@@ -184,4 +184,17 @@ class DiscordBotTest {
         b.stop()
         assertEquals(BotStatus.Failed("Paste your bot's token first."), b.status.value)
     }
+
+    /** A failed owner lookup is tried again later, not kept as "nobody": the owner can't be locked out. */
+    @Test fun ownerLookupRetries() {
+        var clock = 0L
+        var calls = 0
+        var up = false
+        val owners = FoundOnce(every = 30_000, now = { clock }) { calls++; if (up) setOf("me") else throw java.io.IOException("offline") }
+        assertEquals(null, owners.get())
+        up = true
+        clock = 10_000; assertEquals(null, owners.get()); assertEquals(1, calls) // not again so soon
+        clock = 31_000; assertEquals(setOf("me"), owners.get())
+        clock = 99_000; assertEquals(setOf("me"), owners.get()); assertEquals(2, calls) // found: kept
+    }
 }

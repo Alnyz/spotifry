@@ -217,4 +217,11 @@ class BotCommandsTest {
         assertEquals("Sari", commands.addedBy("f"))
         assertEquals("1. Hujan Pagi · Kala Biru · added by Sari", text(commands.queue(friend)).lines()[1])
     }
+
+    /** The voice list only limits where /play brings the bot: next to it, friends can always add songs. */
+    @Test fun unlistedVoiceAllowedWhereTheBotIs() = runBlocking {
+        rules = rules.copy(onlyChannels = listOf(Named("general", "general"), Named("lobby", "Lobby")))
+        player.set(emptyList(), playing = false)
+        assertEquals(Reply.Text("Playing **Hujan Pagi** by Kala Biru"), commands.play(friend, "hujan pagi"))
+    }
 }

@@ -61,7 +61,8 @@ class BotCommands(
                 val first = r.onlyChannels!!.first { it.id in existing }
                 return Reply.Text("I only answer in #${first.name}.", private = true)
             }
-            if (act == Act.PLAY || act == Act.PLAYLIST) {
+            // the voice list limits where /play brings the bot; next to it, anyone may add songs
+            if ((act == Act.PLAY || act == Act.PLAYLIST) && place() == null) {
                 val voice = r.onlyChannels.orEmpty().filter { it.id in existing && voiceName(c.serverId, it.id) != null }
                 if (voice.isNotEmpty() && c.voiceChannelId != null && voice.none { it.id == c.voiceChannelId })
                     return Reply.Text("I can't play in ${c.voiceChannelName}.", private = true)
