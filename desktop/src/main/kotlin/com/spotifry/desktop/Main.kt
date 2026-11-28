@@ -44,6 +44,7 @@ import okhttp3.OkHttpClient
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.localization.Localization
 import java.io.File
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /** Where the desktop app keeps its files: $XDG_DATA_HOME/spotifry, else ~/.local/share/spotifry; %APPDATA%\spotifry on Windows. */
@@ -78,6 +79,8 @@ class Services(
     var quit: () -> Unit = {}
     /** Media keys and the desktop's player widget; null without a D-Bus session. */
     var mpris: Mpris? = null
+    /** Your own Discord bot; null in tests that have none. */
+    var discordBot: com.spotifry.desktop.bot.DiscordBot? = null
 
     /** Songs from the picked artists, kept for the run so Home doesn't reshuffle. */
     val artistSongs = com.spotifry.music.data.ArtistSongs(source)
@@ -132,8 +135,10 @@ fun productionServices(): Services {
     // headphones and speakers keep their own sound, when that is on: the set follows the output as it changes
     val output = SoundOutputWatch(scope).output
     scope.launch {
-        kotlinx.coroutines.flow.combine(output, settings.perDevice, ::Pair).collect { (o, on) ->
-            if (o != null && on) settings.useSoundSet(if (o.headphones) com.spotifry.music.data.Settings.HEADPHONES else com.spotifry.music.data.Settings.SPEAKER)
+        kotlinx.coroutines.flow.combine(output, settings.perDevice, player.inDiscord) { o, on, discord -> Triple(o, on, discord) }.collect { (o, on, discord) ->
+            // in Discord the listeners hear it on their own devices: the speakers' set, not your headphones'
+            if (on && discord) settings.useSoundSet(com.spotifry.music.data.Settings.SPEAKER)
+            else if (o != null && on) settings.useSoundSet(if (o.headphones) com.spotifry.music.data.Settings.HEADPHONES else com.spotifry.music.data.Settings.SPEAKER)
         }
     }
     scope.launch(Dispatchers.IO) {
@@ -160,8 +165,28 @@ fun productionServices(): Services {
     library.updates.checkDaily()
     // media keys and the desktop's player widget go through D-Bus, which only Linux has
     if (Platform.isLinux) services.mpris = Mpris.start(player, scope, player::setVolume, raise = { services.raise() }, quit = { services.quit() })
+    // your own Discord bot: on with the switch; while it is in a voice channel the speakers' sound set is used, as the bot's listeners don't wear your headphones
+    val bot = com.spotifry.desktop.bot.DiscordBot(
+        com.spotifry.desktop.bot.BotTokenStore(File(dir, "discord-bot.token")),
+        com.spotifry.desktop.bot.BotCommands(player, source::search, playlists = {
+            val saved = "Saved songs" to suspend { library.db.songs().observeSaved().first().map { it.toSong() } }
+            listOf(saved) + library.db.playlists().observePlaylists().first().map { p -> p.name to suspend { library.db.playlists().observeSongs(p.id).first().map { it.toSong() } } }
+        }, place = { services.discordBot?.place }),
+        playInto = player::playInto, scope = scope,
+    )
+    scope.launch { library.discordBot.collect { if (it) bot.start() else bot.stop() } }
+    // a start that failed turns the switch back off; its reason stays on screen
+    scope.launch { bot.status.collect { if (it is com.spotifry.desktop.bot.BotStatus.Failed) library.setDiscordBot(false) } }
+    services.discordBot = bot
     if (DISCORD_APP_ID.isNotEmpty()) scope.discordPresence(player, library.discord)
     return services
+}
+
+/** The voice channel your bot plays into, or null when it is in none. */
+@androidx.compose.runtime.Composable
+fun discordChannel(services: Services): String? {
+    val status = services.discordBot?.status ?: return null
+    return (status.collectAsState().value as? com.spotifry.desktop.bot.BotStatus.InVoice)?.channel
 }
 
 /** The app's messages also go to last.log, written anew each start: opened from a menu, it has no terminal to show them. */

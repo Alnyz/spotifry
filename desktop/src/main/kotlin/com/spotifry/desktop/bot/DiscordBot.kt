@@ -65,7 +65,7 @@ fun failureText(e: Throwable): String {
  * the player's sound goes there ([playInto]) instead of the speakers.
  */
 class DiscordBot(
-    private val tokens: BotTokenStore,
+    val tokens: BotTokenStore,
     private val commands: BotCommands,
     private val playInto: (PcmMixer?) -> Unit,
     private val scope: CoroutineScope,
@@ -102,11 +102,13 @@ class DiscordBot(
     }
 
     fun stop(): Unit = synchronized(lock) {
+        val running = connection != null || starting?.isActive == true
         starting?.cancel(); starting = null
         if (place != null) left()
         connection?.let { runCatching { it.close() } }
         connection = null
-        _status.value = BotStatus.Off
+        // a failed start's reason stays on screen when the switch goes off
+        if (running || _status.value !is BotStatus.Failed) _status.value = BotStatus.Off
     }
 
     // ---- called by the connection

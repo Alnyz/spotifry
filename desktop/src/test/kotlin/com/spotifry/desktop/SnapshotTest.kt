@@ -313,4 +313,34 @@ class SnapshotTest {
             scene.close()
         }
     }
+
+    /** Settings, Sound: the Discord section with the bot in a voice channel, and the same with no token yet. */
+    @Test fun discordBot() {
+        val lib = library()
+        lib.prefs.edit().putString("desktop_settings_group", "Sound").apply()
+        lib.setDiscordBot(true)
+        val tokens = com.spotifry.desktop.bot.BotTokenStore(File.createTempFile("bot", ".token").also { it.delete() })
+        fun bot(s: Services) = com.spotifry.desktop.bot.DiscordBot(tokens, com.spotifry.desktop.bot.BotCommands(fakePlayer, { emptyList() }, { emptyList() }, { null }), {}, s.scope,
+            connect = { _, _ -> object : com.spotifry.desktop.bot.BotConnection { override val name = "Spotifry Test"; override fun close() {} } })
+        shoot("settings-discord-empty", Route.Settings, lib, height = 2600) { it.discordBot = bot(it) }
+        tokens.write("MTU3NjI3NzIzNjk3MTk5OTM0Mw.Gx.y")
+        shoot("settings-discord", Route.Settings, lib, height = 2600) { s ->
+            val b = bot(s)
+            b.start()
+            kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(5_000) { b.status.first { it is com.spotifry.desktop.bot.BotStatus.Online } } }
+            b.joined(com.spotifry.desktop.bot.BotPlace("srv", "Spotifry Kitchen", "jam", "Jamming"), com.spotifry.desktop.bot.PcmMixer(), 3)
+            s.discordBot = b
+        }
+        // Now playing: where the sound goes, and the volume handed to Discord
+        val services = Services(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO), fakeSource, lib, fakePlayer, setVolume = {})
+        services.discordBot = bot(services).also { b ->
+            b.start(); kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(5_000) { b.status.first { it is com.spotifry.desktop.bot.BotStatus.Online } } }
+            b.joined(com.spotifry.desktop.bot.BotPlace("srv", "Spotifry Kitchen", "jam", "Jamming"), com.spotifry.desktop.bot.PcmMixer(), 3)
+        }
+        val scene = ImageComposeScene(1280, 800, Density(1f)) { SpotifryTheme { App(services, startNowPlaying = true) } }
+        var t = 0L
+        repeat(60) { scene.render(t); t += 50_000_000; Thread.sleep(25) }
+        File("build/snapshots").apply { mkdirs() }.resolve("nowplaying-discord.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        scene.close()
+    }
 }

@@ -94,4 +94,13 @@ class DiscordBotTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun unused(): MusicPlayer = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(MusicPlayer::class.java)) { _, _, _ -> throw AssertionError("not used") } as MusicPlayer
+
+    /** The switch going off after a failed start (the app does that) keeps the reason on screen. */
+    @Test fun failureStaysWhenSwitchedOff() {
+        val b = bot()
+        b.start()
+        waitFor(b) { it is BotStatus.Failed }
+        b.stop()
+        assertEquals(BotStatus.Failed("Paste your bot's token first."), b.status.value)
+    }
 }

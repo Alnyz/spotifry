@@ -167,7 +167,9 @@ fun PlayerBar(services: Services, state: PlayerUiState, haze: dev.chrisbanes.haz
             Spacer(Modifier.width(6.dp))
             Icon(Icons.Volume, "Volume", Modifier.size(20.dp), tint = Palette.ink2)
             var volume by remember { mutableStateOf(100f) }
-            Track(volume, 100f, Palette.ink2, { volume = it; services.setVolume(it.toInt()) }, {}, Modifier.padding(start = 8.dp).width(110.dp))
+            // in Discord each listener sets the bot's volume for themselves
+            if (discordChannel(services) != null) Tip("Set the bot's volume in Discord") { Track(100f, 100f, Palette.ink2.copy(alpha = 0.35f), {}, {}, Modifier.padding(start = 8.dp).width(110.dp)) }
+            else Track(volume, 100f, Palette.ink2, { volume = it; services.setVolume(it.toInt()) }, {}, Modifier.padding(start = 8.dp).width(110.dp))
         }
     }
 }

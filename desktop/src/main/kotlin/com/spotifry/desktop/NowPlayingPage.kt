@@ -89,7 +89,7 @@ fun NowPlayingPage(services: Services, state: com.spotifry.music.player.PlayerUi
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(Icons.Wave, null, Modifier.size(15.dp), tint = Palette.accent)
-                        Text(state.from?.let { "Playing from $it" } ?: "Now playing", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.ink, maxLines = 1)
+                        Text(discordChannel(services)?.let { "Discord · $it" } ?: state.from?.let { "Playing from $it" } ?: "Now playing", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.ink, maxLines = 1)
                     }
                     // under the pill, not beside the artist (whose name length moves it); the height is kept while the sound isn't known yet
                     // a click opens the Sound path panel, in the queue's place

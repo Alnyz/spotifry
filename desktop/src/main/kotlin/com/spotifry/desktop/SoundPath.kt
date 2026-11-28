@@ -225,7 +225,7 @@ fun SoundPathPanel(services: Services, width: Dp, onClose: () -> Unit, onEqualiz
             Text("Sound path", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = Palette.ink, modifier = Modifier.weight(1f))
             Tip("Close") { Box(Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) { Text("×", fontSize = 22.sp, color = Palette.ink2) } }
         }
-        Text("Every step from the song to your speakers, live.", fontSize = 13.5.sp, color = Palette.ink2, modifier = Modifier.padding(top = 2.dp, end = 12.dp))
+        Text(discordChannel(services)?.let { "Discord · $it: friends hear it there, this computer stays silent." } ?: "Every step from the song to your speakers, live.", fontSize = 13.5.sp, color = Palette.ink2, modifier = Modifier.padding(top = 2.dp, end = 12.dp))
         Column(Modifier.padding(top = 14.dp, end = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.surface).border(1.dp, Palette.line, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(androidx.compose.ui.text.buildAnnotatedString {
                 pushStyle(androidx.compose.ui.text.SpanStyle(color = Palette.ink2, fontWeight = FontWeight.SemiBold)); append("Bit-perfect: "); pop()
