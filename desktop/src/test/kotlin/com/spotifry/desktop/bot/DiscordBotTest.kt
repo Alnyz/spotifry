@@ -26,11 +26,92 @@ class DiscordBotTest {
     private var closes = 0
     private var fail: Throwable? = null
 
-    private fun bot() = DiscordBot(tokens, commands, playInto = { outputs += it }, scope = scope, connect = { _, _ ->
+    private var pauses = 0
+    private val joins = mutableListOf<String>()
+    private val kitchen = BotServer("srv", "Spotifry Kitchen", listOf(Named("music", "music")), listOf(Named("jam", "Jamming"), Named("lobby", "Lobby")), listOf(Named("dj", "DJ")))
+
+    private fun bot() = DiscordBot(tokens, commands, playInto = { outputs += it }, scope = scope, rules = BotRulesStore(File(dir, "discord-bot-rules.json")), pause = { pauses++ }, connect = { _, _ ->
         connects++
         fail?.let { throw it }
-        object : BotConnection { override val name = "Spotifry Test"; override fun close() { closes++ } }
+        object : BotConnection {
+            override val name = "Spotifry Test"
+            override val owners = setOf("me")
+            override fun close() { closes++ }
+            override fun servers() = listOf(kitchen)
+            override fun join(serverId: String, channelId: String): BotPlace {
+                joins += channelId
+                return BotPlace(serverId, "Spotifry Kitchen", channelId, kitchen.voice.first { it.id == channelId }.name)
+            }
+        }
     })
+
+    private fun online(): DiscordBot {
+        tokens.write("MTU3NjI3NzIzNjk3MTk5OTM0Mw.x.y")
+        return bot().also { it.start(); waitFor(it) { s -> s is BotStatus.Online } }
+    }
+
+    @Test fun joinFromAppIsQuiet() {
+        val b = online()
+        b.joinQuietly("srv", "jam")
+        assertEquals(listOf("jam"), joins)
+        assertTrue(outputs.single() != null)
+        assertEquals(1, pauses)
+        assertEquals("jam", b.place?.channelId)
+        assertEquals(BotStatus.InVoice("Spotifry Test", "Jamming", 0), b.status.value)
+    }
+
+    @Test fun moveToIsQuiet() {
+        val b = online()
+        b.joinQuietly("srv", "jam")
+        b.moveTo("lobby")
+        assertEquals(listOf("jam", "lobby"), joins)
+        assertEquals(1, outputs.size)
+        assertEquals(2, pauses)
+        assertEquals("Lobby", b.place?.channelName)
+    }
+
+    @Test fun dragIsAQuietMove() {
+        val b = online()
+        b.joined(BotPlace("srv", "Spotifry Kitchen", "jam", "Jamming"), PcmMixer(), 2)
+        b.moved(BotPlace("srv", "Spotifry Kitchen", "lobby", "Lobby"))
+        assertTrue(outputs.none { it == null })
+        assertEquals(1, pauses)
+        assertEquals("lobby", b.place?.channelId)
+        assertEquals(BotStatus.InVoice("Spotifry Test", "Lobby", 2), b.status.value)
+    }
+
+    @Test fun kickStillLeaves() {
+        val b = online()
+        b.joined(BotPlace("srv", "Spotifry Kitchen", "jam", "Jamming"), PcmMixer(), 2)
+        b.left()
+        assertEquals(null, outputs.last())
+        assertEquals(null, b.place)
+        assertEquals(BotStatus.Online("Spotifry Test"), b.status.value)
+    }
+
+    @Test fun leaveVoiceFromApp() {
+        val b = online()
+        b.joinQuietly("srv", "jam")
+        b.leaveVoice()
+        assertEquals(null, outputs.last()); assertEquals(null, b.place)
+    }
+
+    @Test fun ownersFromConnection() {
+        val b = bot()
+        assertEquals(emptySet<String>(), b.owners)
+        tokens.write("MTU3NjI3NzIzNjk3MTk5OTM0Mw.x.y")
+        b.start(); waitFor(b) { it is BotStatus.Online }
+        assertEquals(setOf("me"), b.owners)
+        assertEquals(listOf(kitchen), b.servers.value)
+        b.stop()
+        assertEquals(emptyList<BotServer>(), b.servers.value)
+    }
+
+    @Test fun intentRefusalSeen() {
+        assertTrue(refusedIntent(IllegalStateException("Was shutdown trying to await status.\nReason: You tried turning on an intent you aren't allowed to use. For more information check https://jda.wiki/using-jda/troubleshooting/#im-getting-closecode4014-disallowed-intents")))
+        assertTrue(!refusedIntent(IllegalStateException("Was shutdown trying to await status.\nReason: User requested shutdown")))
+        assertTrue(!refusedIntent(InvalidTokenException()))
+    }
 
     private fun waitFor(b: DiscordBot, what: (BotStatus) -> Boolean) = runBlocking { withTimeout(5_000) { b.status.first(what) } }
 

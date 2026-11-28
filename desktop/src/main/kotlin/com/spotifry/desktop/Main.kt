@@ -173,6 +173,7 @@ fun productionServices(): Services {
             listOf(saved) + library.db.playlists().observePlaylists().first().map { p -> p.name to suspend { library.db.playlists().observeSongs(p.id).first().map { it.toSong() } } }
         }, place = { services.discordBot?.place }),
         playInto = player::playInto, scope = scope,
+        rules = com.spotifry.desktop.bot.BotRulesStore(File(dir, "discord-bot-rules.json")), pause = player::pause,
     )
     scope.launch { library.discordBot.collect { if (it) bot.start() else bot.stop() } }
     // a start that failed turns the switch back off; its reason stays on screen

@@ -11,10 +11,18 @@ import net.dv8tion.jda.api.JDA
 import net.dv8tion.jda.api.JDABuilder
 import net.dv8tion.jda.api.audio.AudioModuleConfig
 import net.dv8tion.jda.api.audio.AudioSendHandler
+import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.audio.dave.DaveSessionFactory
 import net.dv8tion.jda.api.entities.Guild
+import net.dv8tion.jda.api.entities.Member
 import net.dv8tion.jda.api.entities.channel.middleman.AudioChannel
+import net.dv8tion.jda.api.events.GenericEvent
+import net.dv8tion.jda.api.events.channel.GenericChannelEvent
+import net.dv8tion.jda.api.events.guild.GuildJoinEvent
+import net.dv8tion.jda.api.events.guild.GuildLeaveEvent
 import net.dv8tion.jda.api.events.guild.GuildReadyEvent
+import net.dv8tion.jda.api.events.guild.override.GenericPermissionOverrideEvent
+import net.dv8tion.jda.api.events.role.GenericRoleEvent
 import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent
 import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent
@@ -41,9 +49,27 @@ sealed interface BotStatus {
     data class Failed(override val text: String) : BotStatus
 }
 
+/** A server the bot is in: its text channels, the voice channels it may join, and its roles (no @everyone, no bot roles). */
+data class BotServer(val id: String, val name: String, val text: List<Named>, val voice: List<Named>, val roles: List<Named>)
+
+/** Someone on a server, by their server name; [avatar] is a picture link. */
+data class BotMember(val id: String, val name: String, val avatar: String?)
+
 /** A running bot, as [DiscordBot] sees it; the real one is JDA, tests use their own. */
 interface BotConnection : AutoCloseable {
     val name: String
+    /** The bot's owner, or every member of the team that owns it. */
+    val owners: Set<String> get() = emptySet()
+    /** Discord let the bot see every member of its servers (Server Members Intent). */
+    val membersIntent: Boolean get() = false
+    fun servers(): List<BotServer> = emptyList()
+    /** People to pick as DJs whose name has [query]; without the members intent only those in voice channels now. */
+    fun members(serverId: String, query: String): List<BotMember> = emptyList()
+    /** Who is in the bot's voice channel, bots left out. */
+    fun listeners(): List<BotMember> = emptyList()
+    /** Into this voice channel, or over to it from another of the same server; where the bot is now. */
+    fun join(serverId: String, channelId: String): BotPlace = throw UnsupportedOperationException("join")
+    fun leaveVoice() {}
     override fun close()
 }
 
@@ -60,19 +86,37 @@ fun failureText(e: Throwable): String {
     }
 }
 
+/** Discord closed the login with 4014: the bot asked for the members intent without having it turned on. */
+internal fun refusedIntent(e: Throwable): Boolean =
+    generateSequence(e) { it.cause }.any { it.message?.let { m -> "4014" in m || m.contains("disallowed intent", ignoreCase = true) } == true }
+
 /**
  * Your own Discord bot, run by Spotifry: one at most, started and stopped from Settings. While it is in a voice channel
- * the player's sound goes there ([playInto]) instead of the speakers.
+ * the player's sound goes there ([playInto]) instead of the speakers. Joined from the app or moved, it arrives paused
+ * ([pause]).
  */
 class DiscordBot(
     val tokens: BotTokenStore,
     private val commands: BotCommands,
     private val playInto: (PcmMixer?) -> Unit,
     private val scope: CoroutineScope,
+    /** Who is a DJ and where the bot answers, per server. */
+    val rules: BotRulesStore,
+    private val pause: () -> Unit = {},
     private val connect: (token: String, bot: DiscordBot) -> BotConnection = ::jdaConnection,
 ) {
     private val _status = MutableStateFlow<BotStatus>(BotStatus.Off)
     val status: StateFlow<BotStatus> = _status
+
+    private val _servers = MutableStateFlow<List<BotServer>>(emptyList())
+    /** The servers the bot is in, with their channels and roles; empty while it is off. */
+    val servers: StateFlow<List<BotServer>> = _servers
+
+    val owners: Set<String> get() = connection?.owners ?: emptySet()
+    val membersIntent: Boolean get() = connection?.membersIntent ?: false
+
+    /** The sound the bot sends to Discord. */
+    internal val mixer = PcmMixer()
 
     /** Where the bot plays now, for [BotCommands]; null when it is in no voice channel. */
     @Volatile var place: BotPlace? = null
@@ -98,6 +142,7 @@ class DiscordBot(
                 connection = c
                 _status.value = BotStatus.Online(c.name)
             }
+            serversChanged()
         }
     }
 
@@ -107,17 +152,50 @@ class DiscordBot(
         if (place != null) left()
         connection?.let { runCatching { it.close() } }
         connection = null
+        _servers.value = emptyList()
         // a failed start's reason stays on screen when the switch goes off
         if (running || _status.value !is BotStatus.Failed) _status.value = BotStatus.Off
     }
 
+    fun listeners(): List<BotMember> = connection?.listeners().orEmpty()
+    fun members(serverId: String, query: String): List<BotMember> = connection?.members(serverId, query).orEmpty()
+
+    /** Into a voice channel from the app: the sound goes to Discord, paused. The reason when it couldn't, else null. */
+    fun joinQuietly(serverId: String, channelId: String): String? = voice { c ->
+        joined(c.join(serverId, channelId), mixer, c.listeners().size, quiet = true)
+    }
+
+    /** Over to another voice channel of the same server, paused. */
+    fun moveTo(channelId: String): String? = voice { c -> place?.let { moved(c.join(it.serverId, channelId)) } }
+
+    fun leaveVoice() {
+        connection?.let { runCatching { it.leaveVoice() } }
+        left()
+    }
+
+    private fun voice(run: (BotConnection) -> Unit): String? {
+        val c = connection ?: return "The bot is off."
+        return runCatching { run(c) }.exceptionOrNull()?.let { "I couldn't join: ${it.message ?: "Discord refused."}" }
+    }
+
     // ---- called by the connection
 
-    internal fun joined(p: BotPlace, mixer: PcmMixer, listeners: Int) {
+    internal fun joined(p: BotPlace, mixer: PcmMixer, listeners: Int, quiet: Boolean = false) {
         place = p
         playInto(mixer)
+        if (quiet) pause()
         connection?.let { _status.value = BotStatus.InVoice(it.name, p.channelName, listeners) }
     }
+
+    /** Moved to another channel (from the app, or dragged in Discord): still in Discord, paused. */
+    internal fun moved(p: BotPlace) {
+        if (place == null) return
+        place = p
+        pause()
+        connection?.let { _status.value = BotStatus.InVoice(it.name, p.channelName, (_status.value as? BotStatus.InVoice)?.listeners ?: 0) }
+    }
+
+    internal fun serversChanged() { _servers.value = connection?.let { runCatching { it.servers() }.getOrNull() }.orEmpty() }
 
     internal fun listenersNow(n: Int) {
         val s = _status.value
@@ -156,14 +234,25 @@ internal fun noDaveCallbacks(): net.dv8tion.jda.api.audio.dave.DaveProtocolCallb
 fun loadVoiceEncryption(): Boolean = runCatching { daveFactory().createDaveSession(noDaveCallbacks(), 0L, 0L).destroy() }
     .onFailure { System.err.println("voice encryption: ${it.message}") }.isSuccess
 
-/** The real bot: JDA with Discord's voice encryption (JDAVE), the slash commands and the sound. */
-private fun jdaConnection(token: String, bot: DiscordBot): BotConnection {
+/**
+ * The real bot: JDA with Discord's voice encryption (JDAVE), the slash commands and the sound. It asks for the members
+ * intent every start; Discord refuses a bot without it turned on, and then it starts again without.
+ */
+private fun jdaConnection(token: String, bot: DiscordBot): BotConnection =
+    try { jdaConnection(token, bot, members = true) } catch (e: Throwable) {
+        if (!refusedIntent(e)) throw e
+        System.err.println("discord bot: no Server Members Intent, starting without it")
+        jdaConnection(token, bot, members = false)
+    }
+
+private fun jdaConnection(token: String, bot: DiscordBot, members: Boolean): BotConnection {
     val listener = JdaListener(bot)
     val dave = daveFactory()
     var jda: JDA? = null
     try {
-        jda = JDABuilder.createDefault(token, GatewayIntent.GUILD_VOICE_STATES)
-            .enableCache(CacheFlag.VOICE_STATE).setMemberCachePolicy(MemberCachePolicy.VOICE)
+        val intents = listOfNotNull(GatewayIntent.GUILD_VOICE_STATES, GatewayIntent.GUILD_MEMBERS.takeIf { members })
+        jda = JDABuilder.createDefault(token, intents)
+            .enableCache(CacheFlag.VOICE_STATE).setMemberCachePolicy(if (members) MemberCachePolicy.ALL else MemberCachePolicy.VOICE)
             .disableCache(CacheFlag.EMOJI, CacheFlag.STICKER, CacheFlag.SOUNDBOARD_SOUNDS, CacheFlag.SCHEDULED_EVENTS)
             .setAudioModuleConfig(AudioModuleConfig().withDaveSessionFactory(dave))
             .addEventListeners(listener)
@@ -176,8 +265,43 @@ private fun jdaConnection(token: String, bot: DiscordBot): BotConnection {
     }
     val ready = jda!!
     listener.jda = ready
+    val owners = runCatching {
+        val info = ready.retrieveApplicationInfo().complete()
+        info.team?.members?.map { it.user.id }?.toSet() ?: setOf(info.owner.id)
+    }.onFailure { System.err.println("discord bot: owner unknown: ${it.message}") }.getOrDefault(emptySet())
     return object : BotConnection {
         override val name: String = ready.selfUser.name
+        override val owners = owners
+        override val membersIntent = members
+
+        override fun servers() = ready.guilds.map { g ->
+            BotServer(g.id, g.name, g.textChannels.map { Named(it.id, it.name) },
+                g.voiceChannels.filter { g.selfMember.hasPermission(it, Permission.VOICE_CONNECT) }.map { Named(it.id, it.name) },
+                g.roles.filter { !it.isPublicRole && !it.isManaged }.map { Named(it.id, it.name) })
+        }
+
+        override fun members(serverId: String, query: String): List<BotMember> {
+            val g = ready.getGuildById(serverId) ?: return emptyList()
+            val q = query.trim()
+            val found = if (members && q.isNotEmpty()) g.retrieveMembersByPrefix(q, 25).get()
+                else g.voiceChannels.flatMap { it.members } + if (members) g.memberCache.take(100) else emptyList()
+            return found.filter { !it.user.isBot && it.effectiveName.contains(q, ignoreCase = true) }.distinctBy { it.id }.take(25).map(::botMember)
+        }
+
+        override fun listeners(): List<BotMember> {
+            val p = bot.place ?: return emptyList()
+            return ready.getVoiceChannelById(p.channelId)?.members?.filter { !it.user.isBot }?.map(::botMember).orEmpty()
+        }
+
+        override fun join(serverId: String, channelId: String): BotPlace {
+            val g = ready.getGuildById(serverId) ?: throw VoiceFailed("That server is gone.")
+            val ch = g.getVoiceChannelById(channelId) ?: throw VoiceFailed("That channel is gone.")
+            listener.connect(g, ch)
+            return BotPlace(g.id, g.name, ch.id, ch.name)
+        }
+
+        override fun leaveVoice() { bot.place?.let { p -> ready.getGuildById(p.serverId)?.let(listener::disconnect) } }
+
         override fun close() {
             ready.guilds.forEach { it.audioManager.closeAudioConnection() }
             ready.shutdownNow()
@@ -186,10 +310,21 @@ private fun jdaConnection(token: String, bot: DiscordBot): BotConnection {
     }
 }
 
+private fun botMember(m: Member) = BotMember(m.id, m.effectiveName, m.effectiveAvatarUrl)
+
+private fun act(command: String): Act? = when (command) {
+    "play" -> Act.PLAY; "playlist" -> Act.PLAYLIST; "skip" -> Act.SKIP; "pause" -> Act.PAUSE; "resume" -> Act.RESUME
+    "queue" -> Act.QUEUE; "nowplaying" -> Act.NOW; "leave" -> Act.LEAVE; else -> null
+}
+
 private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
     @Volatile var jda: JDA? = null
-    private val mixer = PcmMixer()
     private var emptySince: Job? = null
+
+    // the page shows the servers' channels and roles: kept fresh as they change
+    override fun onGenericEvent(e: GenericEvent) {
+        if (e is GuildJoinEvent || e is GuildLeaveEvent || e is GenericChannelEvent || e is GenericRoleEvent || e is GenericPermissionOverrideEvent) bot.serversChanged()
+    }
 
     override fun onGuildReady(e: GuildReadyEvent) {
         e.guild.updateCommands().addCommands(
@@ -206,8 +341,12 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
 
     override fun onSlashCommandInteraction(e: SlashCommandInteractionEvent) {
         val guild = e.guild ?: return
-        val voice = e.member?.voiceState?.channel
-        val caller = Caller(guild.id, voice?.id, voice?.name)
+        val member = e.member
+        val voice = member?.voiceState?.channel
+        val caller = Caller(guild.id, voice?.id, voice?.name, member?.id.orEmpty(), member?.roles?.map { it.id }?.toSet().orEmpty(),
+            e.channel.id, e.channel.name, member?.effectiveName.orEmpty())
+        // the first answer decides public or private, so a refusal is known before it
+        act(e.name)?.let { bot.botCommands.check(caller, it) }?.let { e.reply(it.text).setEphemeral(true).queue(); return }
         e.deferReply().queue()
         bot.botScope.launch(Dispatchers.IO) {
             val c = bot.botCommands
@@ -229,7 +368,11 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
                 is Reply.Join -> runCatching { join(guild.jda.getGuildById(reply.serverId)!!, guild.jda.getVoiceChannelById(reply.channelId)!!); reply.then }
                     .getOrElse { "I couldn't join the voice channel: ${it.message ?: "Discord refused."}" }
             }
-            e.hook.sendMessage(text).queue()
+            if (reply is Reply.Text && reply.private) {
+                // the public "thinking…" goes, the answer comes only to the person
+                val send = { _: Any? -> e.hook.sendMessage(text).setEphemeral(true).queue() }
+                e.hook.deleteOriginal().queue(send, send)
+            } else e.hook.sendMessage(text).queue()
         }
     }
 
@@ -239,16 +382,21 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
     }
 
     override fun onGuildVoiceUpdate(e: GuildVoiceUpdateEvent) {
+        val was = bot.place ?: return
+        if (e.guild.id != was.serverId) return
+        if (e.member.idLong == e.jda.selfUser.idLong) {
+            val to = e.channelJoined
+            // disconnected or kicked: that is leaving
+            if (to == null) { emptySince?.cancel(); bot.left(); return }
+            // dragged to another channel: still in Discord, paused
+            if (to.id != was.channelId) bot.moved(BotPlace(e.guild.id, e.guild.name, to.id, to.name))
+        }
         val p = bot.place ?: return
-        if (e.guild.id != p.serverId) return
-        val self = e.member.idLong == e.jda.selfUser.idLong
-        // the bot was moved out or kicked
-        if (self && e.channelJoined?.id != p.channelId) { bot.left(); return }
         val n = listeners(e.guild.getVoiceChannelById(p.channelId))
         bot.listenersNow(n)
         emptySince?.cancel()
         // nobody left to listen: leave after 30 s, unless someone comes back
-        if (n == 0) emptySince = bot.botScope.launch { delay(30_000); if (listeners(e.guild.getVoiceChannelById(p.channelId)) == 0) leave(e.guild) }
+        if (n == 0) emptySince = bot.botScope.launch { delay(30_000); val now = bot.place; if (now != null && listeners(e.guild.getVoiceChannelById(now.channelId)) == 0) leave(e.guild) }
     }
 
     override fun onSessionDisconnect(e: SessionDisconnectEvent) = bot.reconnecting(true)
@@ -256,20 +404,29 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
 
     private fun listeners(ch: AudioChannel?) = ch?.members?.count { !it.user.isBot } ?: 0
 
-    private fun join(guild: Guild, ch: AudioChannel) {
+    /** Opens the sound to [ch]; in the same server, a bot already in voice is moved there. */
+    fun connect(guild: Guild, ch: AudioChannel) {
         val am = guild.audioManager
-        am.sendingHandler = object : AudioSendHandler {
+        if (am.sendingHandler == null) am.sendingHandler = object : AudioSendHandler {
             private var next: ByteArray? = null
-            override fun canProvide(): Boolean { if (next == null) next = mixer.next(); return next != null }
+            override fun canProvide(): Boolean { if (next == null) next = bot.mixer.next(); return next != null }
             override fun provide20MsAudio(): ByteBuffer? = next?.let { ByteBuffer.wrap(it) }.also { next = null }
         }
         am.openAudioConnection(ch)
-        bot.joined(BotPlace(guild.id, guild.name, ch.id, ch.name), mixer, listeners(ch))
+    }
+
+    fun disconnect(guild: Guild) {
+        emptySince?.cancel()
+        guild.audioManager.closeAudioConnection()
+    }
+
+    private fun join(guild: Guild, ch: AudioChannel) {
+        connect(guild, ch)
+        bot.joined(BotPlace(guild.id, guild.name, ch.id, ch.name), bot.mixer, listeners(ch))
     }
 
     private fun leave(guild: Guild) {
-        emptySince?.cancel()
-        guild.audioManager.closeAudioConnection()
+        disconnect(guild)
         bot.left()
     }
 }

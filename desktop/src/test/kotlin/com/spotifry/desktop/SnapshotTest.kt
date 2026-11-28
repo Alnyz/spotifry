@@ -321,6 +321,7 @@ class SnapshotTest {
         lib.setDiscordBot(true)
         val tokens = com.spotifry.desktop.bot.BotTokenStore(File.createTempFile("bot", ".token").also { it.delete() })
         fun bot(s: Services) = com.spotifry.desktop.bot.DiscordBot(tokens, com.spotifry.desktop.bot.BotCommands(fakePlayer, { emptyList() }, { emptyList() }, { null }), {}, s.scope,
+            com.spotifry.desktop.bot.BotRulesStore(File.createTempFile("rules", ".json").also { it.delete() }),
             connect = { _, _ -> object : com.spotifry.desktop.bot.BotConnection { override val name = "Spotifry Test"; override fun close() {} } })
         shoot("settings-discord-empty", Route.Settings, lib, height = 1000) { it.discordBot = bot(it) }
         tokens.write("MTU3NjI3NzIzNjk3MTk5OTM0Mw.Gx.y")
