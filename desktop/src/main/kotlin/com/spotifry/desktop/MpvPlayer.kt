@@ -341,19 +341,31 @@ class MpvPlayer(
             }
         }
         if (into == null) wants = false
+        freshMpv()
+        if (loaded && !ended) startAt(at)
+        _position.value = at
+        publish()
+    }
+
+    /**
+     * A new mpv takes over from the one heard, which closes. In Discord the old one's sound still waiting to be sent (up to
+     * about 1.5 s: mpv writes its raw output in big blocks) leaves the mix at once, so a jump or a skip is heard right away.
+     */
+    private fun freshMpv() {
         val old = mpv
+        pcmStreams[old]?.let { mixer?.remove(it) }
         mpv = newMpv().also(::observeAll)
         mpv.set("pause", !wants); mpv.set("speed", speed.toDouble()); mpv.set("pitch", pitchRatio); mpv.set("af", chain())
         applyVolume()
         scope.launch(Dispatchers.IO) { old.close() }
-        val url = playingUrl
-        if (url != null && loaded && !ended) {
-            loaded = false; buffering = true
-            val opts = listOfNotNull("start=${(at + startMs) / 1000.0}", trim?.endMs?.let { "end=${it / 1000.0}" })
-            mpv.command("loadfile", url, "replace", -1, opts.joinToString(","))
-        }
-        _position.value = at
-        publish()
+    }
+
+    /** The playing song again, in the (fresh) mpv, from [ms]. */
+    private fun startAt(ms: Long) {
+        val url = playingUrl ?: return
+        loaded = false; buffering = true; discordFresh = true
+        val opts = listOfNotNull("start=${(ms + startMs) / 1000.0}", trim?.endMs?.let { "end=${it / 1000.0}" })
+        mpv.command("loadfile", url, "replace", -1, opts.joinToString(","))
     }
 
     /** [speed] 0.5 to 2, [pitch] in semitones; mpv keeps the two apart. */
@@ -406,7 +418,8 @@ class MpvPlayer(
         if (queue.getOrNull(index)?.isRadio == true) return
         letGo("jump")
         _position.value = ms; discordFresh = true
-        if (loaded) mpv.command("seek", (ms + startMs) / 1000.0, "absolute")
+        if (loaded && mixer != null && playingUrl != null) { freshMpv(); startAt(ms) }
+        else if (loaded) mpv.command("seek", (ms + startMs) / 1000.0, "absolute")
         else if (loading == null) startAtMs = ms
         // still starting: the song starts there, or jumps there as soon as it can if mpv already has it
         else { pendingStart = ms; seekOnStart = ms }
@@ -601,6 +614,8 @@ class MpvPlayer(
     private fun load(i: Int, keepWants: Boolean = false, byListener: Boolean = true, voice: Voice? = null) {
         loading?.cancel()
         if (voice == null) letGo("another song")
+        // in Discord the last song's sound still waiting to be sent goes at once; through a join the voice is already new
+        if (voice == null && mixer != null) freshMpv()
         index = i
         order = if (!shuffle) null else order?.let { o -> o.indexOf(i).takeIf { it >= 0 }?.let(o::drop) } ?: newOrder()
         loaded = voice != null; buffering = voice == null; failed = false; ended = false

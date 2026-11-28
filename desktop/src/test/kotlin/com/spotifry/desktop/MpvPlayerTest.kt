@@ -376,12 +376,13 @@ class MpvPlayerTest {
     // ---- Discord: the player's sound goes to the bot instead of the speakers ----
 
     /** [seconds] of a 440 Hz tone at 48 kHz stereo, loud enough to measure (peak 8000). */
-    private fun tone(seconds: Int): ByteArray {
+    /** A 440 Hz tone, silent from [loudFor] seconds on. */
+    private fun tone(seconds: Int, loudFor: Int = seconds): ByteArray {
         val n = 48_000 * seconds
         val b = ByteBuffer.allocate(44 + n * 4).order(ByteOrder.LITTLE_ENDIAN)
         b.put("RIFF".toByteArray()).putInt(36 + n * 4).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(2)
             .putInt(48_000).putInt(48_000 * 4).putShort(4).putShort(16).put("data".toByteArray()).putInt(n * 4)
-        repeat(n) { val v = (Math.sin(2 * Math.PI * 440 * it / 48_000) * 8000).toInt().toShort(); b.putShort(v).putShort(v) }
+        repeat(n) { val v = if (it >= loudFor * 48_000) 0 else (Math.sin(2 * Math.PI * 440 * it / 48_000) * 8000).toInt().toShort(); b.putShort(v).putShort(v) }
         return b.array()
     }
 
@@ -482,5 +483,33 @@ class MpvPlayerTest {
         // every 200 ms of sound sent, the position moves about 200 ms: no 1.4 s jumps from mpv's raw output
         val steps = (1..8).map { val a = p.position.value; pull(mixer, 200); p.position.value - a }
         assertTrue("steps $steps", steps.all { it in 100..320 })
+    }
+
+    /** A skip in Discord starts the next song's time at 0:00, not where the last one was. */
+    @Test fun skipInDiscordStartsAtZero() {
+        val p = startTone()
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        pull(mixer, 3000)
+        assertTrue("first song moved: ${p.position.value}", p.position.value > 2000)
+        p.next()
+        val seen = mutableListOf<Long>()
+        repeat(10) { pull(mixer, 200); seen += p.position.value }
+        assertTrue("after the skip $seen", seen.all { it < 2500 })
+    }
+
+    /** A jump in the app is heard in Discord within moments: the bot doesn't play on from where it was. */
+    @Test fun seekInDiscordIsHeard() {
+        toneSongs.forEach { File(dir, "${it.id}.wav").writeBytes(tone(30, loudFor = 15)) }
+        val p = player!!
+        p.playList(toneSongs, 0)
+        wait("the tone to play") { p.state.first { it.isPlaying } }
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        assertTrue("loud before the jump", pull(mixer, 1500) > 1000)
+        p.seekTo(20_000)
+        pull(mixer, 400)
+        assertEquals("silent part heard after the jump", 0, pull(mixer, 600))
+        assertTrue("time follows the jump: ${p.position.value}", p.position.value in 19_500..22_500)
     }
 }
