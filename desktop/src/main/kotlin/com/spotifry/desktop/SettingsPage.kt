@@ -54,7 +54,7 @@ private enum class SettingsGroup(val title: String, val icon: ImageVector) {
 private var viaKeys by mutableStateOf(false)
 
 @Composable
-fun SettingsPage(services: Services, flow: BackupFlow, onEqualizer: () -> Unit = {}, modifier: Modifier = Modifier) {
+fun SettingsPage(services: Services, flow: BackupFlow, onEqualizer: () -> Unit = {}, onMusicBot: () -> Unit = {}, modifier: Modifier = Modifier) {
     val lib = services.library
     val settings = lib.settings
     val name by settings.name.collectAsState()
@@ -102,7 +102,7 @@ fun SettingsPage(services: Services, flow: BackupFlow, onEqualizer: () -> Unit =
                 SettingsGroup.Look -> LookGroup(services, { editName = true }, { pickingColour = true })
                 SettingsGroup.Music -> MusicGroup(services)
                 SettingsGroup.Lyrics -> LyricsGroup(settings)
-                SettingsGroup.Discord -> DiscordGroup(services)
+                SettingsGroup.Discord -> DiscordGroup(services, onMusicBot)
                 SettingsGroup.Storage -> StorageGroup(services, flow, use) { changed++ }
                 SettingsGroup.History -> HistoryGroup(services) { clearing = true }
                 SettingsGroup.About -> AboutGroup(services)

@@ -11,6 +11,7 @@ import com.spotifry.music.player.PlayerUiState
 import com.spotifry.music.player.RepeatMode
 import com.spotifry.music.player.Trim
 import com.spotifry.music.data.db.toEntity
+import com.spotifry.desktop.bot.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import org.jetbrains.skia.EncodedImageFormat
@@ -343,5 +344,41 @@ class SnapshotTest {
         repeat(60) { scene.render(t); t += 50_000_000; Thread.sleep(25) }
         File("build/snapshots").apply { mkdirs() }.resolve("nowplaying-discord.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close()
+    }
+
+    /** The Music bot page: off, one server, in voice, two servers, without the members intent, and with no token. */
+    @Test fun musicBotPage() {
+        val kitchen = BotServer("srv", "Spotifry Kitchen", listOf(Named("music", "music"), Named("general", "general")),
+            listOf(Named("jam", "Ali's Channel"), Named("lobby", "Lobby")), listOf(Named("dj", "DJ"), Named("mods", "Mods")))
+        val kos = BotServer("two", "Kos Bareng", listOf(Named("chat", "chat")), listOf(Named("ruang", "Ruang Musik")), listOf(Named("tamu", "Tamu")))
+        fun bot(s: Services, servers: List<BotServer>, intent: Boolean = true, token: Boolean = true): DiscordBot {
+            val dir = java.nio.file.Files.createTempDirectory("spotifry-bot").toFile()
+            val tokens = BotTokenStore(File(dir, "discord-bot.token")).also { if (token) it.write("MTU3NjI3NzIzNjk3MTk5OTM0Mw.Gx.y") }
+            val rules = BotRulesStore(File(dir, "discord-bot-rules.json"))
+            // a role deleted on the server stays listed, greyed
+            rules.set("srv", ServerRules(listOf(Named("dj", "DJ"), Named("old", "Old DJs")), listOf(Named("u-rina", "Rina")), listOf(Named("jam", "Ali's Channel"), Named("lobby", "Lobby"), Named("music", "music"))))
+            return DiscordBot(tokens, BotCommands(fakePlayer, { emptyList() }, { emptyList() }, { null }), {}, s.scope, rules, connect = { _, _ ->
+                object : BotConnection {
+                    override val name = "Spotifry Test"
+                    override val owners = setOf("me")
+                    override val membersIntent = intent
+                    override fun servers() = servers
+                    override fun listeners() = listOf(BotMember("me", "Ali", null), BotMember("u-rina", "Rina", null), BotMember("u-dimas", "Dimas", null))
+                    override fun join(serverId: String, channelId: String) = BotPlace(serverId, "Spotifry Kitchen", channelId, "Ali's Channel")
+                    override fun close() {}
+                }
+            })
+        }
+        fun DiscordBot.online() = also { b ->
+            b.start()
+            kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(5_000) { b.status.first { it is BotStatus.Online }; b.servers.first { it.isNotEmpty() } } }
+        }
+        val on = library().also { it.setDiscordBot(true) }
+        shoot("music-bot-off", Route.MusicBot, library(), height = 1300) { it.discordBot = bot(it, listOf(kitchen)) }
+        shoot("music-bot", Route.MusicBot, on, height = 1500) { it.discordBot = bot(it, listOf(kitchen)).online() }
+        shoot("music-bot-in-voice", Route.MusicBot, on, height = 1700) { it.discordBot = bot(it, listOf(kitchen)).online().also { b -> b.joinQuietly("srv", "jam") } }
+        shoot("music-bot-two-servers", Route.MusicBot, on, height = 1700) { it.discordBot = bot(it, listOf(kitchen, kos)).online().also { b -> b.joinQuietly("srv", "jam") } }
+        shoot("music-bot-no-intent", Route.MusicBot, on, height = 1500) { it.discordBot = bot(it, listOf(kitchen), intent = false).online() }
+        shoot("music-bot-no-token", Route.MusicBot, library(), height = 1000) { it.discordBot = bot(it, listOf(kitchen), token = false) }
     }
 }

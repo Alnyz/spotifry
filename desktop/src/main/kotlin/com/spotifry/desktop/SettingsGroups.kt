@@ -34,7 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @Composable
-private fun Section(title: String?, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(title: String?, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(top = 22.dp)) {
         if (title != null) Kicker(title, Modifier.padding(start = 4.dp, bottom = 10.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.surface).border(1.dp, Palette.line, RoundedCornerShape(14.dp)), content = content)
@@ -43,7 +43,7 @@ private fun Section(title: String?, content: @Composable ColumnScope.() -> Unit)
 
 /** One row of a card: the words on the left, the control on the right. A row with [onClick] is one big button; [indent] marks the options of the row above. */
 @Composable
-private fun Item(title: String, subtitle: String? = null, danger: Boolean = false, indent: Boolean = false, onClick: (() -> Unit)? = null, below: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+internal fun Item(title: String, subtitle: String? = null, danger: Boolean = false, indent: Boolean = false, onClick: (() -> Unit)? = null, below: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
     val src = remember { MutableInteractionSource() }
     val line = Palette.line
     Column(
@@ -70,7 +70,7 @@ private fun Toggle(title: String, subtitle: String, on: Boolean, set: (Boolean) 
 private fun Value(text: String) = Text(text, color = Palette.ink2, fontSize = 14.sp)
 
 @Composable
-private fun Action(text: String, danger: Boolean = false) = Text(text, color = if (danger) Palette.danger else Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+internal fun Action(text: String, danger: Boolean = false) = Text(text, color = if (danger) Palette.danger else Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
 private fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
@@ -167,46 +167,19 @@ internal fun SoundGroup(services: Services, onEqualizer: () -> Unit) {
 
 /** Discord: what you're playing on your profile, and your own music bot. */
 @Composable
-internal fun DiscordGroup(services: Services) {
+internal fun DiscordGroup(services: Services, onMusicBot: () -> Unit) {
     val lib = services.library
     val discord by lib.discord.collectAsState()
     val bot = services.discordBot
     if (DISCORD_APP_ID.isNotEmpty()) Section("Profile") {
         Toggle("Show what you're playing", "Your Discord profile shows the song, artist and cover. Needs the Discord app open on this computer.", discord, lib::setDiscord)
     }
-    if (bot != null) Section("Music bot") { DiscordBotRows(bot, lib) }
-}
-
-/** Your own Discord bot: the switch, how it's doing, its token and the link that adds it to a server. */
-@Composable
-private fun DiscordBotRows(bot: com.spotifry.desktop.bot.DiscordBot, lib: Library) {
-    val on by lib.discordBot.collectAsState()
-    val status by bot.status.collectAsState()
-    var token by remember { mutableStateOf(bot.tokens.read()) }
-    var paste by remember { mutableStateOf("") }
-    val links = androidx.compose.ui.platform.LocalUriHandler.current
-    fun save() { if (paste.isNotBlank()) { bot.tokens.write(paste); token = bot.tokens.read(); paste = "" } }
-    Toggle("Music bot", "Your own music bot: friends in a voice channel hear Spotifry, and anyone there can pick songs.", on, lib::setDiscordBot)
-    Item("Bot status") { Text(status.text, color = if (status is com.spotifry.desktop.bot.BotStatus.Failed) Palette.danger else Palette.ink2, fontSize = 14.sp) }
-    val saved = token
-    if (saved == null) Item("Bot token", "1. Go to discord.com/developers/applications and click New Application.\n2. Open Bot, click Reset Token and copy it.\n3. Paste it here.\n4. Click Add the bot to a server.", below = {
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(Palette.ink.copy(alpha = 0.06f)).border(1.dp, Palette.line, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                if (paste.isEmpty()) Text("Paste the token here", color = Palette.ink2, fontSize = 14.sp)
-                androidx.compose.foundation.text.BasicTextField(paste, { paste = it }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Palette.ink, fontSize = 14.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Palette.accent),
-                    modifier = Modifier.fillMaxWidth().onEnter(::save))
-            }
-            Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = ::save).padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Save") }
+    if (bot != null) Section(null) {
+        val status by bot.status.collectAsState()
+        Item("Music bot", status.text, onClick = onMusicBot) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Action("Open"); Icon(Icons.Chevron, null, Modifier.size(20.dp), tint = Palette.accent) }
         }
-    }) else {
-        Item("Bot token", "Kept on this computer only, never in backups.") {
-            Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { lib.setDiscordBot(false); bot.tokens.clear(); token = null }.padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Remove", danger = true) }
-        }
-        Item("Add the bot to a server", "Opens Discord in your browser, where you pick the server.", onClick = { com.spotifry.desktop.bot.inviteLink(saved)?.let { runCatching { links.openUri(it) } } }) { Action("Open") }
     }
-    Text("YouTube's rules don't allow playing its music to others. This is for you and your friends, on your own server, at your own risk.",
-        color = Palette.ink2, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
 }
 
 /** A negative number with a real minus sign. */

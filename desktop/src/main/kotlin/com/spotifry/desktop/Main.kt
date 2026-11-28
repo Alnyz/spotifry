@@ -166,14 +166,19 @@ fun productionServices(): Services {
     // media keys and the desktop's player widget go through D-Bus, which only Linux has
     if (Platform.isLinux) services.mpris = Mpris.start(player, scope, player::setVolume, raise = { services.raise() }, quit = { services.quit() })
     // your own Discord bot: on with the switch; while it is in a voice channel the speakers' sound set is used, as the bot's listeners don't wear your headphones
+    val botRules = com.spotifry.desktop.bot.BotRulesStore(File(dir, "discord-bot-rules.json"))
+    fun botServer(id: String) = services.discordBot?.servers?.value?.firstOrNull { it.id == id }
     val bot = com.spotifry.desktop.bot.DiscordBot(
         com.spotifry.desktop.bot.BotTokenStore(File(dir, "discord-bot.token")),
         com.spotifry.desktop.bot.BotCommands(player, source::search, playlists = {
             val saved = "Saved songs" to suspend { library.db.songs().observeSaved().first().map { it.toSong() } }
             listOf(saved) + library.db.playlists().observePlaylists().first().map { p -> p.name to suspend { library.db.playlists().observeSongs(p.id).first().map { it.toSong() } } }
-        }, place = { services.discordBot?.place }),
+        }, place = { services.discordBot?.place },
+            rules = botRules::get, owners = { services.discordBot?.owners.orEmpty() },
+            channels = { id -> botServer(id)?.let { s -> (s.text + s.voice).map { it.id }.toSet() }.orEmpty() },
+            voiceName = { s, c -> botServer(s)?.voice?.firstOrNull { it.id == c }?.name }),
         playInto = player::playInto, scope = scope,
-        rules = com.spotifry.desktop.bot.BotRulesStore(File(dir, "discord-bot-rules.json")), pause = player::pause,
+        rules = botRules, pause = player::pause,
     )
     scope.launch { library.discordBot.collect { if (it) bot.start() else bot.stop() } }
     // a start that failed turns the switch back off; its reason stays on screen
