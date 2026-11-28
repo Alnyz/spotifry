@@ -372,4 +372,115 @@ class MpvPlayerTest {
             wait("a listen with seconds heard") { db.listens().observeAll().first { rows -> rows.isNotEmpty() } }
         } finally { p.close(); db.close() }
     }
+
+    // ---- Discord: the player's sound goes to the bot instead of the speakers ----
+
+    /** [seconds] of a 440 Hz tone at 48 kHz stereo, loud enough to measure (peak 8000). */
+    private fun tone(seconds: Int): ByteArray {
+        val n = 48_000 * seconds
+        val b = ByteBuffer.allocate(44 + n * 4).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt(36 + n * 4).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(2)
+            .putInt(48_000).putInt(48_000 * 4).putShort(4).putShort(16).put("data".toByteArray()).putInt(n * 4)
+        repeat(n) { val v = (Math.sin(2 * Math.PI * 440 * it / 48_000) * 8000).toInt().toShort(); b.putShort(v).putShort(v) }
+        return b.array()
+    }
+
+    private val toneSongs = listOf(Song("tone", "Tone", "A", 8, null), Song("tone2", "Tone 2", "A", 8, null))
+
+    private fun startTone(): MpvPlayer {
+        toneSongs.forEach { File(dir, "${it.id}.wav").writeBytes(tone(8)) }
+        val p = player!!
+        p.playList(toneSongs, 0)
+        wait("the tone to play") { p.state.first { it.isPlaying } }
+        return p
+    }
+
+    /** Takes frames the way Discord does, one every 20 ms, for [ms]; the loudest sample heard. */
+    private fun pull(mixer: com.spotifry.desktop.bot.PcmMixer, ms: Long): Int {
+        var peak = 0
+        val start = System.nanoTime(); var due = start
+        while (System.nanoTime() - start < ms * 1_000_000) {
+            due += 20_000_000; Thread.sleep(((due - System.nanoTime()) / 1_000_000).coerceAtLeast(0))
+            mixer.next()?.let { f -> val bb = ByteBuffer.wrap(f); while (bb.hasRemaining()) peak = maxOf(peak, kotlin.math.abs(bb.getShort().toInt())) }
+        }
+        return peak
+    }
+
+    @Test fun intoDiscordKeepsSongAndPosition() {
+        val p = startTone()
+        Thread.sleep(600)
+        val before = p.position.value
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        assertTrue(p.inDiscord.value)
+        assertEquals(0, p.state.value.currentIndex)
+        assertTrue(p.state.value.wantsPlay)
+        // the song goes on from the same moment, not from the start
+        pull(mixer, 300)
+        assertTrue("restarted at ${p.position.value} after $before", p.position.value >= before - 150)
+        // at first mpv runs ahead until the small buffers between it and Discord are full; then it keeps Discord's pace
+        pull(mixer, 1200)
+        val p1 = p.position.value
+        val peak = pull(mixer, 1000)
+        val moved = p.position.value - p1
+        assertTrue("moved $moved ms in 1 s", moved in 600..1400)
+        assertTrue("silent: $peak", peak > 4000)
+        assertEquals(0, p.state.value.currentIndex)
+    }
+
+    @Test fun noPullNoProgress() {
+        val p = startTone()
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        pull(mixer, 300)
+        Thread.sleep(1500) // nobody takes the sound: mpv fills the small buffers and waits
+        val p0 = p.position.value
+        Thread.sleep(1500)
+        assertTrue("moved ${p.position.value - p0} ms with nobody listening", p.position.value - p0 < 200)
+    }
+
+    @Test fun backFromDiscordIsPaused() {
+        val p = startTone()
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        pull(mixer, 800)
+        val at = p.position.value
+        p.playInto(null)
+        assertFalse(p.inDiscord.value)
+        assertFalse(p.state.value.wantsPlay)
+        assertEquals(0, p.state.value.currentIndex)
+        Thread.sleep(500)
+        assertTrue("jumped from $at to ${p.position.value}", kotlin.math.abs(p.position.value - at) < 700)
+    }
+
+    @Test fun volumeSliderIgnoredInDiscord() {
+        val p = startTone()
+        p.setVolume(20)
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        pull(mixer, 300)
+        assertTrue("the slider's 20% reached Discord", pull(mixer, 500) > 4000)
+    }
+
+    @Test fun switchingToDiscordIsNoNewPlay() {
+        val p = startTone()
+        val seen = mutableListOf<Int>()
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        pull(mixer, 500)
+        assertEquals(1, mixer.size) // the old mpv's stream is gone, only the new one sends sound
+        assertEquals("tone", p.state.value.current?.id)
+        seen += p.state.value.currentIndex
+        assertEquals(listOf(0), seen)
+    }
+
+    @Test fun positionInDiscordFollowsWhatWasSent() {
+        val p = startTone()
+        val mixer = com.spotifry.desktop.bot.PcmMixer()
+        p.playInto(mixer)
+        pull(mixer, 1500)
+        // every 200 ms of sound sent, the position moves about 200 ms: no 1.4 s jumps from mpv's raw output
+        val steps = (1..8).map { val a = p.position.value; pull(mixer, 200); p.position.value - a }
+        assertTrue("steps $steps", steps.all { it in 100..320 })
+    }
 }

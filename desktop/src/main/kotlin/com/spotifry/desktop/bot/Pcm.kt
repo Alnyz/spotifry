@@ -47,8 +47,12 @@ class PcmStream(private val input: InputStream, bufferFrames: Int = 10) : AutoCl
         ended = true
     }, "pcm-reader").apply { isDaemon = true; start() }
 
+    private val taken = java.util.concurrent.atomic.AtomicLong()
+    /** How many frames have been taken so far: 20 ms of sound each. */
+    val framesTaken: Long get() = taken.get()
+
     /** One frame, or null when none is ready. */
-    fun poll(): ShortArray? = frames.poll()
+    fun poll(): ShortArray? = frames.poll()?.also { taken.incrementAndGet() }
 
     override fun close() {
         reader.interrupt()

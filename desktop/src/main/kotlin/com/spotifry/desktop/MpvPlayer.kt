@@ -122,6 +122,21 @@ class MpvPlayer(
     private val startMs get() = trim?.startMs ?: 0
     private val durationMs get() = ((trim?.endMs ?: wholeMs) - startMs).coerceAtLeast(0)
     private var volume = 100
+    /** Set while the Discord bot plays: every mpv writes its sound to it instead of the speakers. */
+    @Volatile private var mixer: com.spotifry.desktop.bot.PcmMixer? = null
+    private val _inDiscord = MutableStateFlow(false)
+    val inDiscord: StateFlow<Boolean> = _inDiscord
+    private val pcmStreams = java.util.WeakHashMap<Mpv, com.spotifry.desktop.bot.PcmStream>()
+    /**
+     * In Discord the position counts the sound actually sent: mpv's raw output fills its buffer about 1.4 s at a time, so
+     * its own position runs ahead and jumps. [discordBase] is where the song was at the first report after a (re)start.
+     */
+    private var discordBase = 0L
+    private var discordTakenAt = 0L
+    private var discordFresh = true
+    private var discordClock: kotlinx.coroutines.Job? = null
+    /** In Discord each listener sets the bot's loudness in their own Discord, so the slider stays out of it. */
+    private val outVolume get() = if (mixer != null) 100 else volume
     private var gain = 1f
     /** The fade between songs, apart from the sleep timer's [gain]. */
     private var songGain = 1f
@@ -190,7 +205,10 @@ class MpvPlayer(
     private fun newMpv(): Mpv {
         var m: Mpv? = null
         // events before m is set can only be mpv starting up (its first "idle"); they are dropped
-        m = Mpv(mpvArgs) { name, e -> m?.let { onMpv(it, name, e) } }
+        val into = mixer
+        m = Mpv(mpvArgs, pcmPath = if (into != null) STDOUT else null) { name, e -> m?.let { onMpv(it, name, e) } }
+        // its stream leaves the mix by itself when the mpv closes
+        if (into != null) com.spotifry.desktop.bot.PcmStream(m.pcm!!).also { pcmStreams[m] = it; into.add(it) }
         m.observe(1, "time-pos")
         return m
     }
@@ -254,8 +272,8 @@ class MpvPlayer(
     override fun fade(gain: Float): Unit = synchronized(lock) { if (gain != this.gain) { this.gain = gain; applyVolume() } }
 
     private fun applyVolume() {
-        mpv.set("volume", volume * gain * songGain)
-        (stage as? Fading)?.let { it.tail.set("volume", volume * gain * it.gain) }
+        mpv.set("volume", outVolume * gain * songGain)
+        (stage as? Fading)?.let { it.tail.set("volume", outVolume * gain * it.gain) }
     }
 
     /** Every mpv sounding or about to: the playing one, the next song's voice and the old song fading out. */
@@ -301,6 +319,42 @@ class MpvPlayer(
     }
 
     override fun songLeftMs(): Long? = synchronized(lock) { if (loaded && !ended) durationMs - _position.value else null }
+
+    /**
+     * The sound goes to Discord ([into] set) or back to the speakers (null, and then paused, so music doesn't suddenly
+     * play out loud). The song goes on in a new mpv from the same moment; it counts as no new play.
+     */
+    fun playInto(into: com.spotifry.desktop.bot.PcmMixer?): Unit = synchronized(lock) {
+        if (into === mixer) return
+        letGo("the sound moves ${if (into != null) "to Discord" else "back to the speakers"}")
+        val at = now(posNow, posAt, wants && loaded && !buffering)
+        mixer = into; _inDiscord.value = into != null; discordFresh = true
+        discordClock?.cancel()
+        discordClock = if (into == null) null else scope.launch {
+            while (true) {
+                delay(100)
+                synchronized(lock) {
+                    val st = pcmStreams[mpv]
+                    if (!discordFresh && wants && loaded && st != null)
+                        _position.value = (discordBase + (st.framesTaken - discordTakenAt) * 20 * speed).toLong().coerceIn(0, durationMs.coerceAtLeast(0))
+                }
+            }
+        }
+        if (into == null) wants = false
+        val old = mpv
+        mpv = newMpv().also(::observeAll)
+        mpv.set("pause", !wants); mpv.set("speed", speed.toDouble()); mpv.set("pitch", pitchRatio); mpv.set("af", chain())
+        applyVolume()
+        scope.launch(Dispatchers.IO) { old.close() }
+        val url = playingUrl
+        if (url != null && loaded && !ended) {
+            loaded = false; buffering = true
+            val opts = listOfNotNull("start=${(at + startMs) / 1000.0}", trim?.endMs?.let { "end=${it / 1000.0}" })
+            mpv.command("loadfile", url, "replace", -1, opts.joinToString(","))
+        }
+        _position.value = at
+        publish()
+    }
 
     /** [speed] 0.5 to 2, [pitch] in semitones; mpv keeps the two apart. */
     fun setSpeedPitch(speed: Float, pitch: Int): Unit = synchronized(lock) {
@@ -351,7 +405,7 @@ class MpvPlayer(
     override fun seekTo(ms: Long): Unit = synchronized(lock) {
         if (queue.getOrNull(index)?.isRadio == true) return
         letGo("jump")
-        _position.value = ms
+        _position.value = ms; discordFresh = true
         if (loaded) mpv.command("seek", (ms + startMs) / 1000.0, "absolute")
         else if (loading == null) startAtMs = ms
         // still starting: the song starts there, or jumps there as soon as it can if mpv already has it
@@ -562,7 +616,7 @@ class MpvPlayer(
         // through a join the overlap sets the new song's volume, from silent
         songGain = if (ranOn || voice != null) 0f else 1f; applyVolume()
         if (filtersWaiting) applyFilters()
-        pendingStart = startAtMs; startAtMs = 0; seekOnStart = null
+        pendingStart = startAtMs; startAtMs = 0; seekOnStart = null; discordFresh = true
         _position.value = voice?.posMs ?: pendingStart
         publish(); publishSound(); save()
         val song = queue[i]
@@ -672,7 +726,8 @@ class MpvPlayer(
                     val held = stage is Fading || (stage is Waiting && durationMs - ms < fadeSeconds() * 1000L)
                     val g = if (held || queue.getOrNull(index)?.isRadio == true) songGain else fadeGain(ms, durationMs, fadeSeconds() * 1000L, ranOn)
                     if (kotlin.math.abs(g - songGain) > .01f || (g == 1f) != (songGain == 1f)) { songGain = g; applyVolume() }
-                    if (now - lastTick >= 400) { lastTick = now; _position.value = ms }
+                    if (mixer == null) { if (now - lastTick >= 400) { lastTick = now; _position.value = ms } }
+                    else if (discordFresh) { discordFresh = false; discordBase = ms; discordTakenAt = pcmStreams[mpv]?.framesTaken ?: 0; _position.value = ms }
                 }
                 "duration" -> if (!e.isNull("data") && queue.getOrNull(index)?.isRadio != true) { wholeMs = (e.getDouble("data") * 1000).toLong(); publish() }
                 "paused-for-cache" -> {
@@ -905,7 +960,7 @@ class MpvPlayer(
         when (val s = stage) {
             Watching, is Done -> return
             is Waiting -> s.voice?.let { drop(it.mpv, 0f) }
-            is Fading -> { drop(s.tail, volume * gain * s.gain); songGain = 1f; stage = Watching; applyVolume() }
+            is Fading -> { drop(s.tail, outVolume * gain * s.gain); songGain = 1f; stage = Watching; applyVolume() }
             is Looking -> {}
         }
         log("let go: $why")
