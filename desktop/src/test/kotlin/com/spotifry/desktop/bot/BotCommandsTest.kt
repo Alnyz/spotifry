@@ -46,8 +46,14 @@ class BotCommandsTest {
         search = { q -> if (q == "nothing") emptyList() else listOf(found, song(99)) },
         playlists = { listOf<Pair<String, suspend () -> List<Song>>>("Saved songs" to { listOf(song(7)) }, "Gym" to { gym }, "Gym slow" to { emptyList() }) },
         place = { place },
+        rules = { if (it == "srv") rules else ServerRules() },
+        owners = { setOf("owner") },
+        channels = { setOf("music", "general", "jam", "lobby") },
+        voiceName = { _, id -> mapOf("jam" to "Jamming", "lobby" to "Lobby")[id] },
     )
-    private val inJam = Caller("srv", "jam", "Jamming")
+    private var rules = ServerRules(djRoles = listOf(Named("dj", "DJ")), djPeople = listOf(Named("budi", "Budi")))
+    private val inJam = Caller("srv", "jam", "Jamming", userId = "owner")
+    private val friend = Caller("srv", "jam", "Jamming", userId = "sari", roleIds = setOf("member"), channelId = "general", channelName = "general")
 
     private fun text(r: Reply) = (r as Reply.Text).text
 
@@ -57,7 +63,7 @@ class BotCommandsTest {
 
     @Test fun wrongChannel() = runBlocking {
         assertEquals("Join Jamming first.", text(commands.play(Caller("srv", "lobby", "Lobby"), "x")))
-        assertEquals("Join Jamming first.", text(commands.skip(Caller("srv", "lobby", "Lobby"))))
+        assertEquals("Join Jamming first.", text(commands.skip(Caller("srv", "lobby", "Lobby", userId = "owner"))))
     }
 
     @Test fun otherServer() = runBlocking {
@@ -69,7 +75,7 @@ class BotCommandsTest {
         player.set(emptyList(), playing = false)
         val r = commands.play(Caller("srv", "lobby", "Lobby"), "hujan pagi")
         assertEquals(Reply.Join("srv", "lobby", "Playing **Hujan Pagi** by Kala Biru"), r)
-        assertEquals("I'm not in a voice channel. Use /play or /playlist.", text(commands.skip(Caller("srv", "lobby", "Lobby"))))
+        assertEquals("I'm not in a voice channel. Use /play or /playlist.", text(commands.skip(Caller("srv", "lobby", "Lobby", userId = "owner"))))
     }
 
     @Test fun playAddsToEndWhilePlaying() = runBlocking {
@@ -141,5 +147,74 @@ class BotCommandsTest {
     @Test fun autocompleteFilters() = runBlocking {
         assertEquals(listOf("Gym", "Gym slow"), commands.playlistNames("gy"))
         assertEquals(listOf("Saved songs", "Gym", "Gym slow"), commands.playlistNames(""))
+    }
+
+    private fun refused(r: Reply, words: String) {
+        assertEquals(Reply.Text("You don't have permission to $words.", private = true), r)
+    }
+
+    @Test fun nonDjCantSkip() { player.set(listOf(found, song(1)), playing = true); refused(commands.skip(friend), "skip"); assertEquals(0, player.nexts) }
+    @Test fun nonDjCantPause() { player.set(listOf(found), playing = true); refused(commands.pause(friend), "pause"); assertTrue(player.state.value.isPlaying) }
+    @Test fun nonDjCantResume() { refused(commands.resume(friend), "resume") }
+    @Test fun nonDjCantPlaylist() = runBlocking { refused(commands.playlist(friend, "gym"), "play a playlist") }
+    @Test fun nonDjCantLeave() { refused(commands.leave(friend), "make me leave") }
+
+    @Test fun everyoneCanPlay() = runBlocking {
+        player.set(emptyList(), playing = false)
+        assertEquals(Reply.Text("Playing **Hujan Pagi** by Kala Biru"), commands.play(friend, "hujan pagi"))
+        assertEquals("Now: **Hujan Pagi** · Kala Biru", text(commands.queue(friend)))
+    }
+
+    @Test fun roleDjCanSkip() { assertEquals(Reply.Text("Skipped."), commands.skip(friend.copy(roleIds = setOf("dj")))) }
+    @Test fun personDjCanSkip() { assertEquals(Reply.Text("Skipped."), commands.skip(friend.copy(userId = "budi"))) }
+    @Test fun ownerCanSkip() { rules = ServerRules(); assertEquals(Reply.Text("Skipped."), commands.skip(friend.copy(userId = "owner"))) }
+
+    @Test fun onlyTheseRefusesElsewhere() {
+        rules = rules.copy(onlyChannels = listOf(Named("gone", "old"), Named("music", "music")))
+        assertEquals(Reply.Text("I only answer in #music.", private = true), commands.queue(friend))
+        assertEquals("Nothing in the queue.", text(commands.queue(friend.copy(channelId = "music"))))
+    }
+
+    @Test fun ownerSkipsWhere() {
+        rules = rules.copy(onlyChannels = listOf(Named("music", "music")))
+        assertEquals("Nothing in the queue.", text(commands.queue(friend.copy(userId = "owner"))))
+    }
+
+    @Test fun cantPlayInUnlistedVoice() = runBlocking {
+        rules = rules.copy(onlyChannels = listOf(Named("general", "general"), Named("lobby", "Lobby")))
+        place = null
+        assertEquals(Reply.Text("I can't play in Jamming.", private = true), commands.play(friend, "hujan pagi"))
+        assertEquals(Reply.Text("I can't play in Jamming.", private = true), commands.playlist(friend.copy(roleIds = setOf("dj")), "gym"))
+        assertTrue(commands.play(friend.copy(voiceChannelId = "lobby", voiceChannelName = "Lobby"), "hujan pagi") is Reply.Join)
+    }
+
+    @Test fun nothingFoundIsPrivate() = runBlocking {
+        assertEquals(Reply.Text("Nothing found for \"nothing\".", private = true), commands.play(friend, "nothing"))
+        assertEquals(Reply.Text("No playlist called \"Chill\".", private = true), commands.playlist(inJam, "Chill"))
+    }
+
+    @Test fun voiceRefusalsArePrivate() {
+        assertEquals(Reply.Text("Join Jamming first.", private = true), commands.queue(friend.copy(voiceChannelId = "lobby", voiceChannelName = "Lobby")))
+    }
+
+    @Test fun checkComesBeforeTheCommand() {
+        assertEquals(Reply.Text("You don't have permission to skip.", private = true), commands.check(friend, Act.SKIP))
+        assertEquals(null, commands.check(friend, Act.PLAY))
+        assertEquals(Reply.Text("Join a voice channel first.", private = true), commands.check(friend.copy(voiceChannelId = null, voiceChannelName = null), Act.QUEUE))
+    }
+
+    @Test fun noMemberRefused() = runBlocking {
+        val nobody = Caller("srv", "jam", "Jamming")
+        refused(commands.skip(nobody), "skip")
+        refused(commands.leave(nobody), "make me leave")
+        player.set(emptyList(), playing = false)
+        assertEquals(Reply.Text("Playing **Hujan Pagi** by Kala Biru"), commands.play(nobody, "hujan pagi"))
+    }
+
+    @Test fun queueSaysWhoAdded() = runBlocking {
+        player.set(listOf(song(1)), playing = true)
+        commands.play(friend.copy(userName = "Sari"), "hujan pagi")
+        assertEquals("Sari", commands.addedBy("f"))
+        assertEquals("1. Hujan Pagi · Kala Biru · added by Sari", text(commands.queue(friend)).lines()[1])
     }
 }
