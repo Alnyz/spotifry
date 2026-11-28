@@ -44,3 +44,17 @@
 -dontwarn org.jsoup.**
 -dontwarn javax.annotation.**
 -dontwarn org.graalvm.**
+
+# the Discord bot: JDA and its voice encryption load much of themselves by reflection and through native code
+-keep class net.dv8tion.** { *; }
+-keep class club.minnced.** { *; }
+-keep class com.sun.jna.** { *; }
+-keep class tomp2p.opuswrapper.** { *; }
+-dontwarn net.dv8tion.**
+-dontwarn club.minnced.**
+-dontwarn com.sun.jna.**
+-dontwarn tomp2p.opuswrapper.**
+# voice encryption: tink finds its key managers by name; its key downloader and okhttp's GraalVM parts are never used
+-keep class com.google.crypto.tink.** { *; }
+-dontwarn com.google.api.client.**
+-dontwarn com.oracle.svm.**

@@ -26,6 +26,14 @@ dependencies {
     implementation("com.github.hypfvieh:dbus-java-transport-native-unixsocket:5.2.2")
     // the Discord bot on Windows: a named pipe for mpv's raw sound (JDA brings an older JNA; this one wins)
     implementation("net.java.dev.jna:jna:5.19.1")
+    // the Discord bot, and Discord's voice encryption (JDAVE is built for Java 25, so the app reaches it by name only)
+    implementation("net.dv8tion:JDA:6.7.0")
+    // JDA is built on okhttp 5, the shared code on 4: the desktop takes 5 for both (it reads 4's calls), so one is packed
+    constraints { implementation("com.squareup.okhttp3:okhttp:5.5.0") }
+    runtimeOnly("club.minnced:jdave-api:0.1.8")
+    runtimeOnly("club.minnced:jdave-native-linux-x86-64:0.1.8")
+    runtimeOnly("club.minnced:jdave-native-win-x86-64:0.1.8")
+    runtimeOnly("club.minnced:jdave-native-darwin:0.1.8")
     runtimeOnly("org.slf4j:slf4j-nop:2.0.16")
 
     testImplementation(libs.junit)
@@ -36,6 +44,10 @@ dependencies {
 // Discord bot's voice encryption (JDAVE) needs
 val java25 = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25); vendor = JvmVendorSpec.AZUL }
 tasks.withType<Test>().configureEach { javaLauncher = java25 }
+// the code is compiled for 17 but runs on 25, so libraries built for 25 (JDAVE) may be on the runtime classpath
+configurations.matching { it.name == "runtimeClasspath" || it.name == "testRuntimeClasspath" }.configureEach {
+    attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
+}
 
 compose.desktop {
     application {
