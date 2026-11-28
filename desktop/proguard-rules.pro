@@ -58,3 +58,10 @@
 -keep class com.google.crypto.tink.** { *; }
 -dontwarn com.google.api.client.**
 -dontwarn com.oracle.svm.**
+# JDA's helpers: jackson reads enums and classes by reflection, the websocket and collections libraries come along whole
+-keep class com.fasterxml.jackson.** { *; }
+-keep class com.neovisionaries.ws.** { *; }
+-keep class gnu.trove.** { *; }
+-keep class org.apache.commons.collections4.** { *; }
+-keepclassmembers enum * { public static **[] values(); public static ** valueOf(java.lang.String); }
+-dontwarn com.fasterxml.jackson.**

@@ -134,7 +134,6 @@ internal fun SoundGroup(services: Services, onEqualizer: () -> Unit) {
     val eqOn by s.eqOn.collectAsState()
     val eqPreset by s.eqPreset.collectAsState()
     val keep by lib.keepInTray.collectAsState()
-    val discord by lib.discord.collectAsState()
     Section("Quality") {
         Item("Save quality", "Songs you save to this computer") { Segments(listOf("High", "Low"), if (saveLow) 1 else 0) { s.setSaveLow(it == 1) } }
         Toggle("Lossless (Monochrome)", "FLAC, 5–10× the data. Unofficial, can stop working any day.", monochrome, s::setMonochrome)
@@ -160,15 +159,22 @@ internal fun SoundGroup(services: Services, onEqualizer: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Value("Open"); Icon(Icons.Chevron, null, Modifier.size(20.dp), tint = Palette.ink2) }
         }
     }
-    val bot = services.discordBot
-    if (DISCORD_APP_ID.isNotEmpty() || bot != null) Section("Discord") {
-        if (DISCORD_APP_ID.isNotEmpty()) Toggle("Show what you're playing", "Your Discord profile shows the song, artist and cover. Needs the Discord app open on this computer.", discord, lib::setDiscord)
-        if (bot != null) DiscordBotRows(bot, lib)
-    }
     Section("Window") {
         Toggle("Keep playing in the tray", "Closing the window hides it and the music goes on. Use Quit below to stop. Not every desktop shows the tray icon's menu.", keep, lib::setKeepInTray)
         Item("Quit Spotifry", "Stops the music and closes the app.", danger = true, onClick = { services.quit() })
     }
+}
+
+/** Discord: what you're playing on your profile, and your own music bot. */
+@Composable
+internal fun DiscordGroup(services: Services) {
+    val lib = services.library
+    val discord by lib.discord.collectAsState()
+    val bot = services.discordBot
+    if (DISCORD_APP_ID.isNotEmpty()) Section("Profile") {
+        Toggle("Show what you're playing", "Your Discord profile shows the song, artist and cover. Needs the Discord app open on this computer.", discord, lib::setDiscord)
+    }
+    if (bot != null) Section("Music bot") { DiscordBotRows(bot, lib) }
 }
 
 /** Your own Discord bot: the switch, how it's doing, its token and the link that adds it to a server. */

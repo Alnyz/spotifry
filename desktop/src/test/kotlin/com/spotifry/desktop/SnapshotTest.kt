@@ -314,17 +314,17 @@ class SnapshotTest {
         }
     }
 
-    /** Settings, Sound: the Discord section with the bot in a voice channel, and the same with no token yet. */
+    /** Settings, Discord: the bot with the bot in a voice channel, and the same with no token yet. */
     @Test fun discordBot() {
         val lib = library()
-        lib.prefs.edit().putString("desktop_settings_group", "Sound").apply()
+        lib.prefs.edit().putString("desktop_settings_group", "Discord").apply()
         lib.setDiscordBot(true)
         val tokens = com.spotifry.desktop.bot.BotTokenStore(File.createTempFile("bot", ".token").also { it.delete() })
         fun bot(s: Services) = com.spotifry.desktop.bot.DiscordBot(tokens, com.spotifry.desktop.bot.BotCommands(fakePlayer, { emptyList() }, { emptyList() }, { null }), {}, s.scope,
             connect = { _, _ -> object : com.spotifry.desktop.bot.BotConnection { override val name = "Spotifry Test"; override fun close() {} } })
-        shoot("settings-discord-empty", Route.Settings, lib, height = 2600) { it.discordBot = bot(it) }
+        shoot("settings-discord-empty", Route.Settings, lib, height = 1000) { it.discordBot = bot(it) }
         tokens.write("MTU3NjI3NzIzNjk3MTk5OTM0Mw.Gx.y")
-        shoot("settings-discord", Route.Settings, lib, height = 2600) { s ->
+        shoot("settings-discord", Route.Settings, lib, height = 1000) { s ->
             val b = bot(s)
             b.start()
             kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(5_000) { b.status.first { it is com.spotifry.desktop.bot.BotStatus.Online } } }

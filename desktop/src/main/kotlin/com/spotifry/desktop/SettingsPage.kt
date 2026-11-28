@@ -42,7 +42,7 @@ private const val GROUP_KEY = "desktop_settings_group"
 private val SPLIT_WIDTH = 700.dp
 
 private enum class SettingsGroup(val title: String, val icon: ImageVector) {
-    Sound("Sound & playback", Icons.Tune), Look("Look", Icons.Contrast), Music("Music on this computer", Icons.Computer), Lyrics("Lyrics", Icons.Lyrics),
+    Sound("Sound & playback", Icons.Tune), Look("Look", Icons.Contrast), Music("Music on this computer", Icons.Computer), Lyrics("Lyrics", Icons.Lyrics), Discord("Discord", Icons.Headphones),
     Storage("Storage & backup", Icons.Database), History("History", Icons.History),
     About("About", Icons.Info), Changes("Change log", Icons.Doc);
 
@@ -66,6 +66,7 @@ fun SettingsPage(services: Services, flow: BackupFlow, onEqualizer: () -> Unit =
     val hide by settings.hideNonMusic.collectAsState()
     val lyricsOff by settings.lyricsOff.collectAsState()
     val checked by lib.updates.lastChecked.collectAsState()
+    val botStatus = services.discordBot?.status?.collectAsState()?.value
     var selected by remember { mutableStateOf(SettingsGroup.entries.firstOrNull { it.name == lib.prefs.getString(GROUP_KEY, null) } ?: SettingsGroup.Sound) }
     var opened by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf(false) }
@@ -86,6 +87,7 @@ fun SettingsPage(services: Services, flow: BackupFlow, onEqualizer: () -> Unit =
         SettingsGroup.Look -> "${when (theme) { ThemeMode.PHONE -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }}, ${AccentChoice.of(accent).label} accent"
         SettingsGroup.Music -> if (hide) "Hiding clips and voice notes" else "Showing all audio"
         SettingsGroup.Lyrics -> "${com.spotifry.music.data.Lyrics.SOURCES.count { it !in lyricsOff }} of ${com.spotifry.music.data.Lyrics.SOURCES.size} sources on"
+        SettingsGroup.Discord -> "Music bot: " + (botStatus?.text ?: "Off")
         SettingsGroup.Storage -> use?.let { "${sizeText(it.total)} used by Spotifry" } ?: "Counting…"
         SettingsGroup.History -> "Searches and listening history"
         SettingsGroup.About -> "Version $desktopVersion · " + checkedText(checked).replaceFirstChar { it.lowercase() }
@@ -100,6 +102,7 @@ fun SettingsPage(services: Services, flow: BackupFlow, onEqualizer: () -> Unit =
                 SettingsGroup.Look -> LookGroup(services, { editName = true }, { pickingColour = true })
                 SettingsGroup.Music -> MusicGroup(services)
                 SettingsGroup.Lyrics -> LyricsGroup(settings)
+                SettingsGroup.Discord -> DiscordGroup(services)
                 SettingsGroup.Storage -> StorageGroup(services, flow, use) { changed++ }
                 SettingsGroup.History -> HistoryGroup(services) { clearing = true }
                 SettingsGroup.About -> AboutGroup(services)
