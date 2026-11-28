@@ -26,6 +26,24 @@ import net.dv8tion.jda.api.events.role.GenericRoleEvent
 import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent
 import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent
+import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent
+import net.dv8tion.jda.api.interactions.InteractionHook
+import net.dv8tion.jda.api.components.actionrow.ActionRow
+import net.dv8tion.jda.api.components.buttons.Button
+import net.dv8tion.jda.api.components.container.Container
+import net.dv8tion.jda.api.components.container.ContainerChildComponent
+import net.dv8tion.jda.api.components.section.Section
+import net.dv8tion.jda.api.components.textdisplay.TextDisplay
+import net.dv8tion.jda.api.components.thumbnail.Thumbnail
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
+import net.dv8tion.jda.api.entities.emoji.Emoji
+import net.dv8tion.jda.api.exceptions.ErrorResponseException
+import net.dv8tion.jda.api.requests.ErrorResponse
+import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder
+import net.dv8tion.jda.api.utils.messages.MessageCreateData
+import net.dv8tion.jda.api.utils.messages.MessageEditBuilder
+import net.dv8tion.jda.api.utils.messages.MessageEditData
+import com.spotifry.music.player.MusicPlayer
 import net.dv8tion.jda.api.events.session.SessionDisconnectEvent
 import net.dv8tion.jda.api.events.session.SessionResumeEvent
 import net.dv8tion.jda.api.exceptions.InvalidTokenException
@@ -70,6 +88,8 @@ interface BotConnection : AutoCloseable {
     /** Into this voice channel, or over to it from another of the same server; where the bot is now. */
     fun join(serverId: String, channelId: String): BotPlace = throw UnsupportedOperationException("join")
     fun leaveVoice() {}
+    /** Where the bot's cards are posted and edited; null: no cards. */
+    val chat: ChatOut? get() = null
     override fun close()
 }
 
@@ -117,6 +137,8 @@ class DiscordBot(
     /** Who is a DJ and where the bot answers, per server. */
     val rules: BotRulesStore,
     private val pause: () -> Unit = {},
+    /** The player the cards show; null: the bot answers without a player card. */
+    private val player: MusicPlayer? = null,
     private val connect: (token: String, bot: DiscordBot) -> BotConnection = ::jdaConnection,
 ) {
     private val _status = MutableStateFlow<BotStatus>(BotStatus.Off)
@@ -131,6 +153,20 @@ class DiscordBot(
 
     /** The sound the bot sends to Discord. */
     internal val mixer = PcmMixer()
+
+    @Volatile private var keeper: PlayerCardKeeper? = null
+    private var cards: Job? = null
+    /** Where the last command was typed: the player card goes there; null when the music started from the app. */
+    @Volatile private var cardChannel: String? = null
+
+    /** The message is the live player card. */
+    fun cardIsLive(messageId: String): Boolean = keeper?.isLive(messageId) == true
+
+    /** A new player card in [channelId] (/nowplaying); the old one says it moved down. */
+    fun showPlayer(channelId: String) { keeper?.showIn(channelId) }
+
+    /** A command was typed in [channelId]. */
+    internal fun commandIn(channelId: String) { cardChannel = channelId }
 
     /** Where the bot plays now, for [BotCommands]; null when it is in no voice channel. */
     @Volatile var place: BotPlace? = null
@@ -155,6 +191,7 @@ class DiscordBot(
                 if (_status.value != BotStatus.Starting) { c.close(); return@launch }
                 connection = c
                 _status.value = BotStatus.Online(c.name)
+                startCards(c)
             }
             serversChanged()
         }
@@ -164,6 +201,7 @@ class DiscordBot(
         val running = connection != null || starting?.isActive == true
         starting?.cancel(); starting = null
         if (place != null) left()
+        cards?.cancel(); cards = null; keeper = null
         connection?.let { runCatching { it.close() } }
         connection = null
         _servers.value = emptyList()
@@ -176,6 +214,8 @@ class DiscordBot(
 
     /** Into a voice channel from the app: the sound goes to Discord, paused. The reason when it couldn't, else null. */
     fun joinQuietly(serverId: String, channelId: String): String? = voice { c ->
+        // music that starts now starts from the app: its card goes to the voice channel's chat
+        cardChannel = null
         joined(c.join(serverId, channelId), mixer, c.listeners().size, quiet = true)
     }
 
@@ -209,6 +249,17 @@ class DiscordBot(
         connection?.let { _status.value = BotStatus.InVoice(it.name, p.channelName, (_status.value as? BotStatus.InVoice)?.listeners ?: 0) }
     }
 
+    /** A player card appears when music plays in voice and none is live. */
+    private fun startCards(c: BotConnection) {
+        val p = player ?: return
+        val out = c.chat ?: return
+        val k = PlayerCardKeeper(out, p, scope, info = { place?.let { it.channelName to ((_status.value as? BotStatus.InVoice)?.listeners ?: 0) } }, addedBy = commands::addedBy)
+        keeper = k
+        cards = scope.launch(Dispatchers.IO) {
+            p.state.collect { s -> val at = place; if (at != null && s.isPlaying && !k.live) k.showIn(cardChannel ?: at.channelId) }
+        }
+    }
+
     internal fun serversChanged() { _servers.value = connection?.let { runCatching { it.servers() }.getOrNull() }.orEmpty() }
 
     internal fun listenersNow(n: Int) {
@@ -220,6 +271,7 @@ class DiscordBot(
     internal fun left() {
         if (place == null) return
         place = null
+        keeper?.stop()
         playInto(null)
         connection?.let { _status.value = BotStatus.Online(it.name) }
     }
@@ -317,12 +369,52 @@ private fun jdaConnection(token: String, bot: DiscordBot, members: Boolean): Bot
 
         override fun leaveVoice() { bot.place?.let { p -> ready.getGuildById(p.serverId)?.let(listener::disconnect) } }
 
+        override val chat = object : ChatOut {
+            override fun post(channelId: String, card: Card): String =
+                (ready.getChannelById(GuildMessageChannel::class.java, channelId) ?: throw VoiceFailed("That channel is gone.")).sendMessage(createData(card)).complete().id
+
+            override fun edit(channelId: String, messageId: String, card: Card): Boolean {
+                val ch = ready.getChannelById(GuildMessageChannel::class.java, channelId) ?: return false
+                return try { ch.editMessageById(messageId, editData(card)).complete(); true } catch (e: ErrorResponseException) {
+                    if (e.errorResponse == ErrorResponse.UNKNOWN_MESSAGE || e.errorResponse == ErrorResponse.UNKNOWN_CHANNEL) false else throw e
+                }
+            }
+        }
+
         override fun close() {
             ready.guilds.forEach { it.audioManager.closeAudioConnection() }
             ready.shutdownNow()
             runCatching { ready.awaitShutdown(java.time.Duration.ofSeconds(5)) }
         }
     }
+}
+
+/** Spotifry's orange (Ember, the app's default accent) down the card's left edge. */
+private const val CARD_ACCENT = 0xFF8A3D
+
+private val buttonEmoji = mapOf("mb:pause" to "⏸️", "mb:play" to "▶️", "mb:skip" to "⏭️", "mb:queue" to "📜", "mb:leave" to "⏹️")
+
+/** A card as Discord's components: an orange-edged box, the text with the cover beside it, the buttons under. */
+private fun components(card: Card): Container {
+    // the small grey headings, in Discord's subtext
+    val text = card.lines.joinToString("\n") { if (it == "NOW PLAYING" || it == "PAUSED" || it == "Up next") "-# $it" else it }
+    val parts = mutableListOf<ContainerChildComponent>(
+        card.thumbnail?.let { Section.of(Thumbnail.fromUrl(it), TextDisplay.of(text)) } ?: TextDisplay.of(text))
+    if (card.buttons.isNotEmpty()) parts += ActionRow.of(card.buttons.map { b ->
+        val button = if (b.danger) Button.danger(b.id, b.label) else Button.secondary(b.id, b.label)
+        (buttonEmoji[b.id]?.let { button.withEmoji(Emoji.fromUnicode(it)) } ?: button).withDisabled(b.disabled)
+    })
+    return Container.of(parts).withAccentColor(CARD_ACCENT)
+}
+
+private fun createData(card: Card): MessageCreateData = MessageCreateBuilder().useComponentsV2().setComponents(components(card)).build()
+private fun editData(card: Card): MessageEditData = MessageEditBuilder().useComponentsV2().setComponents(components(card)).build()
+
+private fun caller(guild: Guild, member: Member?, channel: net.dv8tion.jda.api.entities.channel.middleman.MessageChannel): Caller {
+    val voice = member?.voiceState?.channel
+    return Caller(guild.id, voice?.id, voice?.name, member?.id.orEmpty(), member?.roles?.map { it.id }?.toSet().orEmpty(),
+        channel.id, channel.name, member?.effectiveName.orEmpty(),
+        (channel as? net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel)?.parentChannel?.id.orEmpty())
 }
 
 private fun botMember(m: Member) = BotMember(m.id, m.effectiveName, m.effectiveAvatarUrl)
@@ -356,11 +448,8 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
 
     override fun onSlashCommandInteraction(e: SlashCommandInteractionEvent) {
         val guild = e.guild ?: return
-        val member = e.member
-        val voice = member?.voiceState?.channel
-        val caller = Caller(guild.id, voice?.id, voice?.name, member?.id.orEmpty(), member?.roles?.map { it.id }?.toSet().orEmpty(),
-            e.channel.id, e.channel.name, member?.effectiveName.orEmpty(),
-            (e.channel as? net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel)?.parentChannel?.id.orEmpty())
+        val caller = caller(guild, e.member, e.channel)
+        bot.commandIn(e.channel.id)
         // the first answer decides public or private, so a refusal is known before it
         act(e.name)?.let { bot.botCommands.check(caller, it) }?.let { e.reply(it.text).setEphemeral(true).queue(); return }
         e.deferReply().queue()
@@ -379,16 +468,39 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
                     else -> Reply.Text("I don't know that one.")
                 }
             }.getOrElse { Reply.Text("Something went wrong: ${it.message}") }
-            val text = when (reply) {
-                is Reply.Text -> reply.text
+            val out = when (reply) {
                 is Reply.Join -> runCatching { join(guild.jda.getGuildById(reply.serverId)!!, guild.jda.getVoiceChannelById(reply.channelId)!!); reply.then }
-                    .getOrElse { "I couldn't join the voice channel: ${it.message ?: "Discord refused."}" }
+                    .getOrElse { Reply.Text("I couldn't join the voice channel: ${it.message ?: "Discord refused."}") }
+                else -> reply
             }
-            if (reply is Reply.Text && reply.private) {
-                // the public "thinking…" goes, the answer comes only to the person
-                val send = { _: Any? -> e.hook.sendMessage(text).setEphemeral(true).queue() }
-                e.hook.deleteOriginal().queue(send, send)
-            } else e.hook.sendMessage(text).queue()
+            answer(e.hook, out, e.channel.id)
+        }
+    }
+
+    /** Sends a command's answer after "thinking…": a private one replaces it with one only the person sees. */
+    private fun answer(hook: InteractionHook, reply: Reply, channelId: String) {
+        fun privately(data: MessageCreateData) { val send = { _: Any? -> hook.sendMessage(data).setEphemeral(true).queue() }; hook.deleteOriginal().queue(send, send) }
+        when (reply) {
+            is Reply.Text -> if (reply.private) privately(MessageCreateData.fromContent(reply.text)) else hook.sendMessage(reply.text).queue()
+            is Reply.Card -> if (reply.private) privately(createData(reply.card)) else hook.sendMessage(createData(reply.card)).queue()
+            // the new player card is the answer: "thinking…" goes
+            Reply.ShowPlayer -> { hook.deleteOriginal().queue(); bot.showPlayer(channelId) }
+            is Reply.EditCard, Reply.Done, is Reply.Join -> hook.deleteOriginal().queue()
+        }
+    }
+
+    override fun onButtonInteraction(e: ButtonInteractionEvent) {
+        val id = e.componentId
+        if (!id.startsWith("mb:")) return
+        val guild = e.guild ?: return
+        val reply = runCatching { bot.botCommands.button(caller(guild, e.member, e.channel), id, e.messageId) }
+            .getOrElse { Reply.Text("Something went wrong: ${it.message}", private = true) }
+        when (reply) {
+            is Reply.Text -> e.reply(reply.text).setEphemeral(reply.private).queue()
+            is Reply.Card -> e.reply(createData(reply.card)).setEphemeral(reply.private).queue()
+            is Reply.EditCard -> e.editMessage(editData(reply.card)).queue()
+            Reply.Done -> { e.deferEdit().queue(); if (id == "mb:leave") leave(guild) }
+            Reply.ShowPlayer, is Reply.Join -> e.deferEdit().queue()
         }
     }
 

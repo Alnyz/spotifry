@@ -197,4 +197,86 @@ class DiscordBotTest {
         clock = 31_000; assertEquals(setOf("me"), owners.get())
         clock = 99_000; assertEquals(setOf("me"), owners.get()); assertEquals(2, calls) // found: kept
     }
+
+    // ---- the player card
+
+    private val chat = object : ChatOut {
+        val posts = java.util.Collections.synchronizedList(mutableListOf<Pair<String, Card>>())
+        val edits = java.util.Collections.synchronizedList(mutableListOf<Card>())
+        override fun post(channelId: String, card: Card): String { posts += channelId to card; return "m${posts.size}" }
+        override fun edit(channelId: String, messageId: String, card: Card): Boolean { edits += card; return true }
+    }
+    private val playing = kotlinx.coroutines.flow.MutableStateFlow(com.spotifry.music.player.PlayerUiState())
+    @Suppress("UNCHECKED_CAST")
+    private val player = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(MusicPlayer::class.java)) { _, m, _ ->
+        when (m.name) { "getState" -> playing; "getPosition" -> kotlinx.coroutines.flow.MutableStateFlow(0L); else -> Unit }
+    } as MusicPlayer
+
+    private fun cardBot(): DiscordBot {
+        tokens.write("MTU3NjI3NzIzNjk3MTk5OTM0Mw.x.y")
+        return DiscordBot(tokens, commands, playInto = { outputs += it }, scope = scope, rules = BotRulesStore(File(dir, "r.json")), player = player, connect = { _, _ ->
+            object : BotConnection {
+                override val name = "Spotifry Test"
+                override val chat = this@DiscordBotTest.chat
+                override fun join(serverId: String, channelId: String) = BotPlace(serverId, "Spotifry Kitchen", channelId, "Jamming")
+                override fun close() {}
+            }
+        }).also { it.start(); waitFor(it) { s -> s is BotStatus.Online } }
+    }
+
+    private fun eventually(what: () -> Boolean) {
+        val end = System.currentTimeMillis() + 3_000
+        while (!what()) { check(System.currentTimeMillis() < end) { "timed out" }; Thread.sleep(10) }
+    }
+
+    private val song = Song("s1", "Hujan Pagi", "Kala Biru", 211, null)
+    private fun play() { playing.value = com.spotifry.music.player.PlayerUiState(current = song, queue = listOf(song), isPlaying = true, wantsPlay = true) }
+
+    @Test fun musicStartingInVoicePostsCardWhereTheCommandWas() {
+        val b = cardBot()
+        b.commandIn("music")
+        b.joined(BotPlace("srv", "Spotifry Kitchen", "jam", "Jamming"), PcmMixer(), 2)
+        play()
+        eventually { chat.posts.size == 1 }
+        assertEquals("music", chat.posts[0].first)
+        assertTrue(chat.posts[0].second.lines.contains("in Jamming · 2 listening"))
+        Thread.sleep(150)
+        assertEquals(1, chat.posts.size)
+    }
+
+    @Test fun startedFromTheAppPostsInTheVoiceChat() {
+        val b = cardBot()
+        b.commandIn("music") // an earlier command doesn't count: the music starts from the app
+        b.joinQuietly("srv", "jam")
+        play()
+        eventually { chat.posts.size == 1 }
+        assertEquals("jam", chat.posts[0].first)
+    }
+
+    @Test fun noCardOutsideVoice() {
+        cardBot()
+        play()
+        Thread.sleep(200)
+        assertEquals(0, chat.posts.size)
+    }
+
+    @Test fun leavingStopsTheCard() {
+        val b = cardBot()
+        b.joined(BotPlace("srv", "Spotifry Kitchen", "jam", "Jamming"), PcmMixer(), 2)
+        play()
+        eventually { chat.posts.size == 1 }
+        b.left()
+        eventually { chat.edits.lastOrNull() == stoppedCard("Hujan Pagi") }
+        assertTrue(!b.cardIsLive("m1"))
+    }
+
+    @Test fun showPlayerPostsANewOne() {
+        val b = cardBot()
+        b.joined(BotPlace("srv", "Spotifry Kitchen", "jam", "Jamming"), PcmMixer(), 2)
+        play()
+        eventually { chat.posts.size == 1 }
+        b.showPlayer("general")
+        assertEquals(listOf("jam", "general"), chat.posts.map { it.first })
+        assertTrue(b.cardIsLive("m2")); assertTrue(!b.cardIsLive("m1"))
+    }
 }

@@ -25,8 +25,16 @@ data class BotPlace(val serverId: String, val serverName: String, val channelId:
 sealed interface Reply {
     /** [private]: only the person who typed the command sees it. */
     data class Text(val text: String, val private: Boolean = false) : Reply
+    /** A card in the chat; [private]: only the person sees it. */
+    data class Card(val card: com.spotifry.desktop.bot.Card, val private: Boolean = false) : Reply
+    /** The pressed message becomes this card (a queue page). */
+    data class EditCard(val card: com.spotifry.desktop.bot.Card) : Reply
+    /** A new player card goes where the command was typed. */
+    data object ShowPlayer : Reply
+    /** A button did its job: the player card shows it, nothing else to say. */
+    data object Done : Reply
     /** The bot has to go to this channel first, then answer [then]. */
-    data class Join(val serverId: String, val channelId: String, val then: String) : Reply
+    data class Join(val serverId: String, val channelId: String, val then: Reply) : Reply
 }
 
 /**
@@ -40,6 +48,8 @@ class BotCommands(
     /** "Saved songs" first, then each playlist: its name and how to load its songs. */
     private val playlists: suspend () -> List<Pair<String, suspend () -> List<Song>>>,
     private val place: () -> BotPlace?,
+    /** The message is the live player card. */
+    private val isLive: (messageId: String) -> Boolean = { false },
     private val rules: (serverId: String) -> ServerRules = { ServerRules() },
     private val owners: () -> Set<String> = { emptySet() },
     /** The ids of the server's channels that still exist. */
@@ -53,10 +63,10 @@ class BotCommands(
     fun addedBy(songId: String): String? = added[songId]
 
     /** Why [c] may not do [act], as a private reply, or null when they may: where, then who, then the voice channel. */
-    fun check(c: Caller, act: Act): Reply.Text? {
+    fun check(c: Caller, act: Act, where: Boolean = true): Reply.Text? {
         val owner = c.userId.isNotEmpty() && c.userId in owners()
         val r = rules(c.serverId)
-        if (!owner) {
+        if (!owner && where) {
             val existing = channels(c.serverId)
             // a thread answers where its channel does
             if (!r.answersIn(c.parentChannelId.ifEmpty { c.channelId }, existing)) {
@@ -82,11 +92,11 @@ class BotCommands(
             val at = s.queue.size
             player.insert(at, song)
             val n = player.state.value.upNextIndices().indexOf(at)
-            Reply.Text("Added **${song.title}** by ${song.artist} (${ordinal(n)} in queue)")
+            Reply.Card(addedCard(song, n, c.userName))
         } else {
             if (s.queue.isEmpty()) player.playList(listOf(song), 0, "Discord")
             else { player.insert(s.currentIndex + 1, song); player.skipTo(s.currentIndex + 1) }
-            Reply.Text("Playing **${song.title}** by ${song.artist}")
+            Reply.Card(addedCard(song, null, c.userName))
         }
     }
 
@@ -96,7 +106,7 @@ class BotCommands(
         val songs = load()
         if (songs.isEmpty()) return@withAccess Reply.Text("$title is empty.")
         player.playList(songs, 0, title)
-        Reply.Text("Playing $title (${songs.size} songs)")
+        Reply.Card(playlistCard(title, songs))
     }
 
     fun skip(c: Caller): Reply = now(c, Act.SKIP) { player.next(); "Skipped." }
@@ -104,18 +114,30 @@ class BotCommands(
     fun resume(c: Caller): Reply = now(c, Act.RESUME) { if (!player.state.value.isPlaying) player.toggle(); "Playing." }
     fun leave(c: Caller): Reply = now(c, Act.LEAVE) { "Bye." }
 
-    fun queue(c: Caller): Reply = now(c, Act.QUEUE) {
-        val s = player.state.value
-        val cur = s.current ?: return@now "Nothing in the queue."
-        val next = s.upNextIndices().drop(1).take(10).mapIndexed { i, idx -> s.queue[idx].let { "${i + 1}. ${it.title} · ${it.artist}" + (added[it.id]?.let { by -> " · added by $by" } ?: "") } }
-        (listOf("Now: **${cur.title}** · ${cur.artist}") + next).joinToString("\n")
+    fun queue(c: Caller, page: Int = 1): Reply = check(c, Act.QUEUE) ?: queueNow(page)
+
+    /** A new player card, at the bottom of the chat. */
+    fun nowPlaying(c: Caller): Reply = check(c, Act.NOW) ?: if (player.state.value.current == null) Reply.Text("Nothing playing.") else Reply.ShowPlayer
+
+    /** A button under one of the bot's cards. Pause, Play, Skip and Leave need a DJ, as the commands do. */
+    fun button(c: Caller, id: String, messageId: String): Reply {
+        // queue pages are anyone's, on any queue card
+        id.removePrefix("mb:page:").takeIf { it != id }?.toIntOrNull()?.let { return Reply.EditCard(queueCard(player.state.value, it)) }
+        if (!isLive(messageId)) return Reply.Text("This player has stopped.", private = true)
+        if (id == "mb:queue") return Reply.Card(queueCard(player.state.value, 1), private = true)
+        val act = when (id) { "mb:pause" -> Act.PAUSE; "mb:play" -> Act.RESUME; "mb:skip" -> Act.SKIP; "mb:leave" -> Act.LEAVE; else -> return Reply.Text("I don't know that one.", private = true) }
+        // the card sits where the bot put it, so "Only these" doesn't stop its buttons
+        check(c, act, where = false)?.let { return it }
+        when (act) {
+            Act.PAUSE -> player.pause()
+            Act.RESUME -> if (!player.state.value.isPlaying) player.toggle()
+            Act.SKIP -> player.next()
+            else -> Unit
+        }
+        return Reply.Done
     }
 
-    fun nowPlaying(c: Caller): Reply = now(c, Act.NOW) {
-        val s = player.state.value
-        val cur = s.current ?: return@now "Nothing playing."
-        "**${cur.title}** · ${cur.artist} · ${clock(player.position.value)} / ${clock(s.durationMs)}"
-    }
+    private fun queueNow(page: Int): Reply = if (player.state.value.current == null) Reply.Text("Nothing in the queue.") else Reply.Card(queueCard(player.state.value, page))
 
     /** The playlist names for /playlist's suggestions, at most 25 (Discord's limit). */
     suspend fun playlistNames(prefix: String): List<String> =
@@ -123,12 +145,12 @@ class BotCommands(
 
     private fun now(c: Caller, act: Act, run: () -> String): Reply = check(c, act) ?: Reply.Text(run())
 
-    private suspend fun withAccess(c: Caller, act: Act, run: suspend () -> Reply.Text): Reply {
+    private suspend fun withAccess(c: Caller, act: Act, run: suspend () -> Reply): Reply {
         check(c, act)?.let { return it }
         val reply = run()
         // a private answer did nothing, so there's nothing to bring the bot in for
-        val bring = !reply.private && place() == null && c.voiceChannelId != null
-        return if (bring) Reply.Join(c.serverId, c.voiceChannelId!!, reply.text) else reply
+        val bring = !(reply is Reply.Text && reply.private) && place() == null && c.voiceChannelId != null
+        return if (bring) Reply.Join(c.serverId, c.voiceChannelId!!, reply) else reply
     }
 
     /** Why [c] can't do this, or null when they can. */

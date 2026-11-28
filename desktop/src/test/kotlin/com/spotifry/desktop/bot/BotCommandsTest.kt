@@ -46,6 +46,7 @@ class BotCommandsTest {
         search = { q -> if (q == "nothing") emptyList() else listOf(found, song(99)) },
         playlists = { listOf<Pair<String, suspend () -> List<Song>>>("Saved songs" to { listOf(song(7)) }, "Gym" to { gym }, "Gym slow" to { emptyList() }) },
         place = { place },
+        isLive = { it == "live" },
         rules = { if (it == "srv") rules else ServerRules() },
         owners = { setOf("owner") },
         channels = { setOf("music", "general", "jam", "lobby") },
@@ -55,7 +56,8 @@ class BotCommandsTest {
     private val inJam = Caller("srv", "jam", "Jamming", userId = "owner")
     private val friend = Caller("srv", "jam", "Jamming", userId = "sari", roleIds = setOf("member"), channelId = "general", channelName = "general")
 
-    private fun text(r: Reply) = (r as Reply.Text).text
+    /** A reply's words: a text, or a card's lines. */
+    private fun text(r: Reply) = when (r) { is Reply.Text -> r.text; is Reply.Card -> r.card.lines.joinToString("\n"); else -> error("$r") }
 
     @Test fun notInVoice() = runBlocking {
         assertEquals("Join a voice channel first.", text(commands.play(Caller("srv", null, null), "x")))
@@ -74,27 +76,27 @@ class BotCommandsTest {
         place = null
         player.set(emptyList(), playing = false)
         val r = commands.play(Caller("srv", "lobby", "Lobby"), "hujan pagi")
-        assertEquals(Reply.Join("srv", "lobby", "Playing **Hujan Pagi** by Kala Biru"), r)
+        assertEquals(Reply.Join("srv", "lobby", Reply.Card(addedCard(found, null, ""))), r)
         assertEquals("I'm not in a voice channel. Use /play or /playlist.", text(commands.skip(Caller("srv", "lobby", "Lobby", userId = "owner"))))
     }
 
     @Test fun playAddsToEndWhilePlaying() = runBlocking {
         player.set((0 until 12).map(::song), index = 0, playing = true)
-        assertEquals("Added **Hujan Pagi** by Kala Biru (12th in queue)", text(commands.play(inJam, "hujan pagi")))
+        assertEquals("Added **Hujan Pagi** · Kala Biru\n12th in queue", text(commands.play(inJam, "hujan pagi")))
         assertEquals(found, player.state.value.queue.last())
         assertEquals(0, player.state.value.currentIndex)
     }
 
     @Test fun playAddsToEndOfShuffleOrder() = runBlocking {
         player.set((0 until 4).map(::song), index = 2, playing = true, order = listOf(2, 0, 3, 1))
-        assertEquals("Added **Hujan Pagi** by Kala Biru (4th in queue)", text(commands.play(inJam, "hujan pagi")))
+        assertEquals("Added **Hujan Pagi** · Kala Biru\n4th in queue", text(commands.play(inJam, "hujan pagi")))
         assertEquals(4, player.state.value.order!!.last())
     }
 
     @Test fun playStartsNowWhenPaused() = runBlocking {
         val q = (0 until 300).map(::song)
         player.set(q, index = 40, playing = false)
-        assertEquals("Playing **Hujan Pagi** by Kala Biru", text(commands.play(inJam, "hujan pagi")))
+        assertEquals("Playing **Hujan Pagi** · Kala Biru", text(commands.play(inJam, "hujan pagi")))
         val s = player.state.value
         assertEquals(found, s.current); assertEquals(41, s.currentIndex); assertTrue(s.isPlaying)
         assertEquals(301, s.queue.size); assertEquals(song(41), s.queue[42])
@@ -102,7 +104,7 @@ class BotCommandsTest {
 
     @Test fun playIntoEmptyQueue() = runBlocking {
         player.set(emptyList(), playing = false)
-        assertEquals("Playing **Hujan Pagi** by Kala Biru", text(commands.play(inJam, "hujan pagi")))
+        assertEquals("Playing **Hujan Pagi** · Kala Biru", text(commands.play(inJam, "hujan pagi")))
         assertEquals(listOf(found), player.state.value.queue)
         assertTrue(player.state.value.isPlaying)
     }
@@ -117,23 +119,22 @@ class BotCommandsTest {
 
     @Test fun playlistReplacesQueue() = runBlocking {
         player.set((0 until 3).map(::song), playing = true)
-        assertEquals("Playing Gym (5 songs)", text(commands.playlist(inJam, "gym")))
+        assertEquals("Playing **Gym** · 5 songs", text(commands.playlist(inJam, "gym")))
         assertEquals(gym, player.state.value.queue)
     }
 
-    @Test fun queueListsTen() = runBlocking {
+    @Test fun queueAnswersWithPages() = runBlocking {
         player.set((0 until 30).map(::song), index = 5, playing = true)
-        val lines = text(commands.queue(inJam)).lines()
-        assertEquals("Now: **Song 5** · Artist 5", lines[0])
-        assertEquals("1. Song 6 · Artist 6", lines[1])
-        assertEquals("10. Song 15 · Artist 15", lines[10])
-        assertEquals(11, lines.size)
+        assertEquals(Reply.Card(queueCard(player.state.value, 1)), commands.queue(inJam))
+        assertEquals("Queue · 24 songs · 1 h 27 min", text(commands.queue(inJam)).lines()[0])
+        assertEquals(Reply.Card(queueCard(player.state.value, 3)), commands.queue(inJam, page = 3))
     }
 
-    @Test fun nowPlaying() = runBlocking {
+    @Test fun nowPlayingShowsPlayer() = runBlocking {
         player.set(listOf(found), playing = true)
-        player.position.value = 84_000
-        assertEquals("**Hujan Pagi** · Kala Biru · 1:24 / 3:31", text(commands.nowPlaying(inJam)))
+        assertEquals(Reply.ShowPlayer, commands.nowPlaying(inJam))
+        player.set(emptyList(), playing = false)
+        assertEquals("Nothing playing.", text(commands.nowPlaying(inJam)))
     }
 
     @Test fun pauseResumeSkip() = runBlocking {
@@ -161,8 +162,8 @@ class BotCommandsTest {
 
     @Test fun everyoneCanPlay() = runBlocking {
         player.set(emptyList(), playing = false)
-        assertEquals(Reply.Text("Playing **Hujan Pagi** by Kala Biru"), commands.play(friend, "hujan pagi"))
-        assertEquals("Now: **Hujan Pagi** · Kala Biru", text(commands.queue(friend)))
+        assertEquals(Reply.Card(addedCard(found, null, "")), commands.play(friend, "hujan pagi"))
+        assertEquals("Queue · 0 songs\nNothing up next.", text(commands.queue(friend)))
     }
 
     @Test fun roleDjCanSkip() { assertEquals(Reply.Text("Skipped."), commands.skip(friend.copy(roleIds = setOf("dj")))) }
@@ -208,21 +209,20 @@ class BotCommandsTest {
         refused(commands.skip(nobody), "skip")
         refused(commands.leave(nobody), "make me leave")
         player.set(emptyList(), playing = false)
-        assertEquals(Reply.Text("Playing **Hujan Pagi** by Kala Biru"), commands.play(nobody, "hujan pagi"))
+        assertEquals(Reply.Card(addedCard(found, null, "")), commands.play(nobody, "hujan pagi"))
     }
 
-    @Test fun queueSaysWhoAdded() = runBlocking {
+    @Test fun playRemembersWhoAdded() = runBlocking {
         player.set(listOf(song(1)), playing = true)
-        commands.play(friend.copy(userName = "Sari"), "hujan pagi")
+        assertEquals(Reply.Card(addedCard(found, 1, "Sari")), commands.play(friend.copy(userName = "Sari"), "hujan pagi"))
         assertEquals("Sari", commands.addedBy("f"))
-        assertEquals("1. Hujan Pagi · Kala Biru · added by Sari", text(commands.queue(friend)).lines()[1])
     }
 
     /** The voice list only limits where /play brings the bot: next to it, friends can always add songs. */
     @Test fun unlistedVoiceAllowedWhereTheBotIs() = runBlocking {
         rules = rules.copy(onlyChannels = listOf(Named("general", "general"), Named("lobby", "Lobby")))
         player.set(emptyList(), playing = false)
-        assertEquals(Reply.Text("Playing **Hujan Pagi** by Kala Biru"), commands.play(friend, "hujan pagi"))
+        assertEquals(Reply.Card(addedCard(found, null, "")), commands.play(friend, "hujan pagi"))
     }
 
     /** A thread counts as its parent channel: a thread under #music answers when only #music is listed. */
@@ -230,5 +230,57 @@ class BotCommandsTest {
         rules = rules.copy(onlyChannels = listOf(Named("music", "music")))
         assertEquals("Nothing in the queue.", text(commands.queue(friend.copy(channelId = "thread-1", channelName = "song ideas", parentChannelId = "music"))))
         assertEquals(Reply.Text("I only answer in #music.", private = true), commands.queue(friend.copy(channelId = "thread-2", parentChannelId = "general")))
+    }
+
+    @Test fun playAnswersWithCard() = runBlocking {
+        player.set(listOf(song(1)), playing = true)
+        val r = commands.play(friend.copy(userName = "Sari"), "hujan pagi") as Reply.Card
+        assertEquals(listOf("Added **Hujan Pagi** · Kala Biru", "1st in queue · added by Sari"), r.card.lines)
+        assertTrue(!r.private)
+    }
+
+    @Test fun playlistAnswersWithCard() = runBlocking {
+        assertEquals(Reply.Card(playlistCard("Gym", gym)), commands.playlist(inJam, "gym"))
+    }
+
+    @Test fun nonDjSkipButtonRefusedPrivately() {
+        player.set(listOf(found, song(1)), playing = true)
+        assertEquals(Reply.Text("You don't have permission to skip.", private = true), commands.button(friend, "mb:skip", "live"))
+        assertEquals(Reply.Text("You don't have permission to make me leave.", private = true), commands.button(friend, "mb:leave", "live"))
+        assertEquals(Reply.Text("You don't have permission to pause.", private = true), commands.button(friend, "mb:pause", "live"))
+        assertEquals(Reply.Text("You don't have permission to resume.", private = true), commands.button(friend, "mb:play", "live"))
+        assertEquals(0, player.nexts); assertTrue(player.state.value.isPlaying)
+    }
+
+    @Test fun djSkipButtonSkips() {
+        player.set(listOf(found, song(1)), playing = true)
+        assertEquals(Reply.Done, commands.button(friend.copy(roleIds = setOf("dj")), "mb:skip", "live"))
+        assertEquals(1, player.nexts)
+        assertEquals(Reply.Done, commands.button(inJam, "mb:pause", "live")); assertTrue(!player.state.value.isPlaying)
+        assertEquals(Reply.Done, commands.button(inJam, "mb:play", "live")); assertTrue(player.state.value.isPlaying)
+        assertEquals(Reply.Done, commands.button(inJam, "mb:leave", "live"))
+    }
+
+    /** The card sits in a channel the bot chose, so "Only these" doesn't stop its buttons. */
+    @Test fun buttonsSkipWhere() {
+        rules = rules.copy(onlyChannels = listOf(Named("music", "music")))
+        player.set(listOf(found, song(1)), playing = true)
+        assertEquals(Reply.Done, commands.button(friend.copy(channelId = "jam", roleIds = setOf("dj")), "mb:skip", "live"))
+    }
+
+    @Test fun queueButtonIsPrivate() {
+        player.set((0 until 15).map(::song), playing = true)
+        assertEquals(Reply.Card(queueCard(player.state.value, 1), private = true), commands.button(friend, "mb:queue", "live"))
+    }
+
+    @Test fun pageButtonsTurnPages() {
+        player.set((0 until 25).map(::song), playing = true)
+        assertEquals(Reply.EditCard(queueCard(player.state.value, 2)), commands.button(friend, "mb:page:2", "an-old-queue-card"))
+    }
+
+    @Test fun pressOnOldPlayerSaysStopped() {
+        player.set(listOf(found, song(1)), playing = true)
+        assertEquals(Reply.Text("This player has stopped.", private = true), commands.button(inJam, "mb:skip", "old"))
+        assertEquals(0, player.nexts)
     }
 }

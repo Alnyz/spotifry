@@ -83,7 +83,7 @@ class PlayerCardKeeper(
             lostIn?.let { ch -> lostIn = null; card = runCatching { ch to out.post(ch, now()) }.getOrNull() }
             return
         }
-        val ok = runCatching { out.edit(c.first, c.second, now()) }.getOrDefault(true)
+        val ok = runCatching { out.edit(c.first, c.second, now()) }.onFailure { System.err.println("discord bot: card not edited: ${it.message}") }.getOrDefault(true)
         if (!ok) { card = null; lostIn = c.first }
     }
 

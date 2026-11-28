@@ -173,12 +173,12 @@ fun productionServices(): Services {
         com.spotifry.desktop.bot.BotCommands(player, source::search, playlists = {
             val saved = "Saved songs" to suspend { library.db.songs().observeSaved().first().map { it.toSong() } }
             listOf(saved) + library.db.playlists().observePlaylists().first().map { p -> p.name to suspend { library.db.playlists().observeSongs(p.id).first().map { it.toSong() } } }
-        }, place = { services.discordBot?.place },
+        }, place = { services.discordBot?.place }, isLive = { services.discordBot?.cardIsLive(it) == true },
             rules = botRules::get, owners = { services.discordBot?.owners.orEmpty() },
             channels = { id -> botServer(id)?.let { s -> (s.text + s.voice).map { it.id }.toSet() }.orEmpty() },
             voiceName = { s, c -> botServer(s)?.voice?.firstOrNull { it.id == c }?.name }),
         playInto = player::playInto, scope = scope,
-        rules = botRules, pause = player::pause,
+        rules = botRules, pause = player::pause, player = player,
     )
     scope.launch { library.discordBot.collect { if (it) bot.start() else bot.stop() } }
     // a start that failed turns the switch back off; its reason stays on screen
