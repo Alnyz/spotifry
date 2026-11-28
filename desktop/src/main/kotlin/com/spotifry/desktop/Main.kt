@@ -202,6 +202,7 @@ private fun keepLog() = runCatching {
 
 fun main() {
     keepLog()
+    com.spotifry.desktop.bot.loadVoiceEncryption()
     window()
 }
 

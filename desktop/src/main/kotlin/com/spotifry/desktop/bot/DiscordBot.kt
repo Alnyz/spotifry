@@ -141,11 +141,25 @@ class DiscordBot(
     internal val botScope get() = scope
 }
 
+/** JDAVE is built for Java 25; it is reached by name so the app's own code doesn't need to compile against it. */
+internal fun daveFactory(): DaveSessionFactory =
+    Class.forName("club.minnced.discord.jdave.interop.JDaveSessionFactory").getDeclaredConstructor().newInstance() as DaveSessionFactory
+
+internal fun noDaveCallbacks(): net.dv8tion.jda.api.audio.dave.DaveProtocolCallbacks =
+    java.lang.reflect.Proxy.newProxyInstance(DiscordBot::class.java.classLoader, arrayOf(net.dv8tion.jda.api.audio.dave.DaveProtocolCallbacks::class.java)) { _, _, _ -> null }
+        as net.dv8tion.jda.api.audio.dave.DaveProtocolCallbacks
+
+/**
+ * Loads the voice encryption's native code; call it before the window, so before Skia. Skia carries its own C++ stream
+ * code, and libdave loaded after it crashes the whole app on joining a voice channel. False when it can't load here.
+ */
+fun loadVoiceEncryption(): Boolean = runCatching { daveFactory().createDaveSession(noDaveCallbacks(), 0L, 0L).destroy() }
+    .onFailure { System.err.println("voice encryption: ${it.message}") }.isSuccess
+
 /** The real bot: JDA with Discord's voice encryption (JDAVE), the slash commands and the sound. */
 private fun jdaConnection(token: String, bot: DiscordBot): BotConnection {
     val listener = JdaListener(bot)
-    // JDAVE is built for Java 25; it is reached by name so the app's own code doesn't need to compile against it
-    val dave = Class.forName("club.minnced.discord.jdave.interop.JDaveSessionFactory").getDeclaredConstructor().newInstance() as DaveSessionFactory
+    val dave = daveFactory()
     var jda: JDA? = null
     try {
         jda = JDABuilder.createDefault(token, GatewayIntent.GUILD_VOICE_STATES)
