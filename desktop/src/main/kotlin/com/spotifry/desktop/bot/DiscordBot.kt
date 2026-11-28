@@ -359,7 +359,8 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
         val member = e.member
         val voice = member?.voiceState?.channel
         val caller = Caller(guild.id, voice?.id, voice?.name, member?.id.orEmpty(), member?.roles?.map { it.id }?.toSet().orEmpty(),
-            e.channel.id, e.channel.name, member?.effectiveName.orEmpty())
+            e.channel.id, e.channel.name, member?.effectiveName.orEmpty(),
+            (e.channel as? net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel)?.parentChannel?.id.orEmpty())
         // the first answer decides public or private, so a refusal is known before it
         act(e.name)?.let { bot.botCommands.check(caller, it) }?.let { e.reply(it.text).setEphemeral(true).queue(); return }
         e.deferReply().queue()

@@ -138,7 +138,7 @@ private fun InVoice(services: Services, bot: DiscordBot, place: BotPlace, server
                 Box {
                     Row(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(Palette.high).clickable { open = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(place.channelName, color = Palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Another channel", color = Palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Icon(Icons.Chevron, null, Modifier.size(18.dp), tint = Palette.ink2)
                     }
                     DropdownMenu(open, { open = false }, containerColor = Palette.surface) {

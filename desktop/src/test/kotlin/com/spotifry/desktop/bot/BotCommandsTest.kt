@@ -224,4 +224,11 @@ class BotCommandsTest {
         player.set(emptyList(), playing = false)
         assertEquals(Reply.Text("Playing **Hujan Pagi** by Kala Biru"), commands.play(friend, "hujan pagi"))
     }
+
+    /** A thread counts as its parent channel: a thread under #music answers when only #music is listed. */
+    @Test fun threadUnderListedChannelAnswers() {
+        rules = rules.copy(onlyChannels = listOf(Named("music", "music")))
+        assertEquals("Nothing in the queue.", text(commands.queue(friend.copy(channelId = "thread-1", channelName = "song ideas", parentChannelId = "music"))))
+        assertEquals(Reply.Text("I only answer in #music.", private = true), commands.queue(friend.copy(channelId = "thread-2", parentChannelId = "general")))
+    }
 }

@@ -5,12 +5,13 @@ import com.spotifry.music.player.MusicPlayer
 
 /**
  * Who sent a command: their server, the voice channel they are in (null when none), who they are (empty when Discord
- * gave no member), their roles, and the channel they typed in.
+ * gave no member), their roles, and the channel they typed in ([parentChannelId]: the channel a thread belongs to).
  */
 data class Caller(
     val serverId: String, val voiceChannelId: String?, val voiceChannelName: String?,
     val userId: String = "", val roleIds: Set<String> = emptySet(), val channelId: String = "", val channelName: String = "",
     val userName: String = "",
+    val parentChannelId: String = "",
 )
 
 /** What a command does, and the words of its refusal for a non-DJ; null words: everyone may. */
@@ -57,7 +58,8 @@ class BotCommands(
         val r = rules(c.serverId)
         if (!owner) {
             val existing = channels(c.serverId)
-            if (!r.answersIn(c.channelId, existing)) {
+            // a thread answers where its channel does
+            if (!r.answersIn(c.parentChannelId.ifEmpty { c.channelId }, existing)) {
                 val first = r.onlyChannels!!.first { it.id in existing }
                 return Reply.Text("I only answer in #${first.name}.", private = true)
             }
