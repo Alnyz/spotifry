@@ -44,6 +44,16 @@ dependencies {
 // Discord bot's voice encryption (JDAVE) needs
 val java25 = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25); vendor = JvmVendorSpec.AZUL }
 tasks.withType<Test>().configureEach { javaLauncher = java25 }
+// the voice encryption check needs a JVM where Skia isn't loaded yet, so it runs in its own, after the rest
+val voiceTest = tasks.register<Test>("voiceTest") {
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter.includeTestsMatching("*DaveSmokeTest")
+}
+tasks.test {
+    filter.excludeTestsMatching("*DaveSmokeTest")
+    finalizedBy(voiceTest)
+}
 // the code is compiled for 17 but runs on 25, so libraries built for 25 (JDAVE) may be on the runtime classpath
 configurations.matching { it.name == "runtimeClasspath" || it.name == "testRuntimeClasspath" }.configureEach {
     attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
