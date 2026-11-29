@@ -86,12 +86,17 @@ class SnapshotTest {
     }
 
     private fun shoot(name: String, route: Route, library: Library = library(), height: Int = 800, width: Int = 1280,
-        lyrics: com.spotifry.music.data.Lyrics? = null, query: String? = null, setup: (Services) -> Unit = {}) {
+        lyrics: com.spotifry.music.data.Lyrics? = null, query: String? = null, scroll: Float = 0f, setup: (Services) -> Unit = {}) {
         val services = Services(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO), fakeSource, library, fakePlayer, setVolume = {}, lyrics = { lyrics })
         setup(services)
         val scene = ImageComposeScene(width, height, Density(1f)) { SpotifryTheme { App(services, startOn = route, initialQuery = query ?: if (route == Route.Search) "kala biru" else "") } }
         var t = 0L
         repeat(40) { scene.render(t); t += 50_000_000; Thread.sleep(25) }
+        // a mouse wheel turn over the page's middle, [scroll] notches down
+        if (scroll != 0f) {
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(width * .3f, height * .5f), scrollDelta = androidx.compose.ui.geometry.Offset(0f, scroll))
+            repeat(20) { scene.render(t); t += 50_000_000; Thread.sleep(25) }
+        }
         val png = scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes
         File("build/snapshots").apply { mkdirs() }.resolve("$name.png").writeBytes(png)
         scene.close()
@@ -110,6 +115,11 @@ class SnapshotTest {
         shoot("library", Route.Library(), lib)
         shoot("search", Route.Search, lib, query = "")
         shoot("home-panel-hidden", Route.Home, lib) { it.library.prefs.edit().putBoolean(SIDE_PANEL_KEY, false).apply() }
+        // the narrow Home scrolled until the rotation card's links sit just above the player bar
+        shoot("home-narrow-scrolled", Route.Home, lib, height = 700, width = 850, scroll = 4f)
+        shoot("panel-lyrics", Route.Home, library(), lyrics = com.spotifry.music.data.Lyrics.Timed(listOf(
+            com.spotifry.music.data.LyricLine(0, "Lampu jalan mulai menyala"), com.spotifry.music.data.LyricLine(60_000, "Kupegang tiket yang sama"),
+            com.spotifry.music.data.LyricLine(80_000, "Jalan pulang tak pernah jauh"), com.spotifry.music.data.LyricLine(100_000, "Selama kau di ujungnya"))))
     }
 
     @Test fun artistsAndLyrics() {
