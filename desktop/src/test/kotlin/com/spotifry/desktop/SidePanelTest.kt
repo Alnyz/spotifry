@@ -4,6 +4,7 @@ package com.spotifry.desktop
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,13 +30,14 @@ import org.junit.Test
 /** The side panel: shown, hidden, laid over a narrow window, and never on the pages that have no room for it. */
 class SidePanelTest {
     private val song = Song("a", "Jalan Pulang", "Kala Biru", 211, null)
+    private val queue = listOf(song) + (1..12).map { Song("n$it", "Next $it", "Artist $it", 200, null) }
     private val source = object : MusicSource {
         override suspend fun search(query: String) = emptyList<Song>()
         override suspend fun resolve(song: Song, low: Boolean) = ResolvedStream("", "", 0, 0)
         override suspend fun related(song: Song) = emptyList<Song>()
     }
     private val player = object : MusicPlayer {
-        override val state = MutableStateFlow(PlayerUiState(current = song, queue = listOf(song), currentIndex = 0, durationMs = 211_000))
+        override val state = MutableStateFlow(PlayerUiState(current = song, queue = queue, currentIndex = 0, durationMs = 211_000))
         override val position = MutableStateFlow(30_000L)
         override fun playList(songs: List<Song>, startIndex: Int, from: String?) = Unit
         override fun toggle() = Unit; override fun pause() = Unit; override fun next() = Unit; override fun previous() = Unit
@@ -57,11 +59,12 @@ class SidePanelTest {
         return Services(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO), source, lib, player, setVolume = {}, lyrics = { lyrics })
     }
 
-    /** The window, [width] dp wide, which the test can change while it runs. */
+    /** The window, [width] by [tall] dp, which the test can change while it runs. */
     private var width by mutableStateOf(1280)
+    private var tall by mutableStateOf(800)
 
     private fun window(s: Services, start: Route = Route.Home, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(1500, 800) {
-        setContent { SpotifryTheme { Box(Modifier.requiredWidth(width.dp).fillMaxHeight()) { App(s, startOn = start) } } }
+        setContent { SpotifryTheme { Box(Modifier.requiredWidth(width.dp).requiredHeight(tall.dp)) { App(s, startOn = start) } } }
         waitForIdle()
         test()
     }
@@ -143,22 +146,65 @@ class SidePanelTest {
         assertEquals(0f, panel.positionInRoot.y)
         val left = panel.positionInRoot.x
         listOf("Jump to anything", "Settings").forEach { onNodeWithContentDescription(it, useUnmergedTree = true).let { n -> assertTrue("$it on the panel", n.fetchSemanticsNode().positionInRoot.x > left) } }
-        onAllNodesWithContentDescription("Hide lyrics and up next").assertCountEquals(2)
         // calm sections instead of a "Playing" label
         onNodeWithText("PLAYING").assertDoesNotExist()
-        listOf("Lyrics", "Up next").forEach { onNodeWithText(it).assertExists() }
+        listOf("LYRICS", "UP NEXT").forEach { onNodeWithText(it).assertExists() }
     }
 
     @Test fun noFullLyricsLinkWithoutLyrics() {
         window(services()) {
             settle()
             onNodeWithText("No lyrics for this song").assertExists()
-            onNodeWithText("Full lyrics", substring = true).assertDoesNotExist()
+            onNodeWithText("full lyrics", substring = true, ignoreCase = true).assertDoesNotExist()
         }
         window(services(words)) {
             settle()
             onNodeWithText("Kupegang tiket yang sama").assertExists()
-            onNodeWithText("Full lyrics", substring = true).assertExists()
+            onNodeWithText("View full lyrics ›").assertExists()
         }
+    }
+
+    /** The panel's toggle is in the top bar only: the player bar has none of its own. */
+    @Test fun onePanelToggle() = window(services()) {
+        settle()
+        onAllNodesWithContentDescription("Hide lyrics and up next").assertCountEquals(1)
+        onAllNodes(hasAnyAncestor(hasTestTag("player-bar")) and hasContentDescription("lyrics and up next", substring = true), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** No lyrics: one quiet line under the artist, and no Lyrics section taking room from Up next. */
+    @Test fun noLyricsIsOneQuietLine() = window(services()) {
+        settle()
+        onNodeWithText("No lyrics for this song").assertExists()
+        onNodeWithText("LYRICS").assertDoesNotExist()
+        val artist = onAllNodesWithText("Kala Biru").fetchSemanticsNodes().minOf { it.positionInRoot.y }
+        val line = onNodeWithText("No lyrics for this song").fetchSemanticsNode().positionInRoot.y
+        val upNext = onNodeWithText("UP NEXT").fetchSemanticsNode().positionInRoot.y
+        assertTrue("under the artist ($artist), above Up next ($upNext): $line", line > artist && line < upNext)
+    }
+
+    private fun ComposeUiTest.rows() = onAllNodesWithText("Next ", substring = true).fetchSemanticsNodes().size
+
+    /** Up next takes the height left: as many whole rows as fit above the player bar, more in a taller window, then Open queue. */
+    @Test fun upNextFillsThePanel() = window(services()) {
+        settle()
+        assertEquals(6, rows())
+        tall = 700; settle()
+        val short = rows()
+        assertTrue("$short rows at 700 high", short in 1..5)
+        tall = 800; settle()
+        val link = onNodeWithText("Open queue ›").fetchSemanticsNode()
+        val bar = onNodeWithTag("player-bar").fetchSemanticsNode().positionInRoot.y
+        assertTrue("Open queue above the player bar", link.positionInRoot.y + link.size.height <= bar)
+        onNodeWithText("Open queue ›").performClick(); settle()
+        onNodeWithTag("side-panel").assertDoesNotExist()
+        onNodeWithText("Recently played").assertExists()
+    }
+
+    /** With lyrics the panel shows three lines under LYRICS, and Up next gives up the rows they need. */
+    @Test fun lyricsTakeRowsFromUpNext() = window(services(words)) {
+        settle()
+        onNodeWithText("LYRICS").assertExists()
+        listOf("Lampu jalan mulai menyala", "Kupegang tiket yang sama", "Jalan pulang tak pernah jauh").forEach { onNodeWithText(it).assertExists() }
+        assertTrue("${rows()} rows", rows() in 1..5)
     }
 }

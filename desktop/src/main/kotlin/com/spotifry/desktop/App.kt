@@ -208,7 +208,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 if (wide) { panelPref = !panelPref; lib.prefs.edit().putBoolean(SIDE_PANEL_KEY, panelPref).apply() } else panelOver = !panelOver
             }
             val sidePanel: @Composable () -> Unit = {
-                SidePanel(services, state, panelWidth, maxHeight, { lyricsFirst = true; nav.go(Route.NowPlaying) })
+                SidePanel(services, state, panelWidth, maxHeight, { lyricsFirst = true; nav.go(Route.NowPlaying) }, { panelOver = false; queueOpen = true })
             }
             Row(Modifier.fillMaxSize().hazeSource(haze)) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -299,7 +299,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 }
             }
             PlayerBar(services, state, haze, if (nowPlaying) npQueue else queueOpen, { if (nowPlaying) { if (soundPath) soundPath = false else npQueue = !npQueue } else queueOpen = !queueOpen }, { if (last != null) services.player.playList(listOf(last), 0, "Home") else services.player.toggle() },
-                docked || panelOver, panelAllowed, { togglePanel() }, { nav.go(Route.Equalizer) }, { nav.go(Route.NowPlaying) }, Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 20.dp))
+                { nav.go(Route.Equalizer) }, { nav.go(Route.NowPlaying) }, Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 20.dp))
             val notice by services.notice.collectAsState()
             androidx.compose.animation.AnimatedVisibility(notice != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp), enter = androidx.compose.animation.fadeIn(tween(200)), exit = androidx.compose.animation.fadeOut(tween(300))) {
                 var shown by remember { mutableStateOf("") }
