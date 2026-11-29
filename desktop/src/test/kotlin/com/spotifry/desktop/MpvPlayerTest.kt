@@ -484,9 +484,10 @@ class MpvPlayerTest {
         val mixer = com.spotifry.desktop.bot.PcmMixer()
         p.playInto(mixer)
         pull(mixer, 1500)
-        // every 200 ms of sound sent, the position moves about 200 ms: no 1.4 s jumps from mpv's raw output
+        // every 200 ms of sound sent, the position moves about 200 ms: no 1.4 s jumps from mpv's raw output. A slow machine
+        // (CI's Mac) moves it in uneven steps, 0 then 300, so each step is only held under a jump and the sum near what was sent
         val steps = (1..8).map { val a = p.position.value; pull(mixer, 200); p.position.value - a }
-        assertTrue("steps $steps", steps.all { it in 100..320 })
+        assertTrue("steps $steps", steps.all { it in 0..400 } && steps.sum() in 1000..2200)
     }
 
     /** A skip in Discord starts the next song's time at 0:00, not where the last one was. */
