@@ -72,9 +72,9 @@ class SidePanelTest {
         val s = services()
         window(s) {
             onNodeWithTag("side-panel").assertExists()
-            onNodeWithContentDescription("Hide lyrics and up next").performClick(); settle()
+            onAllNodesWithContentDescription("Hide lyrics and up next").onFirst().performClick(); settle()
             onNodeWithTag("side-panel").assertDoesNotExist()
-            onNodeWithContentDescription("Show lyrics and up next").assertExists()
+            onAllNodesWithContentDescription("Show lyrics and up next").onFirst().assertExists()
         }
         assertFalse(s.library.prefs.getBoolean(SIDE_PANEL_KEY, true))
         // the next start: still hidden
@@ -84,7 +84,7 @@ class SidePanelTest {
     @Test fun narrowThenWideKeepsChoice() = window(services()) {
         width = 1000; settle()
         onNodeWithTag("side-panel").assertDoesNotExist()
-        onNodeWithContentDescription("Show lyrics and up next").performClick(); settle()
+        onAllNodesWithContentDescription("Show lyrics and up next").onFirst().performClick(); settle()
         onNodeWithTag("side-panel").assertExists()
         // wide again: docked, as chosen before; nothing left lying over the page
         width = 1300; settle()
@@ -99,7 +99,7 @@ class SidePanelTest {
 
     @Test fun noPanelPagesIgnoreToggle() = window(services(), Route.Settings) {
         onNodeWithTag("side-panel").assertDoesNotExist()
-        onNodeWithContentDescription("No side panel on this page").assertIsNotEnabled().performClick(); settle()
+        onAllNodesWithContentDescription("No side panel on this page").onFirst().assertIsNotEnabled().performClick(); settle()
         onNodeWithTag("side-panel").assertDoesNotExist()
     }
 
@@ -108,7 +108,7 @@ class SidePanelTest {
         setContent { SpotifryTheme { App(services(), startOn = Route.Library()) } }
         settle()
         val shown = onNodeWithTag("page").fetchSemanticsNode().size.width
-        onNodeWithContentDescription("Hide lyrics and up next").performClick(); settle()
+        onAllNodesWithContentDescription("Hide lyrics and up next").onFirst().performClick(); settle()
         val hidden = onNodeWithTag("page").fetchSemanticsNode().size.width
         assertTrue("page $shown wide with the panel, $hidden without", hidden >= shown + 300)
     }
@@ -136,16 +136,29 @@ class SidePanelTest {
         onNodeWithTag("side-panel").assertDoesNotExist()
     }
 
+    /** The panel is one column from the window's top edge, with the search field, gear and its own toggle sitting on it. */
+    @Test fun panelRunsFromTheTop() = window(services(words)) {
+        settle()
+        val panel = onNodeWithTag("side-panel").fetchSemanticsNode()
+        assertEquals(0f, panel.positionInRoot.y)
+        val left = panel.positionInRoot.x
+        listOf("Jump to anything", "Settings").forEach { onNodeWithContentDescription(it, useUnmergedTree = true).let { n -> assertTrue("$it on the panel", n.fetchSemanticsNode().positionInRoot.x > left) } }
+        onAllNodesWithContentDescription("Hide lyrics and up next").assertCountEquals(2)
+        // calm sections instead of a "Playing" label
+        onNodeWithText("PLAYING").assertDoesNotExist()
+        listOf("Lyrics", "Up next").forEach { onNodeWithText(it).assertExists() }
+    }
+
     @Test fun noFullLyricsLinkWithoutLyrics() {
         window(services()) {
             settle()
             onNodeWithText("No lyrics for this song").assertExists()
-            onNodeWithText("View full lyrics", substring = true).assertDoesNotExist()
+            onNodeWithText("Full lyrics", substring = true).assertDoesNotExist()
         }
         window(services(words)) {
             settle()
             onNodeWithText("Kupegang tiket yang sama").assertExists()
-            onNodeWithText("View full lyrics", substring = true).assertExists()
+            onNodeWithText("Full lyrics", substring = true).assertExists()
         }
     }
 }

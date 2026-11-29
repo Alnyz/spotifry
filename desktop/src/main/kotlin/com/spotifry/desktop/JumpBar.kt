@@ -88,9 +88,12 @@ fun JumpBar(
 
     Box {
         Row(
-            Modifier.width(width).height(34.dp).clip(CircleShape).glassFill().border(1.dp, Palette.ink.copy(alpha = if (focused) 0.35f else 0.2f), CircleShape).padding(start = 14.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.width(width).height(40.dp).then(
+                if (focused) Modifier.clip(RoundedCornerShape(12.dp)).background(Palette.surface).border(1.5.dp, Palette.accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp)) else Modifier.control(),
+            ).padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Icon(Icons.Search, "Jump to anything", Modifier.size(18.dp), tint = Palette.ink2)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) Text("Jump to anything", style = field, color = Palette.ink.copy(alpha = 0.4f), maxLines = 1)
                 BasicTextField(
@@ -107,8 +110,11 @@ fun JumpBar(
                     },
                 )
             }
-            // the shortcut as quiet text at the end, no box
-            Text(jumpShortcut, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Palette.ink.copy(alpha = 0.5f), modifier = Modifier.padding(end = 8.dp))
+            // the shortcut as a small key, when there is room for it
+            if (width >= 200.dp) Box(
+                Modifier.height(22.dp).clip(RoundedCornerShape(6.dp)).background(Palette.ink.copy(alpha = 0.07f)).border(1.dp, Palette.ink.copy(alpha = 0.09f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(jumpShortcut, fontSize = 11.sp, lineHeight = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Palette.ink2, maxLines = 1) }
         }
         if (focused && items.isNotEmpty()) Popup(popupPositionProvider = object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =

@@ -208,7 +208,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 if (wide) { panelPref = !panelPref; lib.prefs.edit().putBoolean(SIDE_PANEL_KEY, panelPref).apply() } else panelOver = !panelOver
             }
             val sidePanel: @Composable () -> Unit = {
-                SidePanel(services, state, panelWidth, maxHeight - TOP_BAR, { togglePanel() }, { lyricsFirst = true; nav.go(Route.NowPlaying) })
+                SidePanel(services, state, panelWidth, maxHeight, { lyricsFirst = true; nav.go(Route.NowPlaying) })
             }
             Row(Modifier.fillMaxSize().hazeSource(haze)) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -268,28 +268,31 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 val showQueue = if (nowPlaying) npQueue else queueOpen
                 // the width moves and the page widens with it, frame by frame; the panel's content keeps its width and slides out
                 androidx.compose.animation.AnimatedVisibility(
-                    if (nowPlaying) npQueue else queueOpen || docked, Modifier.padding(top = TOP_BAR), enter = androidx.compose.animation.expandHorizontally(Motion.move(reduce)),
+                    if (nowPlaying) npQueue else queueOpen || docked, enter = androidx.compose.animation.expandHorizontally(Motion.move(reduce)),
                     exit = androidx.compose.animation.shrinkHorizontally(Motion.move(reduce)),
                 ) {
                     // on Now playing it stays the queue while it slides away, so the side panel's cover never flashes in
-                    if (nowPlaying && soundPath) SoundPathPanel(services, panelWidth, { soundPath = false; npQueue = false }, { soundPath = false; nav.go(Route.Equalizer) })
-                    else if (showQueue || nowPlaying) QueuePanel(services, state, panelWidth, { if (nowPlaying) npQueue = false else queueOpen = false })
-                    else sidePanel()
+                    // one ground from the window's top edge, whatever stands on it; the top bar's controls sit over its top
+                    PanelSurface(base, glow, panelWidth) {
+                        if (nowPlaying && soundPath) SoundPathPanel(services, panelWidth, { soundPath = false; npQueue = false }, { soundPath = false; nav.go(Route.Equalizer) }, Modifier.padding(top = TOP_BAR))
+                        else if (showQueue || nowPlaying) QueuePanel(services, state, panelWidth, { if (nowPlaying) npQueue = false else queueOpen = false }, Modifier.padding(top = TOP_BAR))
+                        else sidePanel()
+                    }
                 }
             }
             // a narrow window: the panel lies over the page, and a click beside it closes it
             if (panelOver && panelAllowed && !queueOpen) Box(Modifier.fillMaxSize().padding(top = TOP_BAR).pointerInput(Unit) { detectTapGestures { panelOver = false } }.testTag("panel-over"))
-            androidx.compose.animation.AnimatedVisibility(panelOver && panelAllowed && !queueOpen && !wide, Modifier.align(Alignment.TopEnd).padding(top = TOP_BAR), enter = androidx.compose.animation.expandHorizontally(Motion.move(reduce)), exit = androidx.compose.animation.shrinkHorizontally(Motion.move(reduce))) {
-                Box(Modifier.shadow(24.dp).background(Palette.bg)) { sidePanel() }
+            androidx.compose.animation.AnimatedVisibility(panelOver && panelAllowed && !queueOpen && !wide, Modifier.align(Alignment.TopEnd), enter = androidx.compose.animation.expandHorizontally(Motion.move(reduce)), exit = androidx.compose.animation.shrinkHorizontally(Motion.move(reduce))) {
+                Box(Modifier.shadow(24.dp)) { PanelSurface(base, glow, panelWidth) { sidePanel() } }
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalBannerHaze provides bannerHaze) {
-                TopBar(nav.page, { nav.tab(NavStack.rootOf(it)) }, { nav.tab(Route.Settings) }, update, onUpdate, updateLabel = updateLabel) { collapsed ->
+                TopBar(nav.page, { nav.tab(NavStack.rootOf(it)) }, { nav.tab(Route.Settings) }, docked || panelOver, panelAllowed, { togglePanel() }, update, onUpdate, updateLabel = updateLabel) { collapsed ->
                     if (collapsed && !jumpOpen) JumpButton { jumpOpen = true }
                     else {
                         // a field opened from the round button folds back once it is left
                         var had by remember { mutableStateOf(false) }
                         Box(Modifier.onFocusChanged { if (it.hasFocus) had = true else if (had) { had = false; jumpOpen = false } }) {
-                            JumpBar(services, query, { query = it }, jump, { jumpOpen = false; root.requestFocus() }, 220.dp, { nav.go(it) }, { nav.tab(Route.NowPlaying) }, { search() }, { searchTerm = ""; nav.tab(Route.Search) })
+                            JumpBar(services, query, { query = it }, jump, { jumpOpen = false; root.requestFocus() }, if (update != null) 156.dp else 220.dp, { nav.go(it) }, { nav.tab(Route.NowPlaying) }, { search() }, { searchTerm = ""; nav.tab(Route.Search) })
                         }
                         if (collapsed) LaunchedEffect(Unit) { runCatching { jump.requestFocus() } }
                     }

@@ -20,6 +20,10 @@ object Icons {
     val Library = icon("library", "M4 4h2.5v16H4zm4.5 0H11v16H8.5zm4.3.9 2.4-.7 4.6 15.4-2.4.7z")
     val Folder = icon("folder", "M3 5h7l2 2h9v12H3z")
     val Panel = ImageVector.Builder("panel", 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes("M2 4h20v16H2zm2 2v12h10V6zm12 0v12h4V6z"), fill = SolidColor(Color.Black), pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd).build()
+    /** The panel button while the panel shows: its column filled. */
+    val PanelOn = ImageVector.Builder("panelOn", 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes("M3 4h18v16H3zm2 2v12h9V6zm11 0v12h3V6z"), fill = SolidColor(Color.Black), pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd)
+        .addPath(addPathNodes("M16 6h3v12h-3z"), fill = SolidColor(Color.Black)).build()
+    val Note = icon("note", "M10 3v10.6A4 4 0 1 0 12 17V7h6V3z")
     val Equalizer = icon("eq", "M6 3h2v7h2v2H4v-2h2zm0 11h2v7H6zm5-11h2v11h2v2H9v-2h2zm0 15h2v3h-2zm5-15h2v2h2v2h-6V5h2zm0 6h2v12h-2z")
     val Close = icon("close", "M18.3 7.1 16.9 5.7 12 10.6 7.1 5.7 5.7 7.1l4.9 4.9-4.9 4.9 1.4 1.4 4.9-4.9 4.9 4.9 1.4-1.4-4.9-4.9z")
     val Home = icon("home", "M12 3 3 10.5V21h6v-6h6v6h6V10.5z")

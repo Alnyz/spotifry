@@ -5,6 +5,8 @@ import com.spotifry.music.data.source.isRadio
 import com.spotifry.music.data.source.toStation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,78 +39,127 @@ import com.spotifry.music.player.RepeatMode
 const val SIDE_PANEL_KEY = "desktop_side_panel"
 
 /**
- * What plays, on the right, top down: the cover, name, three lines of lyrics and the next three songs. The controls are in
- * the bar below; × hides the panel.
+ * The ground under the right column, from the window's top edge to its bottom: a shade darker than the window, lit from
+ * the top in the playing cover's colour. The top bar's controls sit on it.
  */
 @Composable
-fun SidePanel(services: Services, state: PlayerUiState, width: Dp, height: Dp, onClose: () -> Unit, onFullLyrics: () -> Unit, modifier: Modifier = Modifier) {
+fun PanelSurface(base: Color, glow: Color, width: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Box(
+    modifier.width(width).fillMaxHeight().edgeLine()
+        .background(if (Palette.dark) androidx.compose.ui.graphics.lerp(base, Color.Black, .22f) else androidx.compose.ui.graphics.lerp(base, Color.White, .45f))
+        .drawBehind {
+            val h = 460.dp.toPx()
+            drawRect(
+                androidx.compose.ui.graphics.Brush.radialGradient(
+                    0f to glow.copy(alpha = if (Palette.dark) .55f else .38f), .45f to glow.copy(alpha = if (Palette.dark) .18f else .12f), .75f to Color.Transparent,
+                    center = androidx.compose.ui.geometry.Offset(size.width * .7f, -h * .1f), radius = size.width * 1.2f,
+                ),
+                size = androidx.compose.ui.geometry.Size(size.width, h),
+            )
+        },
+) { content() }
+
+/**
+ * What plays, on the right, top down: the cover and name, then the lyrics and what comes next, each under a quiet
+ * heading. The controls are in the bar below and in the top bar's set above.
+ */
+@Composable
+fun SidePanel(services: Services, state: PlayerUiState, width: Dp, height: Dp, onFullLyrics: () -> Unit, modifier: Modifier = Modifier) {
     val song = state.current
-    val side = if (width < 380.dp) 24.dp else 28.dp
-    Column(
-        modifier.testTag("side-panel").width(width).fillMaxHeight().edgeLine().background(if (Palette.dark) Color.Black.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.45f))
-            .verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 120.dp, start = side, end = side),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Kicker("Playing", Modifier.weight(1f))
-            Tip("Hide lyrics and up next") {
-                Icon(Icons.Close, "Hide side panel", Modifier.size(36.dp).clip(CircleShape).press(onClick = onClose).padding(8.dp), tint = Palette.ink2)
-            }
-        }
+    Column(modifier.testTag("side-panel").width(width).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = TOP_BAR + 16.dp, bottom = 130.dp, start = 24.dp, end = 24.dp)) {
         if (song == null) {
-            Text("Nothing playing", fontFamily = Heading, fontSize = 24.sp, color = Palette.ink)
-            Text("Pick a song and it shows up here.", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+            Box(Modifier.size(112.dp).clip(RoundedCornerShape(10.dp)).background(Palette.ink.copy(alpha = 0.07f)).border(1.dp, Palette.ink.copy(alpha = 0.14f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Note, null, Modifier.size(34.dp), tint = Palette.ink.copy(alpha = 0.34f))
+            }
+            Text("Nothing playing", fontFamily = Heading, fontSize = 22.sp, color = Palette.ink, modifier = Modifier.padding(top = 18.dp))
+            Text("Pick a song and it shows up here.", color = Palette.ink2, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp))
             return@Column
         }
-        // the cover gives way when the window is short, so lyrics and what is up next stay in view
-        SongCover(song, (height * 0.3f).coerceIn(150.dp, width - side * 2), RoundedCornerShape(14.dp), large = true)
-        Text(song.title, fontFamily = Display, fontSize = 24.sp, lineHeight = 28.sp, maxLines = 2, color = Palette.ink, modifier = Modifier.padding(top = 16.dp))
-        Text(song.artist, color = Palette.accent, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
-        state.quality?.let { QualityPill(it, song.id, Modifier.padding(top = 12.dp)) }
-        if (song.isRadio) OnAirLine(state.onAir, Modifier.padding(top = 12.dp), 16.sp)
-        else {
-            MiniLyrics(services, song, onFullLyrics, Modifier.padding(top = 18.dp).fillMaxWidth())
-            UpNext(services, state, Modifier.padding(top = 26.dp))
+        val name: @Composable (androidx.compose.ui.unit.TextUnit) -> Unit = { size ->
+            Column {
+                Text(song.title, fontFamily = Heading, fontSize = size, lineHeight = size * 1.15f, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = Palette.ink)
+                Text(song.artist, color = Palette.ink2, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                state.quality?.let { QualityPill(it, song.id, Modifier.padding(top = 10.dp)) }
+            }
+        }
+        // a short window puts a small cover beside the name, so the lyrics and what is next stay in view
+        if (height < 960.dp) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            SongCover(song, 112.dp, RoundedCornerShape(10.dp), large = true)
+            Box(Modifier.weight(1f)) { name(21.sp) }
+        } else Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            SongCover(song, width - 48.dp, RoundedCornerShape(12.dp), large = true)
+            name(24.sp)
+        }
+        if (song.isRadio) PanelSection("On air", { Text("LIVE", color = Palette.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .8.sp,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Palette.accent.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 4.dp)) }) {
+            Text(state.onAir ?: "Live radio", fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp, color = Palette.ink, maxLines = 2)
+            Text(song.title, fontSize = 14.sp, color = Palette.ink2, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+        } else {
+            MiniLyrics(services, song, onFullLyrics)
+            UpNext(services, state)
         }
     }
 }
 
-/** The line before, the line being sung and the line after; then a way to the full lyrics, when there are any. */
+/** A part of the panel: a hairline above, a quiet heading with its one action on the right, then what it holds. */
 @Composable
-private fun MiniLyrics(services: Services, song: com.spotifry.music.data.source.Song, onFullLyrics: () -> Unit, modifier: Modifier) {
+private fun PanelSection(title: String, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val hair = Palette.ink.copy(alpha = 0.08f)
+    Column(Modifier.padding(top = 26.dp).fillMaxWidth().drawBehind { drawLine(hair, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }.padding(top = 20.dp)) {
+        Row(Modifier.fillMaxWidth().height(22.dp).padding(bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.ink2, modifier = Modifier.weight(1f))
+            action?.invoke()
+        }
+        Spacer(Modifier.height(12.dp))
+        content()
+    }
+}
+
+/** The line before, the line being sung and the line after, under "Lyrics", with a way to the full lyrics when there are any. */
+@Composable
+private fun MiniLyrics(services: Services, song: com.spotifry.music.data.source.Song, onFullLyrics: () -> Unit) {
     val lyrics = lyricsFor(services, song)
     val position by services.player.position.collectAsState()
     val shift by services.library.settings.lyricsShift.collectAsState()
     val found = (lyrics as? LyricsState.Found)?.lyrics
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val lines: List<Pair<String, Boolean>>? = when (found) {
-            is Lyrics.Timed -> found.lines.indexAt(position + (shift[song.id] ?: 0)).let { i ->
-                (i - 1..i + 1).map { k -> (found.lines.getOrNull(k)?.text?.ifBlank { "♪" } ?: "") to (k == i) }
-            }
-            is Lyrics.Plain -> found.lines.filter { it.isNotBlank() }.take(3).map { it to false }
-            null -> null
+    val lines: List<Pair<String, Boolean>>? = when (found) {
+        is Lyrics.Timed -> found.lines.indexAt(position + (shift[song.id] ?: 0)).let { i ->
+            (i - 1..i + 1).map { k -> (found.lines.getOrNull(k)?.text?.ifBlank { "♪" } ?: "") to (k == i) }
         }
-        if (lines == null) {
-            Text(if (lyrics == LyricsState.Loading) "Looking for lyrics…" else "No lyrics for this song", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Palette.ink2)
-            return@Column
+        is Lyrics.Plain -> found.lines.filter { it.isNotBlank() }.take(3).map { it to false }
+        null -> null
+    }
+    PanelSection("Lyrics", if (lines == null) null else { {
+        Text("Full lyrics ›", color = Palette.accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onFullLyrics).padding(horizontal = 8.dp, vertical = 4.dp))
+    } }) {
+        if (lines == null) Text(if (lyrics == LyricsState.Loading) "Looking for lyrics…" else "No lyrics for this song", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Palette.ink2)
+        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            lines.forEach { (text, now) -> Text(text, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp, color = if (now) Palette.ink else Palette.ink.copy(alpha = 0.34f), maxLines = 2) }
         }
-        lines.forEach { (text, now) -> Text(text, fontFamily = Display, fontSize = 17.sp, lineHeight = 23.sp, color = if (now) Palette.ink else Palette.ink.copy(alpha = 0.38f), maxLines = 2) }
-        Text("View full lyrics ›", color = Palette.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).press(onClick = onFullLyrics).padding(vertical = 4.dp))
     }
 }
 
 @Composable
-private fun UpNext(services: Services, state: PlayerUiState, modifier: Modifier) {
+private fun UpNext(services: Services, state: PlayerUiState) {
     val upcoming = state.upNextIndices().filter { it != state.currentIndex }.take(3)
-    Column(modifier) {
-        Kicker("Up next", Modifier.padding(bottom = 6.dp))
+    PanelSection("Up next") {
         if (upcoming.isEmpty()) Text("Nothing after this song.", color = Palette.ink2, fontSize = 13.sp)
         upcoming.forEach { i ->
             val s = state.queue.getOrNull(i) ?: return@forEach
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).press { services.player.skipTo(i) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Cover(s.thumbnailUrl ?: s.localThumbPath, 42.dp, RoundedCornerShape(6.dp))
+            val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val hot by src.collectIsHoveredAsState()
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).press(src) { services.player.skipTo(i) }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Cover(s.thumbnailUrl ?: s.localThumbPath, 44.dp, RoundedCornerShape(7.dp))
+                    // hovered: a play mark over the cover
+                    if (hot) Icon(Icons.Play, "Play ${s.title}", Modifier.size(18.dp), tint = Color.White)
+                }
                 Column(Modifier.weight(1f)) {
-                    Text(s.title, fontFamily = Display, fontSize = 15.sp, maxLines = 1, color = Palette.ink)
-                    Artist(s, 12.sp)
+                    Text(s.title, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = Palette.ink)
+                    Artist(s, 12.5.sp)
                 }
             }
         }
@@ -181,9 +232,9 @@ fun PlayerBar(
             }
             BarIcon(Icons.Queue, "Queue", if (queueOpen) Palette.accent else Palette.ink2, 6.dp, onQueue)
             BarIcon(Icons.Equalizer, "Equalizer", Palette.ink2, 7.dp, onEqualizer)
-            val panelTip = if (!panelAllowed) "No side panel on this page" else if (panelOn) "Hide lyrics and up next" else "Show lyrics and up next"
+            val panelTip = panelTip(panelOn, panelAllowed)
             Tip(panelTip) {
-                Icon(Icons.Panel, panelTip, Modifier.size(34.dp).clip(CircleShape).press(enabled = panelAllowed, onClick = onPanel).padding(7.dp),
+                Icon(if (panelOn && panelAllowed) Icons.PanelOn else Icons.Panel, panelTip, Modifier.size(34.dp).clip(CircleShape).press(enabled = panelAllowed, onClick = onPanel).padding(7.dp),
                     tint = if (!panelAllowed) Palette.ink2.copy(alpha = 0.35f) else if (panelOn) Palette.accent else Palette.ink2)
             }
             Spacer(Modifier.width(6.dp))

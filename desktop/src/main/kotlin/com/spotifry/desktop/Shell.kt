@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -63,19 +64,24 @@ val TopPlaces = listOf(Page.Home, Page.Search, Page.Library, Page.NowPlaying)
 @Composable
 fun TopBar(
     page: Page?, onTab: (Page) -> Unit, onSettings: () -> Unit,
+    /** The side panel's button: shown, and whether this page can have it. */
+    panelOn: Boolean, panelAllowed: Boolean, onPanel: () -> Unit,
     update: DesktopRelease? = null, onUpdate: () -> Unit = {}, modifier: Modifier = Modifier, updateLabel: String = "Update", jumpBar: @Composable (collapsed: Boolean) -> Unit,
 ) = androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
     val collapsed = maxWidth < 1060.dp
     val icons = maxWidth < 900.dp
-    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = if (icons) 16.dp else 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (icons) 8.dp else 12.dp)) {
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(start = if (icons) 16.dp else 28.dp, end = if (icons) 16.dp else 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (icons) 8.dp else 12.dp)) {
         Text(buildLogo(), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = if (icons) 6.dp else 14.dp))
         Tabs(page, icons, onTab)
         Spacer(Modifier.weight(1f))
+        // one set of rounded squares on the panel's top: the panel's button, the jump field, an update, the gear
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        PanelButton(panelOn, panelAllowed, onPanel)
         jumpBar(collapsed)
         // a newer version out: a small accent pill by the gear, which downloads and installs it (or opens its page where it can't)
         if (update != null) Tip("Spotifry ${update.version} is out.") {
             Row(
-                Modifier.height(38.dp).clip(CircleShape).background(Palette.accent).press(onClick = onUpdate).padding(horizontal = if (collapsed) 11.dp else 14.dp),
+                Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(Palette.accent).press(onClick = onUpdate).padding(horizontal = if (collapsed) 12.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Download, "Update", Modifier.size(16.dp), tint = Color.White)
@@ -83,17 +89,40 @@ fun TopBar(
             }
         }
         val settingsOn = page == Page.Settings
-        Box(Modifier.size(40.dp).clip(CircleShape).then(if (settingsOn) Modifier.background(Palette.accent.copy(alpha = 0.16f)) else Modifier.glassFill()).press(onClick = onSettings), contentAlignment = Alignment.Center) {
-            Icon(Icons.Settings, "Settings", Modifier.size(21.dp), tint = if (settingsOn) Palette.accent else Palette.ink.copy(alpha = 0.85f))
+        Tip("Settings") {
+            Box(Modifier.size(40.dp).control().press(onClick = onSettings), contentAlignment = Alignment.Center) {
+                Icon(Icons.Settings, "Settings", Modifier.size(20.dp), tint = if (settingsOn) Palette.accent else Palette.ink.copy(alpha = 0.82f))
+            }
+        }
         }
     }
 }
 
+/** The top bar's controls: a soft rounded square with a hairline edge. */
+fun Modifier.control(): Modifier = composed {
+    val shape = RoundedCornerShape(12.dp)
+    clip(shape).background(Palette.ink.copy(alpha = 0.07f)).border(1.dp, Palette.ink.copy(alpha = 0.09f), shape)
+}
+
+/** Shows or hides the side panel; the same button as in the player bar. Off on pages without a panel. */
+@Composable
+fun PanelButton(on: Boolean, allowed: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val tip = panelTip(on, allowed)
+    Tip(tip) {
+        Box(modifier.size(40.dp).control().press(enabled = allowed, onClick = onClick), contentAlignment = Alignment.Center) {
+            Icon(if (on && allowed) Icons.PanelOn else Icons.Panel, tip, Modifier.size(20.dp), tint = if (!allowed) Palette.ink2.copy(alpha = 0.35f) else if (on) Palette.accent else Palette.ink.copy(alpha = 0.82f))
+        }
+    }
+}
+
+/** What the panel button says it does. */
+fun panelTip(on: Boolean, allowed: Boolean) = if (!allowed) "No side panel on this page" else if (on) "Hide lyrics and up next" else "Show lyrics and up next"
+
 /** A round button in the top bar standing in for the jump field when the window is narrow. */
 @Composable
 fun JumpButton(onClick: () -> Unit) = Tip("Jump to anything ($jumpShortcut)") {
-    Box(Modifier.size(40.dp).clip(CircleShape).glassFill().press(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(Icons.Search, "Jump to anything", Modifier.size(20.dp), tint = Palette.ink.copy(alpha = 0.85f))
+    Box(Modifier.size(40.dp).control().press(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(Icons.Search, "Jump to anything", Modifier.size(20.dp), tint = Palette.ink.copy(alpha = 0.82f))
     }
 }
 
