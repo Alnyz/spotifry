@@ -125,12 +125,15 @@ private fun BarIcon(icon: ImageVector, name: String, tint: Color, pad: Dp = 6.dp
 fun PlayerBar(
     services: Services, state: PlayerUiState, haze: dev.chrisbanes.haze.HazeState, queueOpen: Boolean, onQueue: () -> Unit, onToggle: () -> Unit,
     /** The side panel: shown, and whether this page can have it at all. */
-    panelOn: Boolean, panelAllowed: Boolean, onPanel: () -> Unit, onEqualizer: () -> Unit, modifier: Modifier = Modifier,
+    panelOn: Boolean, panelAllowed: Boolean, onPanel: () -> Unit, onEqualizer: () -> Unit,
+    /** A click on the bar away from its buttons: Now playing. */
+    onOpen: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val player = services.player
     val song = state.current ?: return
     Row(
-        modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(18.dp))
+        // the bar takes every click on it, so none falls through to the page behind
+        modifier.testTag("player-bar").fillMaxWidth().height(84.dp).clip(RoundedCornerShape(18.dp)).press(tint = false, onClick = onOpen)
             // real glass: what scrolls behind the bar is blurred, then tinted
             .hazeEffect(haze) {
                 style = HazeStyle(backgroundColor = Palette.bg, tint = HazeTint((if (Palette.dark) Color.Black else Color.White).copy(alpha = if (Palette.dark) 0.4f else 0.5f)), blurRadius = 28.dp)

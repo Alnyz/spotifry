@@ -128,6 +128,14 @@ class SidePanelTest {
         } finally { startFullLyrics = false }
     }
 
+    /** A click on the player bar away from its buttons opens Now playing, and never reaches the page behind it. */
+    @Test fun playerBarOpensNowPlaying() = window(services(), Route.Library()) {
+        onNodeWithTag("side-panel").assertExists()
+        onNodeWithTag("player-bar").performMouseInput { click(androidx.compose.ui.geometry.Offset(width * 0.3f, height * 0.5f)) }
+        settle()
+        onNodeWithTag("side-panel").assertDoesNotExist()
+    }
+
     @Test fun noFullLyricsLinkWithoutLyrics() {
         window(services()) {
             settle()
