@@ -46,14 +46,17 @@ class PcmTest {
     }
 
     @Test fun mixerSumsAndClamps() {
-        val loud = PcmMixer().apply { add(stream(frameLe { 20000 })); add(stream(frameLe { 20000 })) }
-        var f: ByteArray? = null
-        waitFor { loud.next()?.also { f = it } != null }
+        // each stream fills on its own thread: mix only once both have their frame, or one alone comes out
+        val a = stream(frameLe { 20000 }); val b = stream(frameLe { 20000 })
+        val loud = PcmMixer().apply { add(a); add(b) }
+        waitFor { a.queued == 1 && b.queued == 1 }
+        var f: ByteArray? = loud.next()
         assertTrue(samplesBe(f!!).all { it == Short.MAX_VALUE })
 
-        val mixed = PcmMixer().apply { add(stream(frameLe { 1000 })); add(stream(frameLe { -400 })) }
-        f = null
-        waitFor { mixed.next()?.also { f = it } != null }
+        val c = stream(frameLe { 1000 }); val d = stream(frameLe { -400 })
+        val mixed = PcmMixer().apply { add(c); add(d) }
+        waitFor { c.queued == 1 && d.queued == 1 }
+        f = mixed.next()
         assertTrue(samplesBe(f!!).all { it.toInt() == 600 })
     }
 
@@ -76,8 +79,8 @@ class PcmTest {
         val other = stream(frameLe { 100 }, frameLe { 100 })
         val m = PcmMixer().apply { add(half); add(other) }
         var first: ByteArray? = null
-        waitFor { half.ended }
-        waitFor { m.next()?.also { first = it } != null }
+        waitFor { half.ended && other.queued == 2 }
+        first = m.next()
         val s = samplesBe(first!!)
         assertEquals(600, s[0].toInt()) // the half that came: both streams
         assertEquals(100, s[FRAME_SAMPLES - 1].toInt()) // the rest padded with silence

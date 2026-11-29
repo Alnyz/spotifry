@@ -26,6 +26,8 @@ class PcmStream(private val input: InputStream, bufferFrames: Int = 10) : AutoCl
     @Volatile var ended = false
         private set
     val drained: Boolean get() = ended && frames.isEmpty()
+    /** Frames read and waiting: tests wait for them, since each stream fills on its own thread. */
+    internal val queued: Int get() = frames.size
 
     private val reader = Thread({
         val buf = ByteArray(FRAME_BYTES)
