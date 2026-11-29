@@ -54,7 +54,11 @@ internal sealed interface LyricsState {
  * the queue is in the panel on the right. No seek bar here: the one in the bar below is enough.
  */
 @Composable
-fun NowPlayingPage(services: Services, state: com.spotifry.music.player.PlayerUiState, modifier: Modifier = Modifier, onSoundPath: () -> Unit = {}) {
+fun NowPlayingPage(
+    services: Services, state: com.spotifry.music.player.PlayerUiState, modifier: Modifier = Modifier,
+    /** Open on the full lyrics (View full lyrics in the side panel); [onOpened] hears that it was taken. */
+    lyricsFirst: Boolean = false, onOpened: () -> Unit = {}, onSoundPath: () -> Unit = {},
+) {
     val lib = services.library
     val song = state.current
     val scope = rememberCoroutineScope()
@@ -70,7 +74,8 @@ fun NowPlayingPage(services: Services, state: com.spotifry.music.player.PlayerUi
         return
     }
     // View full lyrics swaps the page for the lyrics alone; Now playing again brings the page back
-    var full by remember(song.id) { mutableStateOf(startFullLyrics) }
+    var full by remember(song.id) { mutableStateOf(startFullLyrics || lyricsFirst) }
+    LaunchedEffect(Unit) { onOpened() }
     androidx.compose.animation.Crossfade(full, modifier, animationSpec = androidx.compose.animation.core.tween(300)) { showFull ->
     if (showFull) FullLyrics(services, song, shift[song.id] ?: 0, { full = false }, Modifier.fillMaxSize())
     else BoxWithConstraints(Modifier.fillMaxSize()) {

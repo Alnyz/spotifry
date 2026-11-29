@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -158,10 +160,18 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
         lib.recentSearches.add(words)
         searchTerm = words.trim(); nav.tab(Route.Search); searchRun++
     }
+    // the side panel: shown or hidden by choice (kept), and on a narrow window laid over the page while asked for
+    var panelPref by remember { mutableStateOf(lib.prefs.getBoolean(SIDE_PANEL_KEY, true)) }
+    var panelOver by remember { mutableStateOf(false) }
+    val panelAllowed = route !in NO_PANEL
+    // View full lyrics in the side panel: Now playing opens on them
+    var lyricsFirst by remember { mutableStateOf(false) }
+    LaunchedEffect(nav.key) { panelOver = false }
     // on a narrow window the jump field is a round button until it is clicked or Ctrl+K pressed
     var jumpOpen by remember { mutableStateOf(false) }
     // Esc closes what lies over the page first: the queue, then the sound path
     fun escape(): Boolean = when {
+        panelOver -> { panelOver = false; true }
         nowPlaying && soundPath -> { soundPath = false; true }
         !nowPlaying && queueOpen -> { queueOpen = false; true }
         else -> false
@@ -185,6 +195,17 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
         if (fresh == null) return@Box
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compact = maxWidth < 1150.dp
+            val wide = maxWidth >= 1100.dp
+            LaunchedEffect(wide) { panelOver = false }
+            val docked = panelAllowed && wide && panelPref
+            val panelWidth = if (compact) 330.dp else 380.dp
+            fun togglePanel() {
+                if (!panelAllowed) return
+                if (wide) { panelPref = !panelPref; lib.prefs.edit().putBoolean(SIDE_PANEL_KEY, panelPref).apply() } else panelOver = !panelOver
+            }
+            val sidePanel: @Composable () -> Unit = {
+                SidePanel(services, state, panelWidth, maxHeight - TOP_BAR, { togglePanel() }, { lyricsFirst = true; nav.tab(Route.NowPlaying) })
+            }
             Row(Modifier.fillMaxSize().hazeSource(haze)) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                 // Home's picture runs behind the top row
@@ -205,7 +226,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                             val back = { nav.back(); Unit }
                             kept.SaveableStateProvider(shown.key) { androidx.compose.runtime.CompositionLocalProvider(LocalBack provides shown.back?.let { BackTo(backTitle(services, it), back) }) {
                             when (val r = shown.route) {
-                                Route.NowPlaying -> NowPlayingPage(services, state, pad) { soundPath = !soundPath || !npQueue; npQueue = true }
+                                Route.NowPlaying -> NowPlayingPage(services, state, pad, lyricsFirst, { lyricsFirst = false }) { soundPath = !soundPath || !npQueue; npQueue = true }
                                 Route.Home -> HomePage(services, { nav.go(it) }, homeList, pad)
                                 Route.Search -> SearchPage(services, state, searchTerm, searchRun, { query = it; search(it) }, { nav.go(Route.Found(it)) }, { nav.go(Route.MoodList(it)) }, { nav.go(Route.Radio) }, pad)
                                 is Route.MoodList -> MoodPage(services, r.mood, { nav.go(Route.Found(it)) }, pad)
@@ -229,15 +250,21 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 }
                 // on Now playing the song is shown in the page itself, so the queue takes the side panel's place
                 val showQueue = if (nowPlaying) npQueue else queueOpen
+                // the width moves and the page widens with it, frame by frame; the panel's content keeps its width and slides out
                 androidx.compose.animation.AnimatedVisibility(
-                    !nowPlaying || npQueue, Modifier.padding(top = TOP_BAR), enter = androidx.compose.animation.fadeIn(tween(350)) + androidx.compose.animation.expandHorizontally(tween(350)),
-                    exit = androidx.compose.animation.fadeOut(tween(350)) + androidx.compose.animation.shrinkHorizontally(tween(350)),
+                    if (nowPlaying) npQueue else queueOpen || docked, Modifier.padding(top = TOP_BAR), enter = androidx.compose.animation.expandHorizontally(PANEL_MOVE),
+                    exit = androidx.compose.animation.shrinkHorizontally(PANEL_MOVE),
                 ) {
                     // on Now playing it stays the queue while it slides away, so the side panel's cover never flashes in
-                    if (nowPlaying && soundPath) SoundPathPanel(services, if (compact) 330.dp else 380.dp, { soundPath = false; npQueue = false }, { soundPath = false; nav.go(Route.Equalizer) })
-                    else if (showQueue || nowPlaying) QueuePanel(services, state, if (compact) 330.dp else 380.dp, { if (nowPlaying) npQueue = false else queueOpen = false })
-                    else SidePanel(services, state, if (compact) 330.dp else 380.dp, this@BoxWithConstraints.maxHeight - TOP_BAR)
+                    if (nowPlaying && soundPath) SoundPathPanel(services, panelWidth, { soundPath = false; npQueue = false }, { soundPath = false; nav.go(Route.Equalizer) })
+                    else if (showQueue || nowPlaying) QueuePanel(services, state, panelWidth, { if (nowPlaying) npQueue = false else queueOpen = false })
+                    else sidePanel()
                 }
+            }
+            // a narrow window: the panel lies over the page, and a click beside it closes it
+            if (panelOver && panelAllowed && !queueOpen) Box(Modifier.fillMaxSize().padding(top = TOP_BAR).pointerInput(Unit) { detectTapGestures { panelOver = false } }.testTag("panel-over"))
+            androidx.compose.animation.AnimatedVisibility(panelOver && panelAllowed && !queueOpen && !wide, Modifier.align(Alignment.TopEnd).padding(top = TOP_BAR), enter = androidx.compose.animation.expandHorizontally(PANEL_MOVE), exit = androidx.compose.animation.shrinkHorizontally(PANEL_MOVE)) {
+                Box(Modifier.shadow(24.dp).background(Palette.bg)) { sidePanel() }
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalBannerHaze provides bannerHaze) {
                 TopBar(nav.page, { nav.tab(NavStack.rootOf(it)) }, { nav.tab(Route.Settings) }, update, onUpdate, updateLabel = updateLabel) { collapsed ->
@@ -252,7 +279,8 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                     }
                 }
             }
-            PlayerBar(services, state, haze, if (nowPlaying) npQueue else queueOpen, { if (nowPlaying) { if (soundPath) soundPath = false else npQueue = !npQueue } else queueOpen = !queueOpen }, { if (last != null) services.player.playList(listOf(last), 0, "Home") else services.player.toggle() }, Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 20.dp))
+            PlayerBar(services, state, haze, if (nowPlaying) npQueue else queueOpen, { if (nowPlaying) { if (soundPath) soundPath = false else npQueue = !npQueue } else queueOpen = !queueOpen }, { if (last != null) services.player.playList(listOf(last), 0, "Home") else services.player.toggle() },
+                docked || panelOver, panelAllowed, { togglePanel() }, { nav.go(Route.Equalizer) }, Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 20.dp))
             val notice by services.notice.collectAsState()
             androidx.compose.animation.AnimatedVisibility(notice != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp), enter = androidx.compose.animation.fadeIn(tween(200)), exit = androidx.compose.animation.fadeOut(tween(300))) {
                 var shown by remember { mutableStateOf("") }
@@ -285,6 +313,12 @@ fun Track(value: Float, max: Float, color: Color, onChange: (Float) -> Unit, onD
         Box(Modifier.offset { IntOffset((frac * width).toInt() - 6.dp.roundToPx(), 0) }.size(12.dp).clip(CircleShape).background(Palette.ink))
     }
 }
+
+/** Pages with no room for the side panel: the panel button there is off. */
+private val NO_PANEL = setOf(Route.Settings, Route.Equalizer, Route.MusicBot, Route.NowPlaying)
+
+/** The side panel's width moving in and out: 300 ms, Material's emphasized easing. */
+private val PANEL_MOVE = tween<androidx.compose.ui.unit.IntSize>(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
 
 /** How tall the top bar is: the pages and the side panel start under it. */
 val TOP_BAR = 64.dp
