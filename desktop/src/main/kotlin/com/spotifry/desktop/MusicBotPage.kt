@@ -19,9 +19,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -248,15 +250,15 @@ private fun Rights(modifier: Modifier, icon: ImageVector, title: String, subtitl
 @Composable
 private fun RuleChip(text: String, icon: ImageVector? = null, person: Named? = null, fixed: Boolean = false, gone: Boolean = false, onRemove: () -> Unit = {}) {
     val ink = when { fixed -> Palette.accent; gone -> Palette.ink2.copy(alpha = 0.6f); else -> Palette.ink }
-    Row(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (fixed) Palette.accent.copy(alpha = 0.16f) else Palette.high).padding(start = if (person != null) 4.dp else 12.dp, end = 6.dp),
+    Row(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (fixed) Palette.accent.copy(alpha = 0.16f) else Palette.high).padding(start = if (person != null) 4.dp else 12.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (icon != null) Icon(icon, null, Modifier.size(16.dp), tint = ink)
         if (person != null) Face(BotMember(person.id, person.name, null), 26.dp)
         Text(text, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         if (gone) Text("gone", color = Palette.ink2.copy(alpha = 0.6f), fontSize = 12.sp)
-        if (!fixed) Box(Modifier.size(24.dp).clip(CircleShape).press(shape = CircleShape, onClick = onRemove), contentAlignment = Alignment.Center) {
+        if (!fixed) Box(Modifier.size(32.dp).clip(CircleShape).press(shape = CircleShape, onClick = onRemove), contentAlignment = Alignment.Center) {
             Text("×", color = Palette.ink2, fontSize = 16.sp)
-        } else Spacer(Modifier.width(6.dp))
+        } else Spacer(Modifier.width(10.dp))
     }
 }
 
@@ -321,7 +323,7 @@ private fun WhereItAnswers(bot: DiscordBot, server: BotServer, rules: ServerRule
         CardRow {
             Column(Modifier.weight(1f)) {
                 Text("Channels", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Palette.ink)
-                Text("The bot only takes commands typed here. Anywhere else, it stays quiet.", color = Palette.ink2, fontSize = 13.sp)
+                Text("The bot answers commands only in these channels. In any other channel it replies privately to the person who typed, saying where it answers. You're answered in every channel.", color = Palette.ink2, fontSize = 13.sp)
             }
             Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.high).padding(3.dp)) {
                 Segment("Any channel", only == null) { save(rules.copy(onlyChannels = null)); picking = false }
@@ -365,7 +367,11 @@ private fun Setup(bot: DiscordBot, lib: Library) {
     fun save() { if (paste.isNotBlank()) { bot.tokens.write(paste); token = bot.tokens.read(); paste = "" } }
     Section("Setup") {
         val saved = token
-        if (saved == null) Item("Bot token", "1. Go to discord.com/developers/applications and click New Application.\n2. Open Bot, click Reset Token and copy it.\n3. Paste it here.\n4. Click Add the bot to a server.", below = {
+        // no token yet: three steps, the one to do now lit; something pasted means the first is done
+        if (saved == null) Column(Modifier.fillMaxWidth().drawBehind { drawLine(Palette.line, androidx.compose.ui.geometry.Offset(0f, size.height - 1f), androidx.compose.ui.geometry.Offset(size.width, size.height - 1f), 1f) }.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            val now = if (paste.isEmpty()) 1 else 2
+            Step(1, now, "Create the bot", "Go to discord.com/developers/applications and click New Application. Open Bot, click Reset Token and copy it.")
+            Step(2, now, "Paste the token", "Paste it here.") {
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(Palette.ink.copy(alpha = 0.06f)).border(1.dp, Palette.line, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
                     if (paste.isEmpty()) Text("Paste the token here", color = Palette.ink2, fontSize = 14.sp)
@@ -375,7 +381,9 @@ private fun Setup(bot: DiscordBot, lib: Library) {
                 }
                 Box(Modifier.clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = ::save).padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Save") }
             }
-        }) else {
+            }
+            Step(3, now, "Invite it", "Click Add the bot to a server.")
+        } else {
             Item("Bot token", "Kept on this computer only, never in backups.") {
                 Box(Modifier.clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp)) { lib.setDiscordBot(false); bot.tokens.clear(); token = null }.padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Remove", danger = true) }
             }
@@ -384,5 +392,21 @@ private fun Setup(bot: DiscordBot, lib: Library) {
         if (SETUP_GUIDE_URL.isNotEmpty()) Item("Setup guide", "Making the bot, step by step.", onClick = { runCatching { links.openUri(SETUP_GUIDE_URL) } }) { Action("Open") }
         Text("YouTube's rules don't allow playing its music to others. This is for you and your friends, on your own server, at your own risk.",
             color = Palette.ink2, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
+    }
+}
+
+/** One numbered setup step: the one to do [now] has a filled number and full-strength words. */
+@Composable
+private fun Step(n: Int, now: Int, title: String, body: String, below: @Composable () -> Unit = {}) {
+    val on = n == now
+    Row(Modifier.fillMaxWidth().then(if (on) Modifier.testTag("step-now") else Modifier), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(26.dp).clip(CircleShape).then(if (on) Modifier.background(Palette.accent) else Modifier.border(1.dp, Palette.ink.copy(alpha = 0.3f), CircleShape)), contentAlignment = Alignment.Center) {
+            Text("$n", color = if (on) Palette.bg else Palette.ink2, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f).padding(top = 3.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = if (on) Palette.ink else Palette.ink2)
+            Text(body, color = Palette.ink2, fontSize = 13.sp)
+            below()
+        }
     }
 }

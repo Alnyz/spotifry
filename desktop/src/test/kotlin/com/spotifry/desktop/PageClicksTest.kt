@@ -82,6 +82,20 @@ class PageClicksTest {
         onNodeWithText("Search roles and people").assertDoesNotExist()
     }
 
+    /** The channel line says what check() does: elsewhere a private reply to whoever typed, the owner answered anywhere. */
+    @Test fun whereItAnswersSaysPrivateReply() = page(services()) {
+        onNodeWithText("The bot answers commands only in these channels. In any other channel it replies privately to the person who typed, saying where it answers. You're answered in every channel.").assertExists()
+        onNodeWithText("it stays quiet", substring = true).assertDoesNotExist()
+    }
+
+    /** No token yet: three numbered steps, the first lit; pasting lights the second. */
+    @Test fun noTokenShowsNumberedSteps() = page(services().also { it.discordBot!!.tokens.clear() }) {
+        listOf("Create the bot", "Paste the token", "Invite it").forEach { onNodeWithText(it).assertExists() }
+        onNodeWithTag("step-now").assert(hasAnyDescendant(hasText("Create the bot")))
+        onNode(hasSetTextAction()).performTextInput("abc"); waitForIdle()
+        onNodeWithTag("step-now").assert(hasAnyDescendant(hasText("Paste the token")))
+    }
+
     @Test fun noIntentSaysWhyNobodyShows() = page(services(intent = false)) {
         onNodeWithText("Add a role or person").performClick()
         mainClock.advanceTimeBy(500); waitForIdle()
