@@ -44,7 +44,7 @@ const val SETUP_GUIDE_URL = ""
 
 /** Your Discord bot, run from the app: who's listening, who may change the music, where it answers, and its setup. */
 @Composable
-fun MusicBotPage(services: Services, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun MusicBotPage(services: Services, modifier: Modifier = Modifier) {
     val bot = services.discordBot ?: return
     val lib = services.library
     val on by lib.discordBot.collectAsState()
@@ -62,8 +62,7 @@ fun MusicBotPage(services: Services, onBack: () -> Unit, modifier: Modifier = Mo
     fun voice(run: () -> String?) { scope.launch(Dispatchers.IO) { problem = run() } }
 
     val top: @Composable ColumnScope.() -> Unit = {
-        Text("‹ Settings", color = Palette.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+        BackLink()
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Music bot", fontFamily = Heading, fontSize = 30.sp, letterSpacing = (-0.5).sp, color = Palette.ink, modifier = Modifier.weight(1f))
             Box(Modifier.press() { lib.setDiscordBot(!on) }) { OnOffSwitch(on) }

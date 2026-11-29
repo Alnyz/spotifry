@@ -192,8 +192,8 @@ fun HomePage(services: Services, go: (Route) -> Unit, list: LazyListState = reme
                     itemsIndexed(yourArtists.artists, key = { _, a -> a.key }) { _, a ->
                         ArtistCircle(a) {
                             val link = if (a.url.isNotBlank()) a.link else null
-                            if (link != null) go(Route.Found(link, Route.Home)) else scope.launch {
-                                runCatching { services.source.lookupArtist(a.name) }.getOrNull()?.let { go(Route.Found(it, Route.Home)) }
+                            if (link != null) go(Route.Found(link)) else scope.launch {
+                                runCatching { services.source.lookupArtist(a.name) }.getOrNull()?.let { go(Route.Found(it)) }
                             }
                         }
                     }

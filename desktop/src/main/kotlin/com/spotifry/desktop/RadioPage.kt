@@ -169,7 +169,7 @@ fun RadioCard(services: Services, modifier: Modifier = Modifier, glass: Boolean 
 
 /** Live radio: nonstop mixes, the stations you starred, then a searchable list of the most listened ones. */
 @Composable
-fun RadioPage(services: Services, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun RadioPage(services: Services, modifier: Modifier = Modifier) {
     val lib = services.library
     val mine by lib.radioFavourites.stations.collectAsState()
     val now by services.player.state.collectAsState()
@@ -204,7 +204,7 @@ fun RadioPage(services: Services, onBack: () -> Unit, modifier: Modifier = Modif
 
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
         item {
-            Text("‹ Home", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+            BackLink()
             Kicker("Live stations and nonstop music", Modifier.padding(top = 14.dp))
             Text("Radio", fontFamily = Heading, fontSize = 44.sp, letterSpacing = (-1).sp, color = Palette.ink, modifier = Modifier.padding(top = 6.dp))
         }

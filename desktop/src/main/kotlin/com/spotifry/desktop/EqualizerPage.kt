@@ -74,7 +74,7 @@ private val GRID_MB = listOf(1200 to "+12 dB", 600 to "+6", 0 to "0", -600 to "�
 
 /** Ten bands from 31 Hz to 16 kHz, the phone's presets and headphone correction; the same settings the phone backs up. */
 @Composable
-fun EqualizerPage(services: Services, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun EqualizerPage(services: Services, modifier: Modifier = Modifier) {
     val settings = services.library.settings
     val on by settings.eqOn.collectAsState()
     val preset by settings.eqPreset.collectAsState()
@@ -96,7 +96,7 @@ fun EqualizerPage(services: Services, onBack: () -> Unit, modifier: Modifier = M
 
     LazyColumn(modifier.widthIn(max = 900.dp)) {
         item {
-            Text("‹ Settings", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+            BackLink()
         }
         item {
             PageHeader("Equalizer & tuning", if (on) "On · ${preset?.removePrefix(AUTOEQ_PREFIX) ?: "Custom"}" else if (!tune.neutral) "Off · Tuning still works" else "Off") {

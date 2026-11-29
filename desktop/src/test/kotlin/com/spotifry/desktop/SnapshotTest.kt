@@ -174,7 +174,7 @@ class SnapshotTest {
         val song = ShareTarget.of(songs[3])
         val words = com.spotifry.music.data.Lyrics.Plain(listOf("Hujan turun di atas atap", "Kita diam, tak ada yang bicara, hanya suara hujan di jendela", "Kopi dingin di meja depan"))
         shoot("share-dialog", Route.Home, lib) { it.sharing = song }
-        shoot("share-picture", Route.Picture(song, Route.Home), lib, lyrics = words)
+        shoot("share-picture", Route.Picture(song), lib, lyrics = words)
         val list = ShareTarget.of("Road trip 2019", songs)
         shoot("share-playlist", Route.Playlists, lib) { it.sharing = list }
         val ink = cardInk(CardBackground.COVER, null, Palette.accentChoice.dark)
@@ -287,7 +287,7 @@ class SnapshotTest {
         shoot("search-albums", Route.Search, lib)
         searchType = com.spotifry.music.data.source.SearchType.SONGS
         val link = com.spotifry.music.data.source.PageLink(com.spotifry.music.data.source.SearchType.ALBUMS, "https://example.org/a", "Lagu Rindu", "Kala Biru", null)
-        shoot("page-album", Route.Found(link, Route.Search), lib)
+        shoot("page-album", Route.Found(link), lib)
         shoot("mood", Route.MoodList(MOODS[0]), lib)
         shoot("home-tall", Route.Home, lib, height = 1500)
         shoot("playlist-order", Route.Playlist(1), lib)

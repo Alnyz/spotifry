@@ -191,7 +191,7 @@ internal fun StoryCard(id: CardId, state: SpotifriedState, still: Boolean = fals
 
 /** Spotifried: the period's story as the phone's cards, one at a time, at the phone's shape. */
 @Composable
-fun SpotifriedPage(services: Services, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun SpotifriedPage(services: Services, modifier: Modifier = Modifier) {
     val lib = services.library
     LaunchedEffect(Unit) { services.lookUpYears() }
     val rows by remember(lib) { lib.db.listens().observeAll() }.collectAsState(null)
@@ -209,7 +209,7 @@ fun SpotifriedPage(services: Services, onBack: () -> Unit, modifier: Modifier = 
             .pointerInput(Unit) { awaitPointerEventScope { while (true) { if (awaitPointerEvent().type == PointerEventType.Press) focus.requestFocus() } } },
     ) {
         LaunchedEffect(Unit) { focus.requestFocus() }
-        Text("‹ Your rotation", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+        BackLink()
         val state = loaded ?: return@Column
         Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(

@@ -109,13 +109,13 @@ fun PageCard(link: PageLink, onOpen: () -> Unit) {
 
 /** A mood's page: its line, then the playlists found for it. */
 @Composable
-fun MoodPage(services: Services, mood: Mood, onBack: () -> Unit, open: (PageLink) -> Unit, modifier: Modifier = Modifier) {
+fun MoodPage(services: Services, mood: Mood, open: (PageLink) -> Unit, modifier: Modifier = Modifier) {
     var tick by remember { mutableStateOf(0) }
     val lists by produceState<Result<List<PageLink>>?>(null, mood, tick) { value = null; value = runCatching { moodLists(services.source, mood) } }
     LazyVerticalGrid(GridCells.Adaptive(190.dp), modifier, horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text("‹ Search", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+                BackLink()
                 Kicker("Moods and genres", Modifier.padding(top = 14.dp))
                 Text(mood.name, fontFamily = Heading, fontSize = 44.sp, letterSpacing = (-1).sp, color = Palette.ink, modifier = Modifier.padding(top = 6.dp))
                 Text(mood.line, color = Palette.ink2, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
@@ -141,7 +141,7 @@ fun MoodPage(services: Services, mood: Mood, onBack: () -> Unit, open: (PageLink
  * (not for an artist) and Share, then its songs. An artist shows its first ten songs until asked for all, and its albums.
  */
 @Composable
-fun PageView(services: Services, link: PageLink, backLabel: String, onBack: () -> Unit, open: (PageLink) -> Unit, go: (Route) -> Unit, modifier: Modifier = Modifier) {
+fun PageView(services: Services, link: PageLink, open: (PageLink) -> Unit, go: (Route) -> Unit, modifier: Modifier = Modifier) {
     val lib = services.library
     val scope = rememberCoroutineScope()
     val state by services.player.state.collectAsState()
@@ -157,7 +157,7 @@ fun PageView(services: Services, link: PageLink, backLabel: String, onBack: () -
     LazyVerticalGrid(GridCells.Adaptive(190.dp), modifier, horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(0.dp), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text("‹ $backLabel", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+                BackLink()
                 Row(Modifier.padding(top = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
                     Cover(content?.thumbnailUrl ?: link.thumbnailUrl, 200.dp, if (artist) CircleShape else RoundedCornerShape(18.dp), large = true)
                     Column(Modifier.weight(1f)) {

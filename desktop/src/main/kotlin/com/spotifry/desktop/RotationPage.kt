@@ -70,14 +70,14 @@ private fun listenerLine(p: Period, firstDay: Boolean) = when {
 
 /** Your rotation: what this computer has counted, drawn as a sun, like the phone. Nothing here leaves the computer. */
 @Composable
-fun RotationPage(services: Services, onBack: () -> Unit, onSpotifried: () -> Unit, onArtist: (com.spotifry.music.data.source.PageLink) -> Unit, modifier: Modifier = Modifier) {
+fun RotationPage(services: Services, onSpotifried: () -> Unit, onArtist: (com.spotifry.music.data.source.PageLink) -> Unit, modifier: Modifier = Modifier) {
     val lib = services.library
     val flow = remember(lib) { lib.db.listens().observeAll().map { listeningStats(it) }.flowOn(Dispatchers.Default) }
     val stats by flow.collectAsState(null)
     val state by services.player.state.collectAsState()
     val s = stats
     LazyColumn(modifier) {
-        item { Text("‹ Home", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp)) }
+        item { BackLink() }
         if (s == null) item { Text("Nothing heard yet. What you play is counted here, only on this computer.", color = Palette.ink2, fontSize = 16.sp, modifier = Modifier.padding(top = 24.dp)) }
         else rotation(services, s, state.isPlaying, state.current?.id, onSpotifried, onArtist)
         item { Spacer(Modifier.height(24.dp + LocalBottomInset.current)) }

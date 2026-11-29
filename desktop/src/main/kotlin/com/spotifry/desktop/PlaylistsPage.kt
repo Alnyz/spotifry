@@ -133,7 +133,7 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
 
     Box(modifier) {
     LazyColumn(Modifier.fillMaxSize(), listState) {
-        item { Text("‹ Playlists", color = Palette.ink2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.press { go(Route.Playlists) }) }
+        item { BackLink() }
         item {
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
                 Mosaic(coverSongs, 200.dp, radius = 18.dp, custom = customPath)

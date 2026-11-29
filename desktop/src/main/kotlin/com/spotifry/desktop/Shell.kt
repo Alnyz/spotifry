@@ -126,6 +126,18 @@ fun SavedFilters(on: Route, go: (Route) -> Unit) = Row(Modifier.padding(top = 10
     listOf("Songs" to Route.Saved, "Playlists" to Route.Playlists).forEach { (label, r) -> HoverTab(label.uppercase(), on == r, 13.sp, 1.sp) { go(r) } }
 }
 
+/** Where a page's Back link goes, and the name it shows. */
+class BackTo(val name: String, val go: () -> Unit)
+val LocalBack = androidx.compose.runtime.compositionLocalOf<BackTo?> { null }
+
+/** "‹ Home": back to the page this one was opened from, named. Nothing on a tab's own page. */
+@Composable
+fun BackLink(modifier: Modifier = Modifier) {
+    val back = LocalBack.current ?: return
+    Text("‹ ${back.name}", color = Palette.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        modifier = modifier.clip(RoundedCornerShape(8.dp)).press(onClick = back.go).padding(vertical = 6.dp, horizontal = 4.dp))
+}
+
 /** How much room the bottom player bar takes: lists end this far above the window's bottom so their last row can be scrolled clear of it. */
 val LocalBottomInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 

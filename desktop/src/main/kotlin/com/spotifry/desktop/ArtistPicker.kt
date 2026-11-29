@@ -69,7 +69,7 @@ fun ArtistPicker(services: Services, firstLaunch: Boolean, onDone: () -> Unit, m
 
     LazyColumn(modifier.widthIn(max = 900.dp)) {
         if (!firstLaunch) item {
-            Text("‹ Home", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press { onDone() }.padding(vertical = 6.dp, horizontal = 4.dp))
+            BackLink()
         }
         item {
             PageHeader(if (firstLaunch) "Pick your artists" else "Your artists", if (firstLaunch) "Pick at least $MIN_ARTISTS. Home is made from them, and you can change them later." else "Home shows these, and a few songs from each.") {

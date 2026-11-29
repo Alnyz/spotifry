@@ -63,7 +63,7 @@ class PageClicksTest {
     }
 
     private fun page(s: Services, width: Int = 1100, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width, 2400) {
-        setContent { SpotifryTheme { MusicBotPage(s, onBack = {}) } }
+        setContent { SpotifryTheme { MusicBotPage(s) } }
         test()
     }
 

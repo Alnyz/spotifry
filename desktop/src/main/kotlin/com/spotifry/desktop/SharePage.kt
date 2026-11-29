@@ -257,7 +257,7 @@ private fun Option(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
  * right. The line sung right now is picked first when the song is playing.
  */
 @Composable
-fun PicturePage(services: Services, t: ShareTarget, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PicturePage(services: Services, t: ShareTarget, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var story by remember(t) { mutableStateOf(!t.playlist) }
     var bg by remember(t) { mutableStateOf(CardBackground.COVER) }
@@ -291,7 +291,7 @@ fun PicturePage(services: Services, t: ShareTarget, onBack: () -> Unit, modifier
     }
 
     Column(modifier) {
-        Text("‹ Back", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+        BackLink()
         Row(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp, bottom = 16.dp + LocalBottomInset.current), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             // the picture itself at 360 dp wide, scaled to the room
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
