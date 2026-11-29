@@ -111,7 +111,7 @@ class BotCommands(
 
     fun skip(c: Caller): Reply = now(c, Act.SKIP) { player.next(); "Skipped." }
     fun pause(c: Caller): Reply = now(c, Act.PAUSE) { player.pause(); "Paused." }
-    fun resume(c: Caller): Reply = now(c, Act.RESUME) { if (!player.state.value.isPlaying) player.toggle(); "Playing." }
+    fun resume(c: Caller): Reply = now(c, Act.RESUME) { if (!player.state.value.wantsPlay) player.toggle(); "Playing." }
     fun leave(c: Caller): Reply = now(c, Act.LEAVE) { "Bye." }
 
     fun queue(c: Caller, page: Int = 1): Reply = check(c, Act.QUEUE) ?: queueNow(page)
@@ -130,7 +130,7 @@ class BotCommands(
         check(c, act, where = false)?.let { return it }
         when (act) {
             Act.PAUSE -> player.pause()
-            Act.RESUME -> if (!player.state.value.isPlaying) player.toggle()
+            Act.RESUME -> if (!player.state.value.wantsPlay) player.toggle()
             Act.SKIP -> player.next()
             else -> Unit
         }

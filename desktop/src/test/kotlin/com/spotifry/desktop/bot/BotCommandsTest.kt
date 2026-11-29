@@ -283,4 +283,14 @@ class BotCommandsTest {
         assertEquals(Reply.Text("This player has stopped.", private = true), commands.button(inJam, "mb:skip", "old"))
         assertEquals(0, player.nexts)
     }
+
+    /** Play pressed while a song loads must not pause it. */
+    @Test fun resumeWhileLoadingKeepsPlaying() {
+        player.set(listOf(found, song(1)), playing = true)
+        player.state.value = player.state.value.copy(isPlaying = false)
+        assertEquals(Reply.Done, commands.button(inJam, "mb:play", "live"))
+        assertTrue(player.state.value.wantsPlay)
+        assertEquals("Playing.", text(commands.resume(inJam)))
+        assertTrue(player.state.value.wantsPlay)
+    }
 }

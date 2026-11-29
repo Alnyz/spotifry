@@ -43,6 +43,7 @@ import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import net.dv8tion.jda.api.utils.messages.MessageEditBuilder
 import net.dv8tion.jda.api.utils.messages.MessageEditData
+import net.dv8tion.jda.api.utils.messages.MessageRequest
 import com.spotifry.music.player.MusicPlayer
 import net.dv8tion.jda.api.events.session.SessionDisconnectEvent
 import net.dv8tion.jda.api.events.session.SessionResumeEvent
@@ -120,6 +121,9 @@ internal class FoundOnce<T : Any>(private val every: Long, private val now: () -
     }
 }
 
+/** Nothing the bot sends pings anyone: a song called "@everyone" stays text. */
+internal fun noPings() = MessageRequest.setDefaultMentions(emptySet())
+
 /** Discord closed the login with 4014: the bot asked for the members intent without having it turned on. */
 internal fun refusedIntent(e: Throwable): Boolean =
     generateSequence(e) { it.cause }.any { it.message?.let { m -> "4014" in m || m.contains("disallowed intent", ignoreCase = true) } == true }
@@ -163,7 +167,7 @@ class DiscordBot(
     fun cardIsLive(messageId: String): Boolean = keeper?.isLive(messageId) == true
 
     /** A new player card in [channelId] (/nowplaying); the old one says it moved down. */
-    fun showPlayer(channelId: String) { keeper?.showIn(channelId) }
+    fun showPlayer(channelId: String): Boolean = keeper?.showIn(channelId) == true
 
     /** A command was typed in [channelId]. */
     internal fun commandIn(channelId: String) { cardChannel = channelId }
@@ -316,6 +320,7 @@ private fun jdaConnection(token: String, bot: DiscordBot, members: Boolean): Bot
     val dave = daveFactory()
     var jda: JDA? = null
     try {
+        noPings()
         val intents = listOfNotNull(GatewayIntent.GUILD_VOICE_STATES, GatewayIntent.GUILD_MEMBERS.takeIf { members })
         jda = JDABuilder.createDefault(token, intents)
             .enableCache(CacheFlag.VOICE_STATE).setMemberCachePolicy(if (members) MemberCachePolicy.ALL else MemberCachePolicy.VOICE)
@@ -449,9 +454,10 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
     override fun onSlashCommandInteraction(e: SlashCommandInteractionEvent) {
         val guild = e.guild ?: return
         val caller = caller(guild, e.member, e.channel)
-        bot.commandIn(e.channel.id)
         // the first answer decides public or private, so a refusal is known before it
         act(e.name)?.let { bot.botCommands.check(caller, it) }?.let { e.reply(it.text).setEphemeral(true).queue(); return }
+        // a refused command doesn't move the card to its channel
+        bot.commandIn(e.channel.id)
         e.deferReply().queue()
         bot.botScope.launch(Dispatchers.IO) {
             val c = bot.botCommands
@@ -484,7 +490,7 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
             is Reply.Text -> if (reply.private) privately(MessageCreateData.fromContent(reply.text)) else hook.sendMessage(reply.text).queue()
             is Reply.Card -> if (reply.private) privately(createData(reply.card)) else hook.sendMessage(createData(reply.card)).queue()
             // the new player card is the answer: "thinking…" goes
-            Reply.ShowPlayer -> { hook.deleteOriginal().queue(); bot.showPlayer(channelId) }
+            Reply.ShowPlayer -> if (bot.showPlayer(channelId)) hook.deleteOriginal().queue() else privately(MessageCreateData.fromContent("I can't post in this channel."))
             is Reply.EditCard, Reply.Done, is Reply.Join -> hook.deleteOriginal().queue()
         }
     }
@@ -499,7 +505,8 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
             is Reply.Text -> e.reply(reply.text).setEphemeral(reply.private).queue()
             is Reply.Card -> e.reply(createData(reply.card)).setEphemeral(reply.private).queue()
             is Reply.EditCard -> e.editMessage(editData(reply.card)).queue()
-            Reply.Done -> { e.deferEdit().queue(); if (id == "mb:leave") leave(guild) }
+            // leaving edits the card, which waits for Discord: not on its own thread
+            Reply.Done -> { e.deferEdit().queue(); if (id == "mb:leave") bot.botScope.launch(Dispatchers.IO) { leave(guild) } }
             Reply.ShowPlayer, is Reply.Join -> e.deferEdit().queue()
         }
     }
@@ -515,7 +522,7 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
         if (e.member.idLong == e.jda.selfUser.idLong) {
             val to = e.channelJoined
             // disconnected or kicked: that is leaving
-            if (to == null) { emptySince?.cancel(); bot.left(); return }
+            if (to == null) { emptySince?.cancel(); bot.botScope.launch(Dispatchers.IO) { bot.left() }; return }
             // dragged to another channel: still in Discord, paused
             if (to.id != was.channelId) bot.moved(BotPlace(e.guild.id, e.guild.name, to.id, to.name))
         }

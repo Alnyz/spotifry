@@ -279,4 +279,34 @@ class DiscordBotTest {
         assertEquals(listOf("jam", "general"), chat.posts.map { it.first })
         assertTrue(b.cardIsLive("m2")); assertTrue(!b.cardIsLive("m1"))
     }
+
+    /** A card someone deleted comes back once, not twice. */
+    @Test fun deletedCardIsRepostedOnce() {
+        val gone = mutableSetOf<String>()
+        val posts = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val out = object : ChatOut {
+            override fun post(channelId: String, card: Card): String { posts += channelId; return "m${posts.size}" }
+            override fun edit(channelId: String, messageId: String, card: Card) = messageId !in gone
+        }
+        tokens.write("MTU3NjI3NzIzNjk3MTk5OTM0Mw.x.y")
+        val b = DiscordBot(tokens, commands, playInto = { outputs += it }, scope = scope, rules = BotRulesStore(File(dir, "r.json")), player = player, connect = { _, _ ->
+            object : BotConnection { override val name = "Spotifry Test"; override val chat = out; override fun close() {} }
+        }).also { it.start(); waitFor(it) { s -> s is BotStatus.Online } }
+        b.joined(BotPlace("srv", "Spotifry Kitchen", "jam", "Jamming"), PcmMixer(), 2)
+        play()
+        eventually { posts.size == 1 }
+        gone += "m1"
+        repeat(3) { i ->
+            playing.value = playing.value.copy(current = Song("n$i", "Next $i", "Artist", 200, null), queue = listOf(Song("n$i", "Next $i", "Artist", 200, null)))
+            Thread.sleep(150)
+        }
+        eventually { posts.size >= 2 }
+        Thread.sleep(300)
+        assertEquals(2, posts.size)
+    }
+
+    @Test fun cardsNeverPing() {
+        noPings()
+        assertTrue(net.dv8tion.jda.api.utils.messages.MessageCreateData.fromContent("@everyone").allowedMentions.isEmpty())
+    }
 }

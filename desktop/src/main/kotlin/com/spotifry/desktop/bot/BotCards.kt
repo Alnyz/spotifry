@@ -22,7 +22,9 @@ fun timeBar(posMs: Long, durMs: Long): String {
 /** The live player: what plays, how far, who added it, where, and the next three. */
 fun playerCard(s: PlayerUiState, posMs: Long, channel: String, listeners: Int, addedBy: (String) -> String?): Card {
     val cur = s.current
-    val lines = mutableListOf(if (s.isPlaying) "NOW PLAYING" else "PAUSED")
+    // a song still loading isn't playing yet, but it is meant to
+    val playing = s.isPlaying || s.wantsPlay
+    val lines = mutableListOf(if (playing) "NOW PLAYING" else "PAUSED")
     if (cur != null) {
         lines += "**${cut(cur.title)}** · ${cut(cur.artist)}"
         lines += timeBar(posMs, s.durationMs)
@@ -35,7 +37,7 @@ fun playerCard(s: PlayerUiState, posMs: Long, channel: String, listeners: Int, a
         next.forEachIndexed { i, song -> lines += "${i + 1}. ${cut(song.title)} · ${cut(song.artist)}" }
     }
     val buttons = listOf(
-        if (s.isPlaying) CardButton("mb:pause", "Pause") else CardButton("mb:play", "Play"),
+        if (playing) CardButton("mb:pause", "Pause") else CardButton("mb:play", "Play"),
         CardButton("mb:skip", "Skip"), CardButton("mb:queue", "Queue"), CardButton("mb:leave", "Leave", danger = true),
     )
     return Card(cover(cur), lines, buttons)

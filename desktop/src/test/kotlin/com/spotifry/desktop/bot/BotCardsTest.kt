@@ -127,4 +127,11 @@ class BotCardsTest {
         assertEquals(80, line.substringAfter("** · ").length)
         assertTrue(playerCard(state(listOf(long)), 0, "Jam", 1) { null }.lines[1].length < 200)
     }
+
+    /** While a song loads the player isn't "playing" yet, but it is meant to: the card says so, and offers Pause. */
+    @Test fun loadingShowsPlaying() {
+        val card = playerCard(state(listOf(smile)).copy(isPlaying = false, wantsPlay = true), 0, "Jam", 1) { null }
+        assertEquals("NOW PLAYING", card.lines[0])
+        assertEquals(CardButton("mb:pause", "Pause"), card.buttons[0])
+    }
 }

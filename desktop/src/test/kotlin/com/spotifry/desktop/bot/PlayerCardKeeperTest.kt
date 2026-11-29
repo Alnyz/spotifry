@@ -143,4 +143,43 @@ class PlayerCardKeeperTest {
         assertFalse(k.isLive("other"))
         assertTrue(k.live)
     }
+
+    /** A song loading (playing, but not yet heard) is no change on the card. */
+    @Test fun loadingIsNoChange() {
+        val k = keeper()
+        k.showIn("music")
+        player.state.value = player.state.value.copy(isPlaying = false)
+        Thread.sleep(200)
+        assertEquals(0, chat.editsOf("m1").size)
+    }
+
+    /** Asking whether a card is live never waits for Discord (a button press asks it on Discord's own thread). */
+    @Test fun isLiveDoesNotWaitForDiscord() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val slow = object : ChatOut {
+            override fun post(channelId: String, card: Card): String { gate.await(); return "m1" }
+            override fun edit(channelId: String, messageId: String, card: Card) = true
+        }
+        val k = PlayerCardKeeper(slow, player, scope, info = { "Jamming" to 2 }, addedBy = { null })
+        val t = Thread { k.showIn("music") }.apply { start() }
+        Thread.sleep(100)
+        val started = System.currentTimeMillis()
+        assertFalse(k.isLive("m1")); assertFalse(k.live)
+        assertTrue(System.currentTimeMillis() - started < 500)
+        gate.countDown(); t.join(2_000)
+        assertTrue(k.isLive("m1"))
+    }
+
+    /** A card that can't be posted (no permission there) leaves the working one as it was. */
+    @Test fun failedPostKeepsOldCard() {
+        val picky = object : ChatOut {
+            override fun post(channelId: String, card: Card): String = if (channelId == "locked") throw IllegalStateException("Missing permission") else chat.post(channelId, card)
+            override fun edit(channelId: String, messageId: String, card: Card) = chat.edit(channelId, messageId, card)
+        }
+        val k = PlayerCardKeeper(picky, player, scope, info = { "Jamming" to 2 }, addedBy = { null })
+        assertTrue(k.showIn("music"))
+        assertFalse(k.showIn("locked"))
+        assertTrue(k.isLive("m1"))
+        assertEquals(0, chat.editsOf("m1").size)
+    }
 }

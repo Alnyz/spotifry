@@ -33,23 +33,26 @@ class PlayerCardKeeper(
     private val tickMs: Long = 15_000,
 ) {
     private val lock = Any()
-    private var card: Pair<String, String>? = null
+    // read without the lock: a button press asks on Discord's own thread, which must never wait for a post
+    @Volatile private var card: Pair<String, String>? = null
     /** The channel of a card someone deleted: the next change posts a new one there. */
-    private var lostIn: String? = null
+    @Volatile private var lostIn: String? = null
     private var watching: Job? = null
 
-    /** A card is live now. */
-    val live: Boolean get() = synchronized(lock) { card != null }
+    /** A card is live now, or one someone deleted comes back at the next change. */
+    val live: Boolean get() = card != null || lostIn != null
 
-    fun isLive(messageId: String): Boolean = synchronized(lock) { card?.second == messageId }
+    fun isLive(messageId: String): Boolean = card?.second == messageId
 
-    /** A new card in [channelId]; the old one, if any, says the player moved down. */
-    fun showIn(channelId: String): Unit = synchronized(lock) {
-        card?.let { (ch, id) -> runCatching { out.edit(ch, id, movedCard()) } }
-        card = null
+    /** A new card in [channelId]; the old one, if any, says the player moved down. False when it can't be posted there. */
+    fun showIn(channelId: String): Boolean = synchronized(lock) {
+        val id = runCatching { out.post(channelId, now()) }.onFailure { System.err.println("discord bot: card not posted: ${it.message}") }.getOrNull()
+            ?: return false
+        card?.let { (ch, old) -> runCatching { out.edit(ch, old, movedCard()) } }
+        card = channelId to id
         lostIn = null
-        card = runCatching { channelId to out.post(channelId, now()) }.onFailure { System.err.println("discord bot: card not posted: ${it.message}") }.getOrNull()
         if (watching == null) watching = watch()
+        true
     }
 
     /** The bot left: the card says what played last and loses its buttons; nothing edits it after. */
@@ -73,7 +76,7 @@ class PlayerCardKeeper(
     }
 
     /** What the card shows that changes at once: the song, playing or paused, the next three. */
-    private fun shown(s: PlayerUiState) = Triple(s.current?.id, s.isPlaying, s.upNextIndices().drop(1).take(3).map { s.queue.getOrNull(it)?.id })
+    private fun shown(s: PlayerUiState) = Triple(s.current?.id, s.isPlaying || s.wantsPlay, s.upNextIndices().drop(1).take(3).map { s.queue.getOrNull(it)?.id })
 
     private fun refresh(): Unit = synchronized(lock) {
         // stopped while this was waiting for the lock
