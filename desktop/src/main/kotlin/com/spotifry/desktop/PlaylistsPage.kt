@@ -172,14 +172,14 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
                                     DropdownMenuItem({ Text("Change cover") }, leadingIcon = { Icon(Icons.Picture, null, Modifier.size(20.dp)) }, onClick = { close(); coverDialog = true })
                                 } else {
                                     if (songs.isNotEmpty()) DropdownMenuItem({ Text("Share") }, onClick = { close(); services.sharing = ShareTarget.of(meta.name, songs) })
-                                    if (songs.size > 1) DropdownMenuItem({ Text("Mix up your order") }, leadingIcon = { Icon(Icons.Shuffle, null, Modifier.size(20.dp)) }, onClick = {
+                                    if (songs.size > 1) DropdownMenuItem({ Text("Mix up your order") }, onClick = {
                                         close()
                                         scope.launch {
                                             val old = db.playlists().observeSongs(id).first().map { it.id }
                                             db.playlists().setOrder(id, old.shuffled()); order = PlaylistOrder.CUSTOM; lib.orders.set(id, PlaylistOrder.CUSTOM); undoMix = old
                                         }
                                     })
-                                    DropdownMenuItem({ Text("Edit") }, leadingIcon = { Icon(Icons.Edit, null, Modifier.size(20.dp)) }, onClick = { editing = true })
+                                    DropdownMenuItem({ Text("Edit") }, onClick = { editing = true })
                                     DropdownMenuItem({ Text("Delete", color = Palette.danger) }, onClick = { close(); deleting = true })
                                 }
                             }
