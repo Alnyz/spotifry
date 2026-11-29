@@ -211,19 +211,17 @@ fun ShareDialog(services: Services, onPicture: (ShareTarget) -> Unit) {
         text = {
             Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Nothing is sent from here. It is copied or saved, and you send it yourself.", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
-                when {
-                    text == null -> Option(Icons.Queue, "Copy link", "This song is a file on this computer, so there's no link.", enabled = false) {}
-                    else -> {
-                        Option(
-                            Icons.Queue, if (copied) "Copied" else if (t.playlist) "Copy the song list" else "Copy link",
-                            if (t.playlist) "Each song with its YouTube link. A friend with Spotifry can turn it back into this playlist."
-                            else "The song's name and its YouTube link. Anyone can open it, with or without Spotifry.",
-                        ) { clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)); copied = true }
-                        Text(
-                            text, maxLines = if (t.playlist) 6 else 3, overflow = TextOverflow.Ellipsis, color = Palette.ink2, fontSize = 13.sp,
-                            modifier = Modifier.padding(start = 62.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.high).padding(horizontal = 12.dp, vertical = 10.dp),
-                        )
-                    }
+                // a file on this computer has no link, so there's nothing to copy
+                if (text != null) {
+                    Option(
+                        Icons.Queue, if (copied) "Copied" else if (t.playlist) "Copy the song list" else "Copy link",
+                        if (t.playlist) "Each song with its YouTube link. A friend with Spotifry can turn it back into this playlist."
+                        else "The song's name and its YouTube link. Anyone can open it, with or without Spotifry.",
+                    ) { clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)); copied = true }
+                    Text(
+                        text, maxLines = if (t.playlist) 6 else 3, overflow = TextOverflow.Ellipsis, color = Palette.ink2, fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 62.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.high).padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
                 }
                 Option(
                     Icons.Sparkle, "Make a picture",
@@ -237,16 +235,16 @@ fun ShareDialog(services: Services, onPicture: (ShareTarget) -> Unit) {
 }
 
 @Composable
-private fun Option(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+private fun Option(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).press(shape = RoundedCornerShape(14.dp), enabled = enabled, onClick = onClick).padding(8.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).press(shape = RoundedCornerShape(14.dp), onClick = onClick).padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Palette.high), Alignment.Center) {
-            Icon(icon, null, Modifier.size(20.dp), tint = if (enabled) Palette.accent else Palette.ink2)
+            Icon(icon, null, Modifier.size(20.dp), tint = Palette.accent)
         }
         Column {
-            Text(title, color = if (enabled) (if (title == "Copied") Palette.accent else Palette.ink) else Palette.ink2, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = if (title == "Copied") Palette.accent else Palette.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(body, color = Palette.ink2, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }

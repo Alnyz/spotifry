@@ -94,7 +94,7 @@ fun KeyCap(text: String, small: Boolean = false) {
 @Composable
 fun KeyCaps(keys: String, small: Boolean = false) {
     val mac = LocalMac.current
-    Row(horizontalArrangement = Arrangement.spacedBy(if (small) 3.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) { keyCaps(keys, mac).forEach { KeyCap(it, small) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(if (small) 3.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) { keyCaps(keys, mac).forEach { if (it == "/") Text("/", fontSize = 12.sp, color = Palette.ink2) else KeyCap(it, small) } }
 }
 
 /** The list of shortcuts over the dimmed window. Its close button holds focus; a click beside it closes it. */

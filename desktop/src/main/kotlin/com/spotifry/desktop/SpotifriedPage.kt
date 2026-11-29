@@ -260,7 +260,7 @@ private fun Story(services: Services, state: SpotifriedState, focus: FocusReques
         },
         horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (cards.isNotEmpty()) Round(Icons.Prev, "Previous card", index > 0) { go(index - 1); focus.requestFocus() }
+        if (cards.isNotEmpty()) Tip("Previous", "←") { Round(Icons.Prev, "Previous card", index > 0) { go(index - 1); focus.requestFocus() } }
         // the phone's card, laid out at the phone's 360 by 640 and scaled to the room: what shows is what a picture saves
         BoxWithConstraints(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
             val k = minOf(maxWidth.value / CARD_W, maxHeight.value / CARD_H)
@@ -288,7 +288,7 @@ private fun Story(services: Services, state: SpotifriedState, focus: FocusReques
                 }
             }
         }
-        if (cards.isNotEmpty()) Round(Icons.Next, "Next card", index < cards.size - 1) { go(index + 1); focus.requestFocus() }
+        if (cards.isNotEmpty()) Tip("Next", "→ / Space") { Round(Icons.Next, "Next card", index < cards.size - 1) { go(index + 1); focus.requestFocus() } }
     }
 }
 
