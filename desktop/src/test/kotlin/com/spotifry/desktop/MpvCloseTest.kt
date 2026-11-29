@@ -15,4 +15,12 @@ class MpvCloseTest {
         } finally { Thread.setDefaultUncaughtExceptionHandler(before) }
         assertEquals(emptyList<Throwable>(), errors.toList())
     }
+
+    /** A step still running when the player closed (a crossfade, the next song) talks to the closed mpv: dropped, not a crash. */
+    @Test fun commandsAfterCloseAreDropped() {
+        val mpv = Mpv(listOf("--ao=null")) { _, _ -> }
+        mpv.close()
+        Thread.sleep(1000)
+        repeat(20) { mpv.set("volume", 50.0) }
+    }
 }

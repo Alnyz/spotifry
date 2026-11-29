@@ -40,6 +40,8 @@ class Mpv(
     private val reader: java.io.BufferedReader
     /** Set by [close]: the socket then breaks on purpose, and the event reader ends without a word. */
     @Volatile private var closing = false
+    /** Quit was sent: commands after it are dropped. */
+    @Volatile private var quit = false
 
     /** Windows has no /dev/stdout: mpv writes the raw sound into a pipe Spotifry opens instead. */
     private val windowsPipe = if (pcmPath == STDOUT && Platform.isWindows) com.spotifry.desktop.bot.WindowsPipe() else null
@@ -114,6 +116,8 @@ class Mpv(
     }
 
     fun command(vararg args: Any?) {
+        // after close a step still running (a crossfade, the next song) may still talk to it: dropped, the pipe is gone
+        if (quit) return
         val line = JSONObject().put("command", JSONArray(args.toList())).toString() + "\n"
         synchronized(out) { out.write(line.toByteArray()); out.flush() }
     }
@@ -128,6 +132,7 @@ class Mpv(
     override fun close() {
         closing = true
         runCatching { command("quit") }
+        quit = true
         process.destroy()
         runCatching { pipe?.close() }
         runCatching { windowsPipe?.close() }
