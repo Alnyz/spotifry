@@ -335,6 +335,8 @@ class SnapshotTest {
         shoot("saved", Route.Library(), lib)
         shoot("playlists", Route.Library(LibraryView.Playlists), lib)
         shoot("playlist", Route.Playlist(1), lib)
+        // the header's More, open: Share, Mix up your order, Edit, Delete
+        shoot("playlist-more", Route.Playlist(1), lib, clicks = listOf(androidx.compose.ui.geometry.Offset(724f, 305f)))
         // 0.4: what Search finds besides songs, the empty Search with recent searches and moods, a page, a mood
         lib.recentSearches.add("kala biru"); lib.recentSearches.add("hindia")
         shoot("search-empty", Route.Search, lib, query = "")

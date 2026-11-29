@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.asSkiaBitmap
 import sh.calvin.reorderable.ReorderableItem
 import androidx.compose.foundation.layout.*
@@ -142,9 +144,9 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
                     Text("Playlist", color = Palette.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(meta.name, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("${meta.songCount} songs · ${meta.savedCount} saved", color = Palette.ink2, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
-                    // the buttons wrap onto a second line on a narrow window instead of squeezing
+                    // one row: what you do most, then the rest under More; it wraps on a narrow window instead of squeezing
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(Modifier.testTag("playlist-actions"), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (songs.isNotEmpty()) {
                             Pill("Play all", Icons.Play, primary = true) { services.player.playList(songs, 0, meta.name) }
                             Pill("Shuffle", Icons.Shuffle) { services.player.shuffleList(songs, meta.name) }
@@ -152,22 +154,36 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
                                 scope.launch { songs.forEach { s -> if (db.songs().get(s.id)?.isSaved != true) launch { lib.downloads.save(s) } } }
                             }
                         }
-                        if (songs.isNotEmpty()) Pill("Share") { services.sharing = ShareTarget.of(meta.name, songs) }
-                        if (songs.size > 1) Pill("Mix up your order", Icons.Shuffle) {
-                            scope.launch {
-                                val old = db.playlists().observeSongs(id).first().map { it.id }
-                                db.playlists().setOrder(id, old.shuffled()); order = PlaylistOrder.CUSTOM; lib.orders.set(id, PlaylistOrder.CUSTOM); undoMix = old
-                            }
-                        }
                         undoMix?.let { old -> Pill("Undo") { scope.launch { db.playlists().setOrder(id, old) }; undoMix = null } }
                         Box {
-                            Pill("Edit", Icons.Edit) { pencil = true }
-                            androidx.compose.material3.DropdownMenu(pencil, { pencil = false }, containerColor = Palette.surface) {
-                                DropdownMenuItem({ Text("Rename") }, leadingIcon = { Icon(Icons.Edit, null, Modifier.size(20.dp)) }, onClick = { pencil = false; renaming = true })
-                                DropdownMenuItem({ Text("Change cover") }, leadingIcon = { Icon(Icons.Picture, null, Modifier.size(20.dp)) }, onClick = { pencil = false; coverDialog = true })
+                            Tip("More") {
+                                Box(Modifier.size(44.dp).focusRing(androidx.compose.foundation.shape.CircleShape).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .border(1.dp, Palette.ink.copy(alpha = 0.2f), androidx.compose.foundation.shape.CircleShape)
+                                    .press(ring = false, shape = androidx.compose.foundation.shape.CircleShape) { pencil = true }.testTag("playlist-more"), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.More, "More", Modifier.size(20.dp), tint = Palette.ink)
+                                }
+                            }
+                            // Edit opens its two choices in the same menu
+                            var editing by remember { mutableStateOf(false) }
+                            val close = { pencil = false; editing = false }
+                            androidx.compose.material3.DropdownMenu(pencil, close, containerColor = Palette.surface) {
+                                if (editing) {
+                                    DropdownMenuItem({ Text("Rename") }, leadingIcon = { Icon(Icons.Edit, null, Modifier.size(20.dp)) }, onClick = { close(); renaming = true })
+                                    DropdownMenuItem({ Text("Change cover") }, leadingIcon = { Icon(Icons.Picture, null, Modifier.size(20.dp)) }, onClick = { close(); coverDialog = true })
+                                } else {
+                                    if (songs.isNotEmpty()) DropdownMenuItem({ Text("Share") }, onClick = { close(); services.sharing = ShareTarget.of(meta.name, songs) })
+                                    if (songs.size > 1) DropdownMenuItem({ Text("Mix up your order") }, leadingIcon = { Icon(Icons.Shuffle, null, Modifier.size(20.dp)) }, onClick = {
+                                        close()
+                                        scope.launch {
+                                            val old = db.playlists().observeSongs(id).first().map { it.id }
+                                            db.playlists().setOrder(id, old.shuffled()); order = PlaylistOrder.CUSTOM; lib.orders.set(id, PlaylistOrder.CUSTOM); undoMix = old
+                                        }
+                                    })
+                                    DropdownMenuItem({ Text("Edit") }, leadingIcon = { Icon(Icons.Edit, null, Modifier.size(20.dp)) }, onClick = { editing = true })
+                                    DropdownMenuItem({ Text("Delete", color = Palette.danger) }, onClick = { close(); deleting = true })
+                                }
                             }
                         }
-                        Pill("Delete") { deleting = true }
                     }
                 }
             }
