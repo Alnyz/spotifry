@@ -331,7 +331,9 @@ private fun MixCard(kind: String?, covers: List<String>, small: String, name: St
     var pointer by remember { mutableStateOf(Offset.Zero) }
     val px by animateFloatAsState(pointer.x, tween(600)); val py by animateFloatAsState(pointer.y, tween(600))
     val fan by animateFloatAsState(if (hot) 1f else 0f, tween(450))
-    val drift by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(38_000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse))
+    val still = LocalReduceMotion.current
+    val drifting by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(38_000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse))
+    val drift = if (still) 0f else drifting
     val first = covers.firstOrNull()
     val tint by produceState(Color(0xFF2A2A2E), first) { first?.let { c -> Covers.load(artAt(c, false))?.tint() }?.let { value = androidx.compose.ui.graphics.lerp(it, Color.Black, .2f) } }
     val picture = remember(kind) { kind?.let { bannerImage(it.lowercase()) } }

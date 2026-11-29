@@ -63,7 +63,7 @@ fun SidePanel(services: Services, state: PlayerUiState, width: Dp, height: Dp, o
         SongCover(song, (height * 0.3f).coerceIn(150.dp, width - side * 2), RoundedCornerShape(14.dp), large = true)
         Text(song.title, fontFamily = Display, fontSize = 24.sp, lineHeight = 28.sp, maxLines = 2, color = Palette.ink, modifier = Modifier.padding(top = 16.dp))
         Text(song.artist, color = Palette.accent, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
-        state.quality?.let { QualityPill(it, Modifier.padding(top = 12.dp)) }
+        state.quality?.let { QualityPill(it, song.id, Modifier.padding(top = 12.dp)) }
         if (song.isRadio) OnAirLine(state.onAir, Modifier.padding(top = 12.dp), 16.sp)
         else {
             MiniLyrics(services, song, onFullLyrics, Modifier.padding(top = 18.dp).fillMaxWidth())

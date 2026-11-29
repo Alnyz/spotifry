@@ -129,7 +129,7 @@ fun OnAirLine(text: String?, modifier: Modifier = Modifier, size: androidx.compo
 fun RadioCard(services: Services, modifier: Modifier = Modifier, glass: Boolean = false, upright: Boolean = false, onOpen: () -> Unit) {
     val state by services.player.state.collectAsState()
     val station = state.current?.takeIf { it.isRadio }
-    val live = station != null && state.isPlaying
+    val live = station != null && state.isPlaying && !LocalReduceMotion.current
     val swell by animateFloatAsState(if (live) 1f else 0f, tween(900))
     val drift = remember { Animatable(0f) }
     LaunchedEffect(live) { if (live) while (true) { drift.snapTo(0f); drift.animateTo(1f, tween(4000, easing = LinearEasing)) } }

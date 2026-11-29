@@ -1,6 +1,7 @@
 package com.spotifry.desktop
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -112,6 +113,8 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
     ApplyTheme(services)
     // each visit keeps its own place in the page, until Back or a tab leaves it for good
     val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val reduce by services.library.reduceMotion.collectAsState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val nav = remember { NavStack(if (startNowPlaying) Route.NowPlaying else startOn) { kept.removeState(it) } }
     val route = nav.current
     val nowPlaying = route == Route.NowPlaying
@@ -193,6 +196,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
         Box(Modifier.fillMaxSize().hazeSource(bannerHaze, zIndex = 0f).background(base).background(Brush.radialGradient(listOf(glow.copy(alpha = if (Palette.dark) 0.42f else 0.22f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1500f, -100f), radius = 1100f)))
         if (fresh == true && !welcomed) { FirstLaunch(services, flow) { welcomed = true }; BackupDialogs(flow); return@Box }
         if (fresh == null) return@Box
+        androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides reduce) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compact = maxWidth < 1150.dp
             val wide = maxWidth >= 1100.dp
@@ -222,7 +226,12 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                     Box(Modifier.weight(1f).fillMaxWidth().padding(start = if (compact) 28.dp else 40.dp, end = if (compact) 28.dp else 40.dp)) {
                         val pad = Modifier.widthIn(max = if (nowPlaying || route.page == Page.Home || route == Route.MusicBot) 1400.dp else 1180.dp).fillMaxHeight().padding(top = 10.dp)
                         // pages fade into each other instead of snapping
-                        androidx.compose.runtime.CompositionLocalProvider(LocalBottomInset provides (if (state.current != null) 112.dp else 0.dp)) { androidx.compose.animation.Crossfade(Shown(route, nav.key, nav.previous), animationSpec = tween(350)) { shown ->
+                        // a page opened from this one slides in from the right, Back from the left, a tab only fades
+                        androidx.compose.runtime.CompositionLocalProvider(LocalBottomInset provides (if (state.current != null) 112.dp else 0.dp)) { androidx.compose.animation.AnimatedContent(Shown(route, nav.key, nav.previous), transitionSpec = {
+                            val shift = with(density) { Motion.pageShift(nav.move, reduce).roundToPx() }
+                            (androidx.compose.animation.fadeIn(Motion.enter(reduce)) + androidx.compose.animation.slideInHorizontally(Motion.enter(reduce)) { shift })
+                                .togetherWith(androidx.compose.animation.fadeOut(Motion.exit(reduce)) + androidx.compose.animation.slideOutHorizontally(Motion.exit(reduce)) { -shift })
+                        }, contentKey = { it.key }) { shown ->
                             val back = { nav.back(); Unit }
                             kept.SaveableStateProvider(shown.key) { androidx.compose.runtime.CompositionLocalProvider(LocalBack provides shown.back?.let { BackTo(backTitle(services, it), back) }) {
                             when (val r = shown.route) {
@@ -252,8 +261,8 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 val showQueue = if (nowPlaying) npQueue else queueOpen
                 // the width moves and the page widens with it, frame by frame; the panel's content keeps its width and slides out
                 androidx.compose.animation.AnimatedVisibility(
-                    if (nowPlaying) npQueue else queueOpen || docked, Modifier.padding(top = TOP_BAR), enter = androidx.compose.animation.expandHorizontally(PANEL_MOVE),
-                    exit = androidx.compose.animation.shrinkHorizontally(PANEL_MOVE),
+                    if (nowPlaying) npQueue else queueOpen || docked, Modifier.padding(top = TOP_BAR), enter = androidx.compose.animation.expandHorizontally(Motion.move(reduce)),
+                    exit = androidx.compose.animation.shrinkHorizontally(Motion.move(reduce)),
                 ) {
                     // on Now playing it stays the queue while it slides away, so the side panel's cover never flashes in
                     if (nowPlaying && soundPath) SoundPathPanel(services, panelWidth, { soundPath = false; npQueue = false }, { soundPath = false; nav.go(Route.Equalizer) })
@@ -263,7 +272,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
             }
             // a narrow window: the panel lies over the page, and a click beside it closes it
             if (panelOver && panelAllowed && !queueOpen) Box(Modifier.fillMaxSize().padding(top = TOP_BAR).pointerInput(Unit) { detectTapGestures { panelOver = false } }.testTag("panel-over"))
-            androidx.compose.animation.AnimatedVisibility(panelOver && panelAllowed && !queueOpen && !wide, Modifier.align(Alignment.TopEnd).padding(top = TOP_BAR), enter = androidx.compose.animation.expandHorizontally(PANEL_MOVE), exit = androidx.compose.animation.shrinkHorizontally(PANEL_MOVE)) {
+            androidx.compose.animation.AnimatedVisibility(panelOver && panelAllowed && !queueOpen && !wide, Modifier.align(Alignment.TopEnd).padding(top = TOP_BAR), enter = androidx.compose.animation.expandHorizontally(Motion.move(reduce)), exit = androidx.compose.animation.shrinkHorizontally(Motion.move(reduce))) {
                 Box(Modifier.shadow(24.dp).background(Palette.bg)) { sidePanel() }
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalBannerHaze provides bannerHaze) {
@@ -288,6 +297,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 androidx.compose.material3.Text(shown, color = Palette.ink, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(17.dp)).background(Palette.high).padding(horizontal = 16.dp, vertical = 9.dp))
             }
+        }
         }
         BackupDialogs(flow)
         ImportDialog(services) { nav.go(Route.Playlist(it)) }
@@ -316,9 +326,6 @@ fun Track(value: Float, max: Float, color: Color, onChange: (Float) -> Unit, onD
 
 /** Pages with no room for the side panel: the panel button there is off. */
 private val NO_PANEL = setOf(Route.Settings, Route.Equalizer, Route.MusicBot, Route.NowPlaying)
-
-/** The side panel's width moving in and out: 300 ms, Material's emphasized easing. */
-private val PANEL_MOVE = tween<androidx.compose.ui.unit.IntSize>(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
 
 /** How tall the top bar is: the pages and the side panel start under it. */
 val TOP_BAR = 64.dp

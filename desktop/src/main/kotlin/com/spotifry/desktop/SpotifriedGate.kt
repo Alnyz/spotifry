@@ -124,7 +124,7 @@ internal fun vinylPose(ms: Float): VinylPose {
  */
 @Composable
 internal fun SpotifriedGate(year: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val still = false
+    val still = LocalReduceMotion.current
     val open = remember { Animatable(if (still) OPEN_MS else 0f) }
     LaunchedEffect(still) { if (!still) open.animateTo(OPEN_MS, tween(OPEN_MS.toInt(), easing = LinearEasing)) }
     // the label's turn: only while the card is composed (on screen) and the app is in front; only the label's layer redraws

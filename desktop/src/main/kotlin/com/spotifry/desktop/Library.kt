@@ -32,6 +32,9 @@ class Library(
     val db: AppDatabase, val prefs: Prefs, trimPrefs: Prefs, restorePrefs: Prefs, val dir: File, val client: OkHttpClient, resolver: StreamResolver,
 ) {
     val settings = Settings(prefs)
+    /** Reduce motion, from Settings, Look. */
+    val reduceMotion = kotlinx.coroutines.flow.MutableStateFlow(prefs.getBoolean(REDUCE_MOTION_KEY, false))
+    fun setReduceMotion(on: Boolean) { reduceMotion.value = on; prefs.edit().putBoolean(REDUCE_MOTION_KEY, on).apply() }
     /** Where saved songs are kept: a folder named songs inside the app's data folder. */
     val saveFolder = File(dir, "songs")
     val orders = PlaylistOrders(prefs)

@@ -87,6 +87,8 @@ fun Sun(
     val target = remember(hours) { FloatArray(24) { hours[it] / peak } }
     var frame by remember { mutableLongStateOf(0L) }
     var shapeFrame by remember { mutableLongStateOf(0L) }
+    // reduce motion: the flames stand still
+    val live = live && !LocalReduceMotion.current
 
     LaunchedEffect(target, scale, live) {
         var last = withFrameNanos { it }

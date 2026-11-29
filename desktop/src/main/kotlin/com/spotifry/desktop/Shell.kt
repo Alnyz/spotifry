@@ -56,9 +56,6 @@ import androidx.compose.ui.unit.sp
 /** The places in the top bar, in order; Settings is the gear at the end. */
 val TopPlaces = listOf(Page.Home, Page.Search, Page.Library, Page.NowPlaying)
 
-/** Where the tabs' accent mark moves: 250 ms, Material's standard easing. */
-private val markMove = tween<Float>(250, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
-
 /**
  * The bar across the top of the whole window: the logo, the four places, the jump field (Ctrl+K) and the gear. Narrower
  * than 1060 dp the jump field becomes a round button; narrower than 900 the tabs keep only their icons, except the one shown.
@@ -106,6 +103,7 @@ private fun Tabs(page: Page?, icons: Boolean, onTab: (Page) -> Unit) {
     // where each tab sits in the row, in pixels: the mark moves between these
     val spots = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateMapOf<Page, Pair<Float, Float>>() }
     val target = page?.let { spots[it] }
+    val reduce = LocalReduceMotion.current
     val left = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
     val width = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
     var placed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -113,11 +111,11 @@ private fun Tabs(page: Page?, icons: Boolean, onTab: (Page) -> Unit) {
         val (x, w) = target ?: return@LaunchedEffect
         if (!placed) { left.snapTo(x); width.snapTo(w); placed = true; return@LaunchedEffect }
         kotlinx.coroutines.coroutineScope {
-            launch { left.animateTo(x, markMove) }
-            launch { width.animateTo(w, markMove) }
+            launch { left.animateTo(x, Motion.mark(reduce)) }
+            launch { width.animateTo(w, Motion.mark(reduce)) }
         }
     }
-    val shown by animateFloatAsState(if (target != null && placed) 1f else 0f, tween(150))
+    val shown by animateFloatAsState(if (target != null && placed) 1f else 0f, Motion.small())
     val density = androidx.compose.ui.platform.LocalDensity.current
     Box {
         Box(
@@ -205,13 +203,15 @@ val LocalBottomInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
  * that slides across it, like Apple Music's label; a lossy one has a headphones mark and stays still.
  */
 @Composable
-fun QualityPill(text: String, modifier: Modifier = Modifier) {
+fun QualityPill(text: String, key: Any?, modifier: Modifier = Modifier) {
     val lossless = text.contains("Lossless")
     val ink = Palette.ink.copy(alpha = 0.9f)
     // a quiet grey that a brighter band sweeps over: white on the dark theme, black on the light one
     val base = Palette.ink.copy(alpha = 0.6f)
     val glint = Palette.ink
-    val shine = rememberInfiniteTransition(label = "shine").animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "x")
+    // once when a song starts ([key]), then the label rests with the glint gone past
+    val shine = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(key, lossless) { if (lossless) { shine.snapTo(0f); shine.animateTo(1f, tween(3200, easing = LinearEasing)) } }
     // the glint is a gradient painted over the words and the mark only where they have pixels (SrcIn); read while drawing, so it never recomposes
     val shiny = if (!lossless) Modifier else Modifier.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen).drawWithContent {
         drawContent()

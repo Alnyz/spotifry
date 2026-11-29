@@ -98,7 +98,7 @@ fun NowPlayingPage(
                     // under the pill, not beside the artist (whose name length moves it); the height is kept while the sound isn't known yet
                     // a click opens the Sound path panel, in the queue's place
                     Box(Modifier.padding(top = 10.dp).height(24.dp), Alignment.CenterStart) {
-                        state.quality?.let { Tip("Sound path") { QualityPill(it, Modifier.clip(RoundedCornerShape(6.dp)).press(onClick = onSoundPath)) } }
+                        state.quality?.let { Tip("Sound path") { QualityPill(it, song.id, Modifier.clip(RoundedCornerShape(6.dp)).press(onClick = onSoundPath)) } }
                     }
                     Text(
                         song.title, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = if (song.title.length <= 18) 64.sp else 52.sp, letterSpacing = (-1.5).sp,

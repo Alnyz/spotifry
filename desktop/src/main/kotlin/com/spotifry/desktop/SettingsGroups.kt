@@ -224,6 +224,8 @@ internal fun LookGroup(services: Services, onEditName: () -> Unit, onPickColour:
             }
         }
     }
+    val reduce by lib.reduceMotion.collectAsState()
+    Section("Motion") { Toggle("Reduce motion", "Fewer slides and no moving decorations.", reduce) { lib.setReduceMotion(it) } }
     Section("Colours") {
         Item("Theme") { Segments(listOf("System", "Light", "Dark"), theme.ordinal) { settings.setTheme(ThemeMode.entries[it]) } }
         Item("Accent colour", AccentChoice.of(accent).label) {

@@ -123,7 +123,8 @@ fun nothingNextNote(state: PlayerUiState): String = when {
 
 /** Three accent bars that bounce while the song plays and rest when it is paused. */
 @Composable
-private fun Bars(playing: Boolean) {
+private fun Bars(moving: Boolean) {
+    val playing = moving && !LocalReduceMotion.current
     val t = androidx.compose.animation.core.rememberInfiniteTransition()
     val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)))
     Row(Modifier.padding(end = 8.dp).height(18.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
