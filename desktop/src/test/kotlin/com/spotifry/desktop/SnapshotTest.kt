@@ -158,12 +158,12 @@ class SnapshotTest {
         kotlinx.coroutines.runBlocking { lib.musicFolder.choose(dir); lib.musicFolder.refresh() }
         savedFilter = com.spotifry.music.ui.saved.SavedFilter.Phone
         shoot("search-folder", Route.Search, lib)
-        shoot("saved-folder", Route.Saved, lib)
+        shoot("saved-folder", Route.Library(), lib)
         savedFilter = com.spotifry.music.ui.saved.SavedFilter.All
-        shoot("saved-all", Route.Saved, lib)
+        shoot("saved-all", Route.Library(), lib)
         kotlinx.coroutines.runBlocking { lib.musicFolder.choose(File(dir, "a very long folder name that goes on/and another one inside it/nothing")); lib.musicFolder.refresh() }
         savedFilter = com.spotifry.music.ui.saved.SavedFilter.Phone
-        shoot("saved-folder-empty", Route.Saved, lib)
+        shoot("saved-folder-empty", Route.Library(), lib)
         lib.prefs.edit().putString("desktop_settings_group", "Music").apply()
         shoot("settings-folder", Route.Settings, lib, height = 1400)
         savedFilter = com.spotifry.music.ui.saved.SavedFilter.All
@@ -176,7 +176,7 @@ class SnapshotTest {
         shoot("share-dialog", Route.Home, lib) { it.sharing = song }
         shoot("share-picture", Route.Picture(song), lib, lyrics = words)
         val list = ShareTarget.of("Road trip 2019", songs)
-        shoot("share-playlist", Route.Playlists, lib) { it.sharing = list }
+        shoot("share-playlist", Route.Library(LibraryView.Playlists), lib) { it.sharing = list }
         val ink = cardInk(CardBackground.COVER, null, Palette.accentChoice.dark)
         kotlinx.coroutines.runBlocking {
             File("build/snapshots/share-story.png").writeBytes(picturePng(song, words.lines[1], true, ink))
@@ -252,7 +252,7 @@ class SnapshotTest {
         }
         draw("firstlaunch", fresh)
         val full = Services(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO), fakeSource, library(), fakePlayer, setVolume = {})
-        draw("import", full, Route.Playlists) { full.importer.open() }
+        draw("import", full, Route.Library(LibraryView.Playlists)) { full.importer.open() }
     }
 
     /** Draws the logo as a 512 pixel picture for the AppImage; it lands in packaging/ when this test runs. */
@@ -277,8 +277,8 @@ class SnapshotTest {
         }
         shoot("search", Route.Search, lib)
         shoot("home", Route.Home, lib)
-        shoot("saved", Route.Saved, lib)
-        shoot("playlists", Route.Playlists, lib)
+        shoot("saved", Route.Library(), lib)
+        shoot("playlists", Route.Library(LibraryView.Playlists), lib)
         shoot("playlist", Route.Playlist(1), lib)
         // 0.4: what Search finds besides songs, the empty Search with recent searches and moods, a page, a mood
         lib.recentSearches.add("kala biru"); lib.recentSearches.add("hindia")
@@ -305,7 +305,7 @@ class SnapshotTest {
         val dir = java.nio.file.Files.createTempDirectory("spotifry-real").toFile()
         val lib = Library(db, com.spotifry.music.data.MemoryPrefs(), com.spotifry.music.data.MemoryPrefs(), com.spotifry.music.data.MemoryPrefs(), dir, okhttp3.OkHttpClient(), com.spotifry.music.data.StreamResolver(fakeSource))
         kotlinx.coroutines.runBlocking { lib.backups.restore(com.spotifry.music.data.readBackup(File(path).inputStream())) }
-        for ((name, route) in listOf("real-home" to Route.Home, "real-playlists" to Route.Playlists, "real-playlist" to Route.Playlist(1), "real-saved" to Route.Saved)) {
+        for ((name, route) in listOf("real-home" to Route.Home, "real-playlists" to Route.Library(LibraryView.Playlists), "real-playlist" to Route.Playlist(1), "real-saved" to Route.Library())) {
             val services = Services(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO), fakeSource, lib, fakePlayer, setVolume = {})
             val scene = ImageComposeScene(1280, 800, Density(1f)) { SpotifryTheme { App(services, startOn = route) } }
             var t = 0L

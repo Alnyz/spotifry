@@ -60,11 +60,11 @@ class NavStack(start: Route, private val dropped: (Any) -> Unit = {}) {
         fun rootOf(page: Page): Route = when (page) {
             Page.Home -> Route.Home
             Page.Search -> Route.Search
-            Page.Library -> Route.Saved
+            Page.Library -> Route.Library()
             Page.NowPlaying -> Route.NowPlaying
             Page.Settings -> Route.Settings
         }
 
-        fun isRoot(r: Route) = r == rootOf(r.page) || r == Route.Playlists
+        fun isRoot(r: Route) = r == rootOf(r.page) || r is Route.Library
     }
 }

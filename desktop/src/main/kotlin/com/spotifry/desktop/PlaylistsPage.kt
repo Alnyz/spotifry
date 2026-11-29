@@ -36,12 +36,11 @@ fun PlaylistsPage(services: Services, go: (Route) -> Unit, modifier: Modifier = 
     val scope = rememberCoroutineScope()
     if (creating) NameDialog("New playlist", "Create", "", { creating = false }) { name -> scope.launch { db.playlists().create(name) }; creating = false }
     Column(modifier) {
-        Kicker("On this computer")
-        PageHeader("Playlists", if (lists.isEmpty()) null else "${lists.size} ${if (lists.size == 1) "playlist" else "playlists"}") {
-            Pill("Import a playlist", Icons.Download) { services.importer.open() }
+        LibraryHeader(LibraryView.Playlists, if (lists.isEmpty()) null else "${lists.size} ${if (lists.size == 1) "playlist" else "playlists"}", go)
+        Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill("+ New playlist", primary = true) { creating = true }
+            Pill("Import a playlist", Icons.Download) { services.importer.open() }
         }
-        SavedFilters(Route.Playlists, go)
         if (lists.isEmpty()) EmptyState("No playlists yet", "Press New playlist, then add songs from the menu next to any song.")
         else LazyVerticalGrid(GridCells.Adaptive(180.dp), Modifier.padding(top = 24.dp), contentPadding = PaddingValues(bottom = LocalBottomInset.current), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             items(lists, key = { it.id }) { p ->
@@ -85,11 +84,11 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
     val covers = lib.playlistCovers
     // the order before Mix up, so it can be put back
     var undoMix by remember(id) { mutableStateOf<List<String>?>(null) }
-    if (meta == null) { LaunchedEffect(Unit) { go(Route.Playlists) }; return }
+    if (meta == null) { LaunchedEffect(Unit) { go(Route.Library(LibraryView.Playlists)) }; return }
     if (renaming) NameDialog("Rename playlist", "Rename", meta.name, { renaming = false }) { name -> scope.launch { db.playlists().rename(id, name) }; renaming = false }
     if (deleting) ConfirmDialog("Delete this playlist?", "The songs stay saved. Only the playlist goes.", "Delete", { deleting = false }) {
         scope.launch { val cover = db.playlists().coverOf(id); db.playlists().delete(id); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { covers.delete(cover) } }
-        deleting = false; go(Route.Playlists)
+        deleting = false; go(Route.Library(LibraryView.Playlists))
     }
     val customPath = remember(meta.cover) { covers.file(meta.cover)?.path }
 

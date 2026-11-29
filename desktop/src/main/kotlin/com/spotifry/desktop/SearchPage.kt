@@ -1,5 +1,6 @@
 package com.spotifry.desktop
 
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +59,7 @@ internal var searchType by mutableStateOf(SearchType.SONGS)
  */
 @Composable
 fun SearchPage(
-    services: Services, state: PlayerUiState, query: String, run: Int, onSearch: (String) -> Unit, open: (PageLink) -> Unit, openMood: (Mood) -> Unit,
+    services: Services, state: PlayerUiState, query: String, run: Int, onSearch: (String) -> Unit, open: (PageLink) -> Unit, openMood: (Mood) -> Unit, openRadio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val player = services.player; val source = services.source
@@ -110,6 +111,7 @@ fun SearchPage(
                 }
             }
             item(span = full) { SectionTitle("Moods and genres", line = false) }
+            item(key = "radio") { RadioTile(openRadio, Modifier.padding(bottom = 20.dp).testTag("tile:Radio")) }
             MOODS.forEach { m -> item(key = "mood-" + m.name) { MoodTile(m, { openMood(m) }, Modifier.padding(bottom = 20.dp)) } }
             return@LazyVerticalGrid
         }
@@ -142,4 +144,19 @@ private fun RecentChip(text: String, onClick: () -> Unit, onRemove: () -> Unit) 
         Text(text, fontSize = 14.sp, color = Palette.ink, maxLines = 1)
         Box(Modifier.size(28.dp).clip(CircleShape).press(onClick = onRemove), contentAlignment = Alignment.Center) { Text("×", color = Palette.ink2, fontSize = 16.sp) }
     }
+}
+
+/** Radio as the first tile among the moods: live stations and nonstop mixes. */
+@Composable
+private fun RadioTile(onOpen: () -> Unit, modifier: Modifier = Modifier) = Row(
+    modifier.height(104.dp).clip(RoundedCornerShape(16.dp))
+        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Palette.accent, androidx.compose.ui.graphics.lerp(Palette.accent, androidx.compose.ui.graphics.Color.Black, 0.55f))))
+        .press(onClick = onOpen).padding(16.dp),
+    verticalAlignment = Alignment.Bottom,
+) {
+    Column(Modifier.weight(1f)) {
+        Text("Radio", fontFamily = Heading, fontSize = 20.sp, color = androidx.compose.ui.graphics.Color.White, maxLines = 1)
+        Text("Live and nonstop music", fontSize = 13.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f), maxLines = 1)
+    }
+    androidx.compose.material3.Icon(Icons.Radio, null, Modifier.size(28.dp), tint = androidx.compose.ui.graphics.Color.White)
 }

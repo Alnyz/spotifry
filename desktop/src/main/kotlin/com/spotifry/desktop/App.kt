@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -58,8 +60,8 @@ sealed interface Route {
     val page: Page
     data object Home : Route { override val page = Page.Home }
     data object Search : Route { override val page = Page.Search }
-    data object Saved : Route { override val page = Page.Library }
-    data object Playlists : Route { override val page = Page.Library }
+    /** Songs, playlists or the music folder: the three lists under Library. */
+    data class Library(val view: LibraryView = LibraryView.Songs) : Route { override val page = Page.Library }
     data class Playlist(val id: Long) : Route { override val page = Page.Library }
     data object NowPlaying : Route { override val page = Page.NowPlaying }
     data object Settings : Route { override val page = Page.Settings }
@@ -79,8 +81,10 @@ sealed interface Route {
     data class Picture(val target: ShareTarget) : Route { override val page = Page.Home }
 }
 
+enum class LibraryView(val label: String) { Songs("SONGS"), Playlists("PLAYLISTS"), Folder("MUSIC FOLDER") }
+
 enum class Page(val label: String, val icon: ImageVector) {
-    Home("Home", Icons.Home), Search("Search", Icons.Search), Library("Library", Icons.Saved), NowPlaying("Now playing", Icons.Wave), Settings("Settings", Icons.Settings);
+    Home("Home", Icons.Home), Search("Search", Icons.Search), Library("Library", Icons.Library), NowPlaying("Now playing", Icons.Wave), Settings("Settings", Icons.Settings);
 }
 
 /**
@@ -154,7 +158,8 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
         lib.recentSearches.add(words)
         searchTerm = words.trim(); nav.tab(Route.Search); searchRun++
     }
-    val tab = when (nav.page) { Page.NowPlaying -> Tab.NowPlaying; Page.Home -> Tab.Home; Page.Library -> Tab.Saved; else -> null }
+    // on a narrow window the jump field is a round button until it is clicked or Ctrl+K pressed
+    var jumpOpen by remember { mutableStateOf(false) }
     // Esc closes what lies over the page first: the queue, then the sound path
     fun escape(): Boolean = when {
         nowPlaying && soundPath -> { soundPath = false; true }
@@ -167,7 +172,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
             .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) { if (e.button == androidx.compose.ui.input.pointer.PointerButton.Back) nav.back() else root.requestFocus() } } } }
             .onPreviewKeyEvent {
                 if (it.type != KeyEventType.KeyDown) false
-                else if ((it.isCtrlPressed || (isMac && it.isMetaPressed)) && it.key == Key.K) { jump.requestFocus(); true }
+                else if ((it.isCtrlPressed || (isMac && it.isMetaPressed)) && it.key == Key.K) { jumpOpen = true; runCatching { jump.requestFocus() }; true }
                 else if (it.isAltPressed && it.key == Key.DirectionLeft) { nav.back(); true }
                 else if (it.key == Key.Escape) escape()
                 else false
@@ -191,13 +196,8 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 }
                 androidx.compose.runtime.CompositionLocalProvider(LocalBannerHaze provides bannerHaze) {
                 Column(Modifier.fillMaxSize()) {
-                    TopBar(
-                        tab, { t -> nav.tab(when (t) { Tab.Home -> Route.Home; Tab.NowPlaying -> Route.NowPlaying; Tab.Saved -> Route.Saved }) },
-                        { nav.tab(Route.Settings) }, nav.page == Page.Settings,
-                        compact, update, onUpdate, updateLabel = updateLabel,
-                    ) { tight ->
-                        JumpBar(services, query, { query = it }, jump, { root.requestFocus() }, if (tight) 200.dp else if (compact) 220.dp else 260.dp, { nav.go(it) }, { nav.tab(Route.NowPlaying) }, { search() }, { searchTerm = ""; nav.tab(Route.Search) })
-                    }
+                    // the top bar lies over this, across the whole window
+                    Spacer(Modifier.height(TOP_BAR))
                     Box(Modifier.weight(1f).fillMaxWidth().padding(start = if (compact) 28.dp else 40.dp, end = if (compact) 28.dp else 40.dp)) {
                         val pad = Modifier.widthIn(max = if (nowPlaying || route.page == Page.Home || route == Route.MusicBot) 1400.dp else 1180.dp).fillMaxHeight().padding(top = 10.dp)
                         // pages fade into each other instead of snapping
@@ -207,11 +207,10 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                             when (val r = shown.route) {
                                 Route.NowPlaying -> NowPlayingPage(services, state, pad) { soundPath = !soundPath || !npQueue; npQueue = true }
                                 Route.Home -> HomePage(services, { nav.go(it) }, homeList, pad)
-                                Route.Search -> SearchPage(services, state, searchTerm, searchRun, { query = it; search(it) }, { nav.go(Route.Found(it)) }, { nav.go(Route.MoodList(it)) }, pad)
+                                Route.Search -> SearchPage(services, state, searchTerm, searchRun, { query = it; search(it) }, { nav.go(Route.Found(it)) }, { nav.go(Route.MoodList(it)) }, { nav.go(Route.Radio) }, pad)
                                 is Route.MoodList -> MoodPage(services, r.mood, { nav.go(Route.Found(it)) }, pad)
                                 is Route.Found -> PageView(services, r.link, { nav.go(Route.Found(it)) }, { nav.go(it) }, pad)
-                                Route.Saved -> SavedPage(services, { nav.go(it) }, pad)
-                                Route.Playlists -> PlaylistsPage(services, { nav.go(it) }, pad)
+                                is Route.Library -> if (r.view == LibraryView.Playlists) PlaylistsPage(services, { nav.go(it) }, pad) else SavedPage(services, r.view == LibraryView.Folder, { nav.go(it) }, pad)
                                 is Route.Playlist -> PlaylistPage(services, r.id, { nav.go(it) }, pad)
                                 Route.Settings -> SettingsPage(services, flow, { nav.go(Route.Equalizer) }, { nav.go(Route.MusicBot) }, pad)
                                 Route.Equalizer -> EqualizerPage(services, pad)
@@ -231,13 +230,26 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 // on Now playing the song is shown in the page itself, so the queue takes the side panel's place
                 val showQueue = if (nowPlaying) npQueue else queueOpen
                 androidx.compose.animation.AnimatedVisibility(
-                    !nowPlaying || npQueue, enter = androidx.compose.animation.fadeIn(tween(350)) + androidx.compose.animation.expandHorizontally(tween(350)),
+                    !nowPlaying || npQueue, Modifier.padding(top = TOP_BAR), enter = androidx.compose.animation.fadeIn(tween(350)) + androidx.compose.animation.expandHorizontally(tween(350)),
                     exit = androidx.compose.animation.fadeOut(tween(350)) + androidx.compose.animation.shrinkHorizontally(tween(350)),
                 ) {
                     // on Now playing it stays the queue while it slides away, so the side panel's cover never flashes in
                     if (nowPlaying && soundPath) SoundPathPanel(services, if (compact) 330.dp else 380.dp, { soundPath = false; npQueue = false }, { soundPath = false; nav.go(Route.Equalizer) })
                     else if (showQueue || nowPlaying) QueuePanel(services, state, if (compact) 330.dp else 380.dp, { if (nowPlaying) npQueue = false else queueOpen = false })
-                    else SidePanel(services, state, if (compact) 330.dp else 380.dp, this@BoxWithConstraints.maxHeight)
+                    else SidePanel(services, state, if (compact) 330.dp else 380.dp, this@BoxWithConstraints.maxHeight - TOP_BAR)
+                }
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalBannerHaze provides bannerHaze) {
+                TopBar(nav.page, { nav.tab(NavStack.rootOf(it)) }, { nav.tab(Route.Settings) }, update, onUpdate, updateLabel = updateLabel) { collapsed ->
+                    if (collapsed && !jumpOpen) JumpButton { jumpOpen = true }
+                    else {
+                        // a field opened from the round button folds back once it is left
+                        var had by remember { mutableStateOf(false) }
+                        Box(Modifier.onFocusChanged { if (it.hasFocus) had = true else if (had) { had = false; jumpOpen = false } }) {
+                            JumpBar(services, query, { query = it }, jump, { jumpOpen = false; root.requestFocus() }, 220.dp, { nav.go(it) }, { nav.tab(Route.NowPlaying) }, { search() }, { searchTerm = ""; nav.tab(Route.Search) })
+                        }
+                        if (collapsed) LaunchedEffect(Unit) { runCatching { jump.requestFocus() } }
+                    }
                 }
             }
             PlayerBar(services, state, haze, if (nowPlaying) npQueue else queueOpen, { if (nowPlaying) { if (soundPath) soundPath = false else npQueue = !npQueue } else queueOpen = !queueOpen }, { if (last != null) services.player.playList(listOf(last), 0, "Home") else services.player.toggle() }, Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 20.dp))
@@ -274,6 +286,9 @@ fun Track(value: Float, max: Float, color: Color, onChange: (Float) -> Unit, onD
     }
 }
 
+/** How tall the top bar is: the pages and the side panel start under it. */
+val TOP_BAR = 64.dp
+
 /** One visit on screen: its page, the key its kept state is under, and where Back goes from it. */
 private data class Shown(val route: Route, val key: Any, val back: Route?)
 
@@ -282,7 +297,7 @@ private data class Shown(val route: Route, val key: Any, val back: Route?)
 private fun backTitle(services: Services, r: Route): String = when (r) {
     Route.Home -> "Home"
     Route.Search -> "Search"
-    Route.Saved, Route.Playlists -> "Library"
+    is Route.Library -> "Library"
     Route.NowPlaying -> "Now playing"
     Route.Settings -> "Settings"
     Route.Equalizer -> "Equalizer"

@@ -136,7 +136,7 @@ fun HomePage(services: Services, go: (Route) -> Unit, list: LazyListState = reme
             }
         }
         if (others.isNotEmpty()) {
-            item { HomeSection("Recently played", { savedFilter = com.spotifry.music.ui.saved.SavedFilter.Lately; go(Route.Saved) }) }
+            item { HomeSection("Recently played", { savedFilter = com.spotifry.music.ui.saved.SavedFilter.Lately; go(Route.Library()) }) }
             item {
                 SlideRow(arrowTop = COVER_ARROW) {
                     itemsIndexed(others.take(12)) { i, s ->
@@ -148,7 +148,7 @@ fun HomePage(services: Services, go: (Route) -> Unit, list: LazyListState = reme
         val forYou = lib.forYou
         if (forYou != null) item { ForYouRow(services, forYou) }
         if (hero != null || lists.isNotEmpty()) {
-            item { HomeSection("Your playlists", { go(Route.Playlists) }) }
+            item { HomeSection("Your playlists", { go(Route.Library(LibraryView.Playlists)) }) }
             item {
                 // five at most: See all opens the rest
                 SlideRow(arrowTop = 56.dp) {

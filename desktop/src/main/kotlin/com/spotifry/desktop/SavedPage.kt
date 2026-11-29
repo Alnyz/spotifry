@@ -28,22 +28,23 @@ private val SavedFilter.desktopLabel get() = if (this == SavedFilter.Phone) "On 
 private val SavedFilter.desktopQueue get() = if (this == SavedFilter.Phone) "On this computer" else queueName
 
 @Composable
-fun SavedPage(services: Services, go: (Route) -> Unit, modifier: Modifier = Modifier) {
+/** Library's songs, or with [folder] the music folder's: the songs on this computer and where they come from. */
+fun SavedPage(services: Services, folder: Boolean, go: (Route) -> Unit, modifier: Modifier = Modifier) {
     val lib = services.library
     val saved by lib.db.songs().observeSaved().collectAsState(emptyList())
     val files by lib.musicFolder.songs.collectAsState()
     val recent by lib.db.history().observeRecent().collectAsState(emptyList())
     val state by services.player.state.collectAsState()
-    val filter = savedFilter
+    val filter = if (folder) SavedFilter.Phone else savedFilter
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { lib.musicFolder.refresh() }
     // saved songs whose copy isn't in the Music folder; looked at again when the folder's list changes (a copy was just made)
-    val folder by lib.musicFolder.folder.collectAsState()
+    val dir by lib.musicFolder.folder.collectAsState()
     // null until looked at: the Not copied list shows nothing rather than a wrong "Everything is copied"
     var uncopied by remember { mutableStateOf<Set<String>?>(null) }
-    LaunchedEffect(saved, files, folder) {
+    LaunchedEffect(saved, files, dir) {
         uncopied = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            saved.filter { e -> e.filePath?.let { copiedFile(folder, java.io.File(it), e.title, e.artist) == null } == true }.map { it.id }.toSet()
+            saved.filter { e -> e.filePath?.let { copiedFile(dir, java.io.File(it), e.title, e.artist) == null } == true }.map { it.id }.toSet()
         }
     }
     val all = remember(filter, saved, files, recent) { filterSaved(filter, saved, files, recent) }
@@ -52,12 +53,10 @@ fun SavedPage(services: Services, go: (Route) -> Unit, modifier: Modifier = Modi
     val songs = rows.map { it.song }
     LazyColumn(modifier) {
         item {
-            Kicker("Your music")
-            Text(androidx.compose.ui.text.buildAnnotatedString {
-                append("Saved"); if (songs.isNotEmpty()) { append(", "); pushStyle(androidx.compose.ui.text.SpanStyle(color = Palette.accent)); append(songs.size.toString()); pop(); append(if (songs.size == 1) " song." else " songs.") }
-            }, fontFamily = Heading, fontSize = 44.sp, lineHeight = 46.sp, letterSpacing = (-1).sp, color = Palette.ink, modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
-            SavedFilters(Route.Saved, go)
-            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val n = if (folder) files.size else songs.size
+            LibraryHeader(if (folder) LibraryView.Folder else LibraryView.Songs, if (n == 0) null else "$n ${if (folder) "file" else "song"}${if (n == 1) "" else "s"}", go)
+            if (folder) FolderCard(services, files.size)
+            else Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SavedFilter.entries.forEach { f -> Chip(f.desktopLabel, f == filter) { savedFilter = f } }
             }
             if (songs.isNotEmpty()) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -65,14 +64,11 @@ fun SavedPage(services: Services, go: (Route) -> Unit, modifier: Modifier = Modi
                 Pill("Shuffle", Icons.Shuffle) { services.player.shuffleList(songs, filter.desktopQueue) }
             }
         }
-        item { RestoreCard(services) }
+        if (!folder) item { RestoreCard(services) }
         if (songs.isEmpty() && !looking) item {
             when (filter) {
                 SavedFilter.NotCopied -> EmptyState("Everything is copied", "Every saved song has a copy in your Music folder.")
-                SavedFilter.Phone -> Column {
-                    EmptyState("No music files here", "Spotifry looks for songs in ${lib.musicFolder.folder.value.path.replaceFirst(System.getProperty("user.home"), "~")} and every folder inside it.")
-                    Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.Center) { Pill("Pick another folder") { scope.launch { FilePicker.folder("Pick your music folder", lib.musicFolder.folder.value)?.let { lib.musicFolder.choose(it); lib.musicFolder.refresh() } } } }
-                }
+                SavedFilter.Phone -> EmptyState("No music files here", "Spotifry looks for songs in ${home(dir)} and every folder inside it.")
                 SavedFilter.Lately -> EmptyState("Nothing played lately", "Songs you play from Saved show up here.")
                 else -> EmptyState("Nothing saved yet", "Open any song's menu and choose Save on this computer. It plays here without internet.")
             }
@@ -81,6 +77,29 @@ fun SavedPage(services: Services, go: (Route) -> Unit, modifier: Modifier = Modi
             SongLine(services, i + 1, r.song, state.current?.id == r.song.id, saved = r.saved, uncopied = uncopied?.contains(r.song.id) == true, onClick = { services.player.playList(songs, i, filter.desktopQueue) })
         }
         item { Spacer(Modifier.height(24.dp + LocalBottomInset.current)) }
+    }
+}
+
+/** The folder's path with ~ for the home folder. */
+private fun home(dir: java.io.File) = dir.path.replaceFirst(System.getProperty("user.home"), "~")
+
+/** Which folder the music folder is, how many songs it has, and a way to pick another. */
+@Composable
+private fun FolderCard(services: Services, count: Int) {
+    val lib = services.library
+    val dir by lib.musicFolder.folder.collectAsState()
+    val scope = rememberCoroutineScope()
+    Row(
+        Modifier.padding(top = 18.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.surface).border(1.dp, Palette.line, RoundedCornerShape(14.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(Icons.Folder, null, Modifier.size(22.dp), tint = Palette.ink)
+        Column(Modifier.weight(1f)) {
+            Text(home(dir), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Palette.ink, maxLines = 1)
+            Text("$count ${if (count == 1) "song" else "songs"} on this computer", fontSize = 13.sp, color = Palette.ink2)
+        }
+        Text("Pick another folder", color = Palette.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).press { scope.launch { FilePicker.folder("Pick your music folder", dir)?.let { lib.musicFolder.choose(it); lib.musicFolder.refresh() } } }.padding(6.dp))
     }
 }
 

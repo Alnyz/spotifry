@@ -4,6 +4,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
@@ -47,60 +53,107 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The three places in the top row. Search, Playlists and Settings are reached from the search bar, Saved and the gear. */
-enum class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) { Home("Home", Icons.Home), NowPlaying("Now playing", Icons.Wave), Saved("Saved", Icons.Saved) }
+/** The places in the top bar, in order; Settings is the gear at the end. */
+val TopPlaces = listOf(Page.Home, Page.Search, Page.Library, Page.NowPlaying)
 
-/** The row on top: the logo, the three tabs, the search bar (Ctrl+K) and the settings gear. */
+/** Where the tabs' accent mark moves: 250 ms, Material's standard easing. */
+private val markMove = tween<Float>(250, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
+
+/**
+ * The bar across the top of the whole window: the logo, the four places, the jump field (Ctrl+K) and the gear. Narrower
+ * than 1060 dp the jump field becomes a round button; narrower than 900 the tabs keep only their icons, except the one shown.
+ */
 @Composable
 fun TopBar(
-    tab: Tab?, onTab: (Tab) -> Unit, onSettings: () -> Unit, settingsOn: Boolean,
-    compact: Boolean, update: DesktopRelease? = null, onUpdate: () -> Unit = {}, modifier: Modifier = Modifier, updateLabel: String = "Update", jumpBar: @Composable (tight: Boolean) -> Unit,
+    page: Page?, onTab: (Page) -> Unit, onSettings: () -> Unit,
+    update: DesktopRelease? = null, onUpdate: () -> Unit = {}, modifier: Modifier = Modifier, updateLabel: String = "Update", jumpBar: @Composable (collapsed: Boolean) -> Unit,
 ) = androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
-    // the row's own room, not the window's: beside the side panel a 1280 window leaves about 900, where the full
-    // spacing pushed the gear off the edge; there everything sits closer and the search bar is narrower
-    val tight = maxWidth < 1000.dp
-    val close = compact || tight
-    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = if (close) 28.dp else 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (tight) 12.dp else if (compact) 18.dp else 28.dp)) {
-        Text(buildLogo(), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-        Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(if (close) 2.dp else 8.dp)) { Tab.entries.forEach { TabPill(it, it == tab) { onTab(it) } } }
+    val collapsed = maxWidth < 1060.dp
+    val icons = maxWidth < 900.dp
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = if (icons) 16.dp else 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (icons) 8.dp else 12.dp)) {
+        Text(buildLogo(), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = if (icons) 6.dp else 14.dp))
+        Tabs(page, icons, onTab)
         Spacer(Modifier.weight(1f))
-        jumpBar(tight)
+        jumpBar(collapsed)
         // a newer version out: a small accent pill by the gear, which downloads and installs it (or opens its page where it can't)
         if (update != null) Tip("Spotifry ${update.version} is out.") {
             Row(
-                Modifier.height(38.dp).clip(CircleShape).background(Palette.accent).press(onClick = onUpdate).padding(horizontal = if (tight) 11.dp else 14.dp),
+                Modifier.height(38.dp).clip(CircleShape).background(Palette.accent).press(onClick = onUpdate).padding(horizontal = if (collapsed) 11.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Download, "Update", Modifier.size(16.dp), tint = Color.White)
-                if (!tight) Text(updateLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                if (!collapsed) Text(updateLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
-        Box(Modifier.size(38.dp).clip(CircleShape).glassFill().press(onClick = onSettings), contentAlignment = Alignment.Center) {
-            Icon(Icons.Settings, "Settings", Modifier.size(22.dp), tint = if (settingsOn) Palette.accent else Palette.ink.copy(alpha = 0.85f))
+        val settingsOn = page == Page.Settings
+        Box(Modifier.size(40.dp).clip(CircleShape).then(if (settingsOn) Modifier.background(Palette.accent.copy(alpha = 0.16f)) else Modifier.glassFill()).press(onClick = onSettings), contentAlignment = Alignment.Center) {
+            Icon(Icons.Settings, "Settings", Modifier.size(21.dp), tint = if (settingsOn) Palette.accent else Palette.ink.copy(alpha = 0.85f))
         }
     }
+}
+
+/** A round button in the top bar standing in for the jump field when the window is narrow. */
+@Composable
+fun JumpButton(onClick: () -> Unit) = Tip("Jump to anything ($jumpShortcut)") {
+    Box(Modifier.size(40.dp).clip(CircleShape).glassFill().press(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(Icons.Search, "Jump to anything", Modifier.size(20.dp), tint = Palette.ink.copy(alpha = 0.85f))
+    }
+}
+
+/** The four tabs, with the soft accent mark sliding to the one shown. */
+@Composable
+private fun Tabs(page: Page?, icons: Boolean, onTab: (Page) -> Unit) {
+    // where each tab sits in the row, in pixels: the mark moves between these
+    val spots = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateMapOf<Page, Pair<Float, Float>>() }
+    val target = page?.let { spots[it] }
+    val left = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    val width = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    var placed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(target) {
+        val (x, w) = target ?: return@LaunchedEffect
+        if (!placed) { left.snapTo(x); width.snapTo(w); placed = true; return@LaunchedEffect }
+        kotlinx.coroutines.coroutineScope {
+            launch { left.animateTo(x, markMove) }
+            launch { width.animateTo(w, markMove) }
+        }
+    }
+    val shown by animateFloatAsState(if (target != null && placed) 1f else 0f, tween(150))
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box {
+        Box(
+            Modifier.graphicsLayer { translationX = left.value; alpha = shown }.width(with(density) { width.value.toDp() }).height(40.dp)
+                .clip(CircleShape).background(Palette.accent.copy(alpha = 0.16f)),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TopPlaces.forEach { p ->
+                TabPill(p, p == page, icons && p != page, Modifier.onPlaced { spots[p] = it.positionInParent().x to it.size.width.toFloat() }) { onTab(p) }
+            }
+        }
+    }
+}
+
+/** A place in the top bar: its icon and name, in the accent colour when it is the page shown; only the icon when [iconOnly]. */
+@Composable
+private fun TabPill(page: Page, on: Boolean, iconOnly: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val hot by src.collectIsHoveredAsState()
+    val ink by animateColorAsState(if (on) Palette.accent else if (hot) Palette.ink else Palette.ink.copy(alpha = 0.7f), tween(180))
+    val pill: @Composable () -> Unit = {
+        Row(
+            modifier.testTag("tab:${page.name}").height(40.dp).clip(CircleShape).press(src, tint = false, onClick = onClick).padding(horizontal = if (iconOnly) 11.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(page.icon, if (iconOnly) page.label else null, Modifier.size(18.dp), tint = ink)
+            if (!iconOnly) Text(page.label.uppercase(), fontSize = 13.sp, letterSpacing = 1.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = ink, maxLines = 1, softWrap = false)
+        }
+    }
+    if (iconOnly) Tip(page.label) { pill() } else pill()
 }
 
 @Composable
 private fun buildLogo() = androidx.compose.ui.text.buildAnnotatedString {
     append("Spotifry")
     pushStyle(androidx.compose.ui.text.SpanStyle(color = Palette.accent)); append("."); pop()
-}
-
-/** A page in the top row: its icon and name, sitting in a soft accent pill when it is the page shown. */
-@Composable
-private fun TabPill(tab: Tab, on: Boolean, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }
-    val hot by src.collectIsHoveredAsState()
-    val ink by animateColorAsState(if (on) Palette.accent else if (hot) Palette.ink else Palette.ink.copy(alpha = 0.7f), tween(180))
-    val fill by animateColorAsState(if (on) Palette.accent.copy(alpha = 0.16f) else if (hot) Palette.ink.copy(alpha = 0.06f) else Color.Transparent, tween(180))
-    Row(
-        Modifier.height(40.dp).clip(CircleShape).background(fill).press(src, tint = false, onClick = onClick).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(tab.icon, null, Modifier.size(18.dp), tint = ink)
-        Text(tab.label.uppercase(), fontSize = 13.sp, letterSpacing = 1.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = ink, maxLines = 1)
-    }
 }
 
 /** A text tab with a line under it: the line and the colour fade in when the pointer is over it, no box. */
@@ -120,10 +173,16 @@ fun HoverTab(text: String, on: Boolean, size: androidx.compose.ui.unit.TextUnit,
 @Composable
 fun Kicker(text: String, modifier: Modifier = Modifier) = Text(text.uppercase(), fontSize = 12.sp, letterSpacing = 2.sp, color = Palette.ink.copy(alpha = 0.62f), modifier = modifier)
 
-/** Songs / Playlists: the two lists under the Saved tab. */
+/** The top of Library: its title, how many there are, and the three lists under it. */
 @Composable
-fun SavedFilters(on: Route, go: (Route) -> Unit) = Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-    listOf("Songs" to Route.Saved, "Playlists" to Route.Playlists).forEach { (label, r) -> HoverTab(label.uppercase(), on == r, 13.sp, 1.sp) { go(r) } }
+fun LibraryHeader(view: LibraryView, count: String?, go: (Route) -> Unit) = Column {
+    Text(androidx.compose.ui.text.buildAnnotatedString { append("Library"); pushStyle(androidx.compose.ui.text.SpanStyle(color = Palette.accent)); append("."); pop() },
+        fontFamily = Heading, fontSize = 44.sp, lineHeight = 48.sp, letterSpacing = (-1).sp, color = Palette.ink)
+    if (count != null) Text(count, color = Palette.ink2, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+    Row(
+        Modifier.padding(top = 18.dp).fillMaxWidth().drawBehind { drawLine(Palette.line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) },
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+    ) { LibraryView.entries.forEach { v -> HoverTab(v.label, v == view, 13.sp, 1.sp) { go(Route.Library(v)) } } }
 }
 
 /** Where a page's Back link goes, and the name it shows. */
