@@ -83,7 +83,7 @@ class ShellTest {
     @Test fun libraryHasThreeSegments() = window(1280, Route.Library()) {
         onNodeWithText("Library.").assertExists()
         listOf("SONGS", "PLAYLISTS", "MUSIC FOLDER").forEach { onNodeWithText(it).assertExists() }
-        listOf("All", "Saved offline", "On this computer", "Played lately", "Not copied").forEach { onNodeWithText(it).assertExists() }
+        listOf("All", "Saved", "On this computer", "Played lately", "Not copied").forEach { onNodeWithText(it).assertExists() }
         onNodeWithText("PLAYLISTS").performClick(); waitForIdle()
         onNodeWithText("Import a playlist").assertExists()
         onNodeWithText("MUSIC FOLDER").performClick(); waitForIdle()

@@ -92,7 +92,7 @@ internal fun khz(hz: Int): String = (if (hz % 1000 == 0) "${hz / 1000}" else "%.
 
 private fun sourceName(origin: String?) = when (origin) {
     "monochrome" -> "Lossless server"; "saavn" -> "JioSaavn"; "youtube" -> "YouTube"
-    "local" -> "A file on this computer"; "saved" -> "Saved on this computer"; else -> "Not known yet"
+    "local" -> "A file on this computer"; "saved" -> "Saved"; else -> "Not known yet"
 }
 
 private fun codecName(codec: String?) = when (codec?.lowercase()) {

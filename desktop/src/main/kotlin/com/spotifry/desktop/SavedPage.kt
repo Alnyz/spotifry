@@ -24,7 +24,7 @@ import com.spotifry.music.ui.saved.filterSaved
 internal var savedFilter by mutableStateOf(SavedFilter.All)
 
 /** The phone's filters in the desktop's words. */
-private val SavedFilter.desktopLabel get() = if (this == SavedFilter.Phone) "On this computer" else label
+private val SavedFilter.desktopLabel get() = when (this) { SavedFilter.Phone -> "On this computer"; SavedFilter.Offline -> "Saved"; else -> label }
 private val SavedFilter.desktopQueue get() = if (this == SavedFilter.Phone) "On this computer" else queueName
 
 @Composable
@@ -72,7 +72,7 @@ fun SavedPage(services: Services, folder: Boolean, go: (Route) -> Unit, modifier
                 SavedFilter.NotCopied -> EmptyState("Everything is copied", "Every saved song has a copy in your Music folder.")
                 SavedFilter.Phone -> EmptyState("No music files here", "Spotifry looks for songs in ${home(dir)} and every folder inside it.")
                 SavedFilter.Lately -> EmptyState("Nothing played lately", "Songs you play from Saved show up here.")
-                else -> EmptyState("Nothing saved yet", "Open any song's menu and choose Save on this computer. It plays here without internet.")
+                else -> EmptyState("Nothing saved yet", "Open any song's menu and choose Save. It plays here without internet.")
             }
         }
         itemsIndexed(rows, key = { _, r -> r.song.id }) { i, r ->

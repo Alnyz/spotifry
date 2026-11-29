@@ -211,7 +211,7 @@ fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved:
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(s.title, fontFamily = Display, fontSize = 18.sp, maxLines = 1, color = if (playing) Palette.accent else Palette.ink, modifier = Modifier.weight(1f, fill = false))
-                if (saved) Icon(Icons.Saved, "Saved on this computer", Modifier.size(15.dp), tint = Palette.accent)
+                if (saved) Icon(Icons.Saved, "Saved", Modifier.size(15.dp), tint = Palette.accent)
             }
             Text(s.artist, color = Palette.ink2, fontSize = 13.sp, maxLines = 1)
         }
@@ -276,7 +276,7 @@ fun SongMenu(services: Services, song: Song, close: () -> Unit, extra: @Composab
                         close()
                     })
                 }
-                if (!song.isLocal) DropdownMenuItem({ Text(if (saved) "Remove from saved" else "Save on this computer") }, onClick = {
+                if (!song.isLocal) DropdownMenuItem({ Text(if (saved) "Remove from saved" else "Save") }, onClick = {
                     scope.launch { if (saved) lib.downloads.remove(song.id) else lib.downloads.save(song) }
                     close()
                 })

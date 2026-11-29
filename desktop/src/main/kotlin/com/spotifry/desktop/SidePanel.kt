@@ -242,7 +242,7 @@ fun PlayerBar(
             if (song.isRadio) {
                 val stars by lib.radioFavourites.stations.collectAsState()
                 StarButton(stars.any { "radio:${it.uuid}" == song.id }, song.title) { lib.radioFavourites.toggle(song.toStation()) }
-            } else if (!song.isLocal) BarIcon(if (saved) Icons.Check else Icons.Download, if (saved) "Saved on this computer" else "Save on this computer", if (saved) Palette.accent else Palette.ink2, 7.dp, "L") {
+            } else if (!song.isLocal) BarIcon(if (saved) Icons.Check else Icons.Download, if (saved) "Saved" else "Save", if (saved) Palette.accent else Palette.ink2, 7.dp, "L") {
                 scope.launch { if (saved) lib.downloads.remove(song.id) else lib.downloads.save(song) }
             }
             var menu by remember { mutableStateOf(false) }

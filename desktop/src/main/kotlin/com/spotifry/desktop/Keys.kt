@@ -69,7 +69,7 @@ val SHORTCUTS = listOf(
         Shortcut("Play or pause", "Space"), Shortcut("Next song", "C →"), Shortcut("Previous song", "C ←"),
         Shortcut("Forward 10 seconds", "Shift →"), Shortcut("Back 10 seconds", "Shift ←"),
         Shortcut("Volume up", "C ↑"), Shortcut("Volume down", "C ↓"), Shortcut("Mute", "M"),
-        Shortcut("Shuffle", "S"), Shortcut("Repeat", "R"), Shortcut("Save offline", "L"),
+        Shortcut("Shuffle", "S"), Shortcut("Repeat", "R"), Shortcut("Save", "L"),
     ),
     "Moving around" to listOf(
         Shortcut("Jump to anything", "C K"), Shortcut("Home, Search, Library, Now playing", "C 1–4"), Shortcut("Settings", "C ,"),
