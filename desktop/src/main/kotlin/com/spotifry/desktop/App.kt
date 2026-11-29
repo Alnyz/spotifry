@@ -293,6 +293,8 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                             val shift = with(density) { Motion.pageShift(nav.move, reduce).roundToPx() }
                             (androidx.compose.animation.fadeIn(Motion.enter(reduce)) + androidx.compose.animation.slideInHorizontally(Motion.enter(reduce)) { shift })
                                 .togetherWith(androidx.compose.animation.fadeOut(Motion.exit(reduce)) + androidx.compose.animation.slideOutHorizontally(Motion.exit(reduce)) { -shift })
+                                // under reduce motion a page of another width takes it at once instead of growing to it
+                                .using(if (reduce) androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() } else androidx.compose.animation.SizeTransform())
                         }, contentKey = { it.key }) { shown ->
                             val back = { nav.back(); Unit }
                             kept.SaveableStateProvider(shown.key) { androidx.compose.runtime.CompositionLocalProvider(LocalBack provides shown.back?.let { BackTo(backTitle(services, it), back) }) {

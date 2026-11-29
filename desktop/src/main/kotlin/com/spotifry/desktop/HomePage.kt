@@ -325,15 +325,15 @@ private val MIX_HOURS = mapOf("Morning" to "5 a.m. – noon", "Afternoon" to "no
  * last song: its own cover, blurred, is the picture, and the two covers behind are blurred copies of it.
  */
 @Composable
-private fun MixCard(kind: String?, covers: List<String>, small: String, name: String, line: String, wide: Boolean, onClick: () -> Unit) {
+internal fun MixCard(kind: String?, covers: List<String>, small: String, name: String, line: String, wide: Boolean, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hot by src.collectIsHoveredAsState()
     var pointer by remember { mutableStateOf(Offset.Zero) }
     val px by animateFloatAsState(pointer.x, tween(600)); val py by animateFloatAsState(pointer.y, tween(600))
     val fan by animateFloatAsState(if (hot) 1f else 0f, tween(450))
     val still = LocalReduceMotion.current
-    val drifting by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(38_000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse))
-    val drift = if (still) 0f else drifting
+    // under reduce motion there is no drift clock at all, not only no drift
+    val drift = if (still) 0f else rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(38_000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse)).value
     val first = covers.firstOrNull()
     val tint by produceState(Color(0xFF2A2A2E), first) { first?.let { c -> Covers.load(artAt(c, false))?.tint() }?.let { value = androidx.compose.ui.graphics.lerp(it, Color.Black, .2f) } }
     val picture = remember(kind) { kind?.let { bannerImage(it.lowercase()) } }

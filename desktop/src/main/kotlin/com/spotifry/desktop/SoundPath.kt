@@ -271,10 +271,12 @@ private fun PathRowView(r: PathRow) {
             Text(r.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp, color = Palette.ink)
             Text(r.detail, fontSize = 13.sp, lineHeight = 18.sp, color = if (r.hot) Palette.accent else Palette.ink2, fontWeight = if (r.hot) FontWeight.SemiBold else null)
         }
-        if (r.note != null) Box(
-            Modifier.size(20.dp).clip(CircleShape).border(1.5.dp, if (open) Palette.accent else Palette.ink.copy(alpha = .25f), CircleShape).press(shape = CircleShape) { open = !open },
-            contentAlignment = Alignment.Center,
-        ) { Text("i", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = if (open) Palette.accent else Palette.ink2) }
+        // a 20 dp mark in a 32 dp place to click
+        if (r.note != null) Box(Modifier.size(32.dp).clip(CircleShape).press(shape = CircleShape) { open = !open }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(20.dp).border(1.5.dp, if (open) Palette.accent else Palette.ink.copy(alpha = .25f), CircleShape), contentAlignment = Alignment.Center) {
+                Text("i", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = if (open) Palette.accent else Palette.ink2)
+            }
+        }
     }
     if (open && r.note != null) Text(
         r.note, fontSize = 12.5.sp, lineHeight = 18.sp, color = Palette.ink2,

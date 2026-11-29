@@ -107,10 +107,10 @@ private fun SongRow(s: Song, accent: Boolean = false, onClick: () -> Unit, onRem
         // a suggestion's menu has "Not this song"
         if (services != null) Box {
             var menu by remember { mutableStateOf(false) }
-            Box(Modifier.size(28.dp).clip(CircleShape).press(shape = CircleShape) { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.More, "More", Modifier.size(18.dp), tint = Palette.ink2) }
+            Box(Modifier.size(32.dp).clip(CircleShape).press(shape = CircleShape) { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.More, "More", Modifier.size(18.dp), tint = Palette.ink2) }
             if (menu) SongMenu(services, s, { menu = false }) {}
         }
-        if (onRemove != null) Box(Modifier.size(28.dp).clip(CircleShape).press(shape = CircleShape, onClick = onRemove), contentAlignment = Alignment.Center) { Text("×", color = Palette.ink2, fontSize = 18.sp) }
+        if (onRemove != null) Box(Modifier.size(32.dp).clip(CircleShape).press(shape = CircleShape, onClick = onRemove), contentAlignment = Alignment.Center) { Text("×", color = Palette.ink2, fontSize = 18.sp) }
     }
 }
 
@@ -123,10 +123,11 @@ fun nothingNextNote(state: PlayerUiState): String = when {
 
 /** Three accent bars that bounce while the song plays and rest when it is paused. */
 @Composable
-private fun Bars(moving: Boolean) {
+internal fun Bars(moving: Boolean) {
     val playing = moving && !LocalReduceMotion.current
-    val t = androidx.compose.animation.core.rememberInfiniteTransition()
-    val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)))
+    // the clock runs only while they bounce: still bars ask for no frames
+    val phase = if (playing) androidx.compose.animation.core.rememberInfiniteTransition()
+        .animateFloat(0f, (2 * Math.PI).toFloat(), androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing))).value else 0f
     Row(Modifier.padding(end = 8.dp).height(18.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         listOf(0f, 2.1f, 4.2f).forEach { o ->
             val h = if (playing) 0.35f + 0.65f * ((kotlin.math.sin(phase + o) + 1f) / 2f) else 0.35f

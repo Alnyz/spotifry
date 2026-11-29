@@ -76,7 +76,7 @@ private fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Un
     Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Palette.ink.copy(alpha = 0.08f)).padding(3.dp)) {
         options.forEachIndexed { i, o ->
             Box(
-                Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(if (i == selected) Palette.accent.copy(alpha = 0.2f) else Color.Transparent).press(shape = RoundedCornerShape(15.dp)) { onSelect(i) }.padding(horizontal = 14.dp),
+                Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (i == selected) Palette.accent.copy(alpha = 0.2f) else Color.Transparent).press(shape = RoundedCornerShape(16.dp)) { onSelect(i) }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(o, fontSize = 13.sp, fontWeight = if (i == selected) FontWeight.Bold else FontWeight.SemiBold, color = if (i == selected) Palette.accent else Palette.ink2, maxLines = 1) }
         }

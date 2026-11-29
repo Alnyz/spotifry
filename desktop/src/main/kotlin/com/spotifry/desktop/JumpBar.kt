@@ -111,10 +111,7 @@ fun JumpBar(
                 )
             }
             // the shortcut as a small key, when there is room for it
-            if (width >= 200.dp) Box(
-                Modifier.height(22.dp).clip(RoundedCornerShape(6.dp)).background(Palette.ink.copy(alpha = 0.07f)).border(1.dp, Palette.ink.copy(alpha = 0.09f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(jumpShortcut, fontSize = 11.sp, lineHeight = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Palette.ink2, maxLines = 1) }
+            if (width >= 200.dp) KeyCap(jumpShortcut, small = true)
         }
         if (focused && items.isNotEmpty()) Popup(popupPositionProvider = object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =

@@ -200,7 +200,10 @@ fun HoverTab(text: String, on: Boolean, size: androidx.compose.ui.unit.TextUnit,
 
 /** Small uppercase line above a headline. */
 @Composable
-fun Kicker(text: String, modifier: Modifier = Modifier) = Text(text.uppercase(), fontSize = 12.sp, letterSpacing = 2.sp, color = Palette.ink.copy(alpha = 0.62f), modifier = modifier)
+fun Kicker(text: String, modifier: Modifier = Modifier) = Text(text.uppercase(), fontSize = 12.sp, letterSpacing = 2.sp, color = KickerInk, modifier = modifier)
+
+/** The kicker's colour: strong enough for 4.5:1 on the window and on Home's picture behind its dark (or light) edge. */
+val KickerInk get() = Palette.ink.copy(alpha = 0.75f)
 
 /** The top of Library: its title and how many there are, with [actions] (Play all, Shuffle) on the right, and the three lists under it. */
 @Composable

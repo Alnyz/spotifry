@@ -126,7 +126,7 @@ private fun PanelSection(title: String, action: (@Composable () -> Unit)? = null
 /** "View full lyrics ›", "Open queue ›": a section's way further, in the accent colour. */
 @Composable
 private fun PanelLink(text: String, onClick: () -> Unit) = Text("$text ›", color = Palette.accent, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, maxLines = 1,
-    modifier = Modifier.padding(top = 8.dp).offset(x = (-8).dp).height(30.dp).clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = onClick).padding(horizontal = 8.dp).wrapContentHeight(Alignment.CenterVertically))
+    modifier = Modifier.padding(top = 8.dp).offset(x = (-8).dp).height(32.dp).clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = onClick).padding(horizontal = 8.dp).wrapContentHeight(Alignment.CenterVertically))
 
 /** The line before, the line being sung and the line after, under "Lyrics", then the way to the full lyrics. */
 @Composable
@@ -178,7 +178,7 @@ private fun ColumnScope.UpNext(services: Services, state: PlayerUiState, onQueue
                             Text(s.title, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = Palette.ink)
                             Artist(s, 12.5.sp)
                         }
-                        Text(clock(s.durationSec * 1000L), fontSize = 12.5.sp, color = Palette.ink.copy(alpha = 0.5f))
+                        Text(clock(s.durationSec * 1000L), fontSize = 12.5.sp, color = Palette.ink2)
                     }
                 }
                 PanelLink("Open queue", onQueue)
@@ -268,10 +268,10 @@ private fun BarSeek(player: MusicPlayer, s: PlayerUiState) {
     val max = s.durationMs.toFloat().coerceAtLeast(1f)
     val shown = (dragging ?: position.toFloat()).coerceIn(0f, max)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        TimeText(clock(shown.toLong()), Palette.ink.copy(alpha = 0.5f), 12.sp)
+        TimeText(clock(shown.toLong()), Palette.ink2, 12.sp)
         Track(shown, max, Palette.accent, { dragging = it }, { dragging?.let { player.seekTo(it.toLong()) }; dragging = null }, Modifier.weight(1f))
         // the only sign a song is trimmed: scissors before its length
         if (s.trim?.isWhole == false) Tip("Trimmed") { Icon(Icons.Cut, "Trimmed", Modifier.size(13.dp), tint = Palette.ink.copy(alpha = 0.5f)) }
-        TimeText(clock(s.durationMs), Palette.ink.copy(alpha = 0.5f), 12.sp)
+        TimeText(clock(s.durationMs), Palette.ink2, 12.sp)
     }
 }

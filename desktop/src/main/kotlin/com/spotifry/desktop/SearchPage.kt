@@ -139,7 +139,7 @@ private fun RecentChip(text: String, onClick: () -> Unit, onRemove: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(text, fontSize = 14.sp, color = Palette.ink, maxLines = 1)
-        Box(Modifier.size(28.dp).clip(CircleShape).press(shape = CircleShape, onClick = onRemove), contentAlignment = Alignment.Center) { Text("×", color = Palette.ink2, fontSize = 16.sp) }
+        Box(Modifier.size(32.dp).clip(CircleShape).press(shape = CircleShape, onClick = onRemove), contentAlignment = Alignment.Center) { Text("×", color = Palette.ink2, fontSize = 16.sp) }
     }
 }
 
