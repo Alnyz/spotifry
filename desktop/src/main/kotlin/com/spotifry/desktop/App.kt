@@ -186,7 +186,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
             .onPreviewKeyEvent {
                 if (it.type != KeyEventType.KeyDown) false
                 else if ((it.isCtrlPressed || (isMac && it.isMetaPressed)) && it.key == Key.K) { jumpOpen = true; runCatching { jump.requestFocus() }; true }
-                else if (it.isAltPressed && it.key == Key.DirectionLeft) { nav.back(); true }
+                else if (isBackKey(it.key, it.isAltPressed, it.isMetaPressed, isMac)) nav.back()
                 else if (it.key == Key.Escape) escape()
                 else false
             },
@@ -208,7 +208,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 if (wide) { panelPref = !panelPref; lib.prefs.edit().putBoolean(SIDE_PANEL_KEY, panelPref).apply() } else panelOver = !panelOver
             }
             val sidePanel: @Composable () -> Unit = {
-                SidePanel(services, state, panelWidth, maxHeight - TOP_BAR, { togglePanel() }, { lyricsFirst = true; nav.tab(Route.NowPlaying) })
+                SidePanel(services, state, panelWidth, maxHeight - TOP_BAR, { togglePanel() }, { lyricsFirst = true; nav.go(Route.NowPlaying) })
             }
             Row(Modifier.fillMaxSize().hazeSource(haze)) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -240,7 +240,11 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                                 Route.Search -> SearchPage(services, state, searchTerm, searchRun, { query = it; search(it) }, { nav.go(Route.Found(it)) }, { nav.go(Route.MoodList(it)) }, { nav.go(Route.Radio) }, pad)
                                 is Route.MoodList -> MoodPage(services, r.mood, { nav.go(Route.Found(it)) }, pad)
                                 is Route.Found -> PageView(services, r.link, { nav.go(Route.Found(it)) }, { nav.go(it) }, pad)
-                                is Route.Library -> if (r.view == LibraryView.Playlists) PlaylistsPage(services, { nav.go(it) }, pad) else SavedPage(services, r.view == LibraryView.Folder, { nav.go(it) }, pad)
+                                is Route.Library -> {
+                                    // Library's three lists are one page: switching between them is no step for Back
+                                    val go: (Route) -> Unit = { if (it is Route.Library) nav.replace(it) else nav.go(it) }
+                                    if (r.view == LibraryView.Playlists) PlaylistsPage(services, go, pad) else SavedPage(services, r.view == LibraryView.Folder, go, pad)
+                                }
                                 is Route.Playlist -> PlaylistPage(services, r.id, { nav.go(it) }, pad)
                                 Route.Settings -> SettingsPage(services, flow, { nav.go(Route.Equalizer) }, { nav.go(Route.MusicBot) }, pad)
                                 Route.Equalizer -> EqualizerPage(services, pad)

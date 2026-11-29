@@ -278,7 +278,7 @@ private fun BrushTitle(title: String, modifier: Modifier = Modifier) {
                 .then(if (long) Modifier
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent { drawContent(); drawRect(Brush.horizontalGradient(0.88f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }
-                    .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500, repeatDelayMillis = 2500, spacing = androidx.compose.foundation.MarqueeSpacing(80.dp), velocity = 45.dp)
+                    .titleMarquee(velocity = 45.dp, spacing = 80.dp)
                 else Modifier),
         )
     }

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,6 +44,38 @@ class MotionTest {
         assertEquals((-24).dp, Motion.pageShift(nav.move, reduce = false))
         nav.tab(Route.Search)
         assertEquals(0.dp, Motion.pageShift(nav.move, reduce = false))
+    }
+
+    /** The same song's label drawn again (back on Now playing, the panel shown again) doesn't glint again; with reduce motion it never does. */
+    @Test fun shineOncePerSongAndStillWhenReduced() = runDesktopComposeUiTest(400, 100) {
+        var shown by mutableStateOf(true)
+        var song by mutableStateOf("once")
+        var reduce by mutableStateOf(false)
+        mainClock.autoAdvance = false
+        setContent { SpotifryTheme { androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides reduce) { Box(Modifier.testTag("pill").padding(10.dp)) { if (shown) QualityPill("Hi-Res Lossless", song) } } } }
+        fun shot() = onNodeWithTag("pill").captureToImage().toPixelMap().let { m -> IntArray(m.width * m.height) { m[it % m.width, it / m.width].hashCode() } }
+        mainClock.advanceTimeBy(5_000)
+        val rest = shot()
+        shown = false; mainClock.advanceTimeBy(100); shown = true
+        mainClock.advanceTimeBy(1_600)
+        assertTrue("drawn again for the same song: no glint", rest.contentEquals(shot()))
+        reduce = true; song = "next"
+        mainClock.advanceTimeBy(1_600)
+        assertTrue("reduce motion: no glint", rest.contentEquals(shot()))
+    }
+
+    /** A title too long for its room scrolls, except under reduce motion. */
+    @Test fun titlesStayStillWhenReduced() {
+        for (reduce in listOf(true, false)) runDesktopComposeUiTest(300, 100) {
+            mainClock.autoAdvance = false
+            setContent { SpotifryTheme { androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides reduce) {
+                androidx.compose.material3.Text("A very long song title that never fits in this room", maxLines = 1, softWrap = false, modifier = Modifier.testTag("t").width(200.dp).titleMarquee())
+            } } }
+            fun shot() = onNodeWithTag("t").captureToImage().toPixelMap().let { m -> IntArray(m.width * m.height) { m[it % m.width, it / m.width].hashCode() } }
+            mainClock.advanceTimeBy(3_000); val a = shot()
+            mainClock.advanceTimeBy(2_000); val b = shot()
+            assertEquals("moves: ${!reduce}", reduce, a.contentEquals(b))
+        }
     }
 
     /** The Hi-Res Lossless glint runs once when a song starts, then the label rests; the next song runs it again. */

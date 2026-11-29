@@ -42,10 +42,10 @@ class NavStackTest {
         assertEquals(Route.Home, nav.current)
         assertNull(nav.previous)
         assertFalse(nav.back())
-        nav.go(Route.Settings)
+        nav.tab(Route.Settings)
         assertEquals(Route.Settings, nav.current)
         assertNull("a tab is a root: nothing to go back to", nav.previous)
-        nav.go(Route.Settings)
+        nav.tab(Route.Settings)
         assertFalse(nav.back())
     }
 
@@ -76,6 +76,27 @@ class NavStackTest {
         assertNotEquals(rotation, nav.key)
         nav.tab(Route.Search)
         assertTrue(dropped.containsAll(listOf(home)))
+    }
+
+    /** A link to a tab's page (Home's "See all" to Library) is a step like any other: Back returns; Library's own lists don't add steps. */
+    @Test fun linkToRootKeepsHistory() {
+        val nav = NavStack(Route.Home)
+        nav.go(Route.Library())
+        assertEquals(Page.Library, nav.page)
+        assertEquals(Route.Home, nav.previous)
+        nav.replace(Route.Library(LibraryView.Playlists))
+        assertEquals(Route.Home, nav.previous)
+        assertTrue(nav.back())
+        assertEquals(Route.Home, nav.current)
+        assertEquals(Page.Home, nav.page)
+    }
+
+    /** Back from the keyboard: Alt+Left, but on a Mac Option+Left moves the cursor a word, so there it is Cmd+[. */
+    @Test fun backKeyLeavesTextAlone() {
+        assertTrue(isBackKey(androidx.compose.ui.input.key.Key.DirectionLeft, alt = true, meta = false, mac = false))
+        assertFalse(isBackKey(androidx.compose.ui.input.key.Key.DirectionLeft, alt = true, meta = false, mac = true))
+        assertTrue(isBackKey(androidx.compose.ui.input.key.Key.LeftBracket, alt = false, meta = true, mac = true))
+        assertFalse(isBackKey(androidx.compose.ui.input.key.Key.DirectionLeft, alt = false, meta = false, mac = false))
     }
 
     @Test fun subPagesLightTheirTab() {

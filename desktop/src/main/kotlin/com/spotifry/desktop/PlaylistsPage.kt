@@ -57,11 +57,11 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
     val lib = services.library
     val db = lib.db
     val scope = rememberCoroutineScope()
-    val all by db.playlists().observePlaylists().collectAsState(null)
+    val all = remember { db.playlists().observePlaylists() }.collectKept("playlists", null)
     val loaded = all ?: return
     val meta = loaded.firstOrNull { it.id == id }
     var order by remember(id) { mutableStateOf(lib.orders.get(id)) }
-    val raw by remember(id, order) { if (order == PlaylistOrder.RECENT) db.playlists().observeSongsNewestFirst(id) else db.playlists().observeSongs(id) }.collectAsState(emptyList())
+    val raw = remember(id, order) { if (order == PlaylistOrder.RECENT) db.playlists().observeSongsNewestFirst(id) else db.playlists().observeSongs(id) }.collectKept("playlist $id $order", emptyList())
     // in Your order the songs can be dragged: the list moves here while dragging and is written when the song is let go
     var rows by remember(raw, order) { mutableStateOf(order.arrange(raw)) }
     val songs = rows.map(SongEntity::toSong)
@@ -84,11 +84,13 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
     val covers = lib.playlistCovers
     // the order before Mix up, so it can be put back
     var undoMix by remember(id) { mutableStateOf<List<String>?>(null) }
-    if (meta == null) { LaunchedEffect(Unit) { go(Route.Library(LibraryView.Playlists)) }; return }
+    // gone (deleted here or elsewhere): back where it was opened from
+    val back = LocalBack.current
+    if (meta == null) { LaunchedEffect(Unit) { back?.go?.invoke() ?: go(Route.Library(LibraryView.Playlists)) }; return }
     if (renaming) NameDialog("Rename playlist", "Rename", meta.name, { renaming = false }) { name -> scope.launch { db.playlists().rename(id, name) }; renaming = false }
     if (deleting) ConfirmDialog("Delete this playlist?", "The songs stay saved. Only the playlist goes.", "Delete", { deleting = false }) {
         scope.launch { val cover = db.playlists().coverOf(id); db.playlists().delete(id); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { covers.delete(cover) } }
-        deleting = false; go(Route.Library(LibraryView.Playlists))
+        deleting = false; back?.go?.invoke() ?: go(Route.Library(LibraryView.Playlists))
     }
     val customPath = remember(meta.cover) { covers.file(meta.cover)?.path }
 

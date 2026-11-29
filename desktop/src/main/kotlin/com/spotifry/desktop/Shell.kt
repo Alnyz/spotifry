@@ -210,8 +210,14 @@ fun QualityPill(text: String, key: Any?, modifier: Modifier = Modifier) {
     val base = Palette.ink.copy(alpha = 0.6f)
     val glint = Palette.ink
     // once when a song starts ([key]), then the label rests with the glint gone past
+    // drawn again for the same song (Now playing again, the panel shown again) it stays at rest; under reduce motion it never runs
     val shine = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
-    androidx.compose.runtime.LaunchedEffect(key, lossless) { if (lossless) { shine.snapTo(0f); shine.animateTo(1f, tween(3200, easing = LinearEasing)) } }
+    val reduce = LocalReduceMotion.current
+    androidx.compose.runtime.LaunchedEffect(key, lossless, reduce) {
+        if (!lossless || reduce || key == shone) return@LaunchedEffect
+        shone = key
+        shine.snapTo(0f); shine.animateTo(1f, tween(3200, easing = LinearEasing))
+    }
     // the glint is a gradient painted over the words and the mark only where they have pixels (SrcIn); read while drawing, so it never recomposes
     val shiny = if (!lossless) Modifier else Modifier.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
@@ -224,6 +230,9 @@ fun QualityPill(text: String, key: Any?, modifier: Modifier = Modifier) {
         Text(text, fontSize = 17.sp, fontWeight = FontWeight.Medium, fontStyle = if (lossless) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal, color = ink, maxLines = 1)
     }
 }
+
+/** The song whose label last glinted: the glint runs once per song, however often the label is drawn. */
+private var shone: Any? = null
 
 /** Shows [text] above the pointer after a short hover: the helper for icon-only buttons. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

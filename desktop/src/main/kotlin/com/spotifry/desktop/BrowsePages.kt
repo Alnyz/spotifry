@@ -111,7 +111,7 @@ fun PageCard(link: PageLink, onOpen: () -> Unit) {
 @Composable
 fun MoodPage(services: Services, mood: Mood, open: (PageLink) -> Unit, modifier: Modifier = Modifier) {
     var tick by remember { mutableStateOf(0) }
-    val lists by produceState<Result<List<PageLink>>?>(null, mood, tick) { value = null; value = runCatching { moodLists(services.source, mood) } }
+    val lists = rememberLoaded(mood, tick) { moodLists(services.source, mood) }
     LazyVerticalGrid(GridCells.Adaptive(190.dp), modifier, horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
@@ -146,7 +146,7 @@ fun PageView(services: Services, link: PageLink, open: (PageLink) -> Unit, go: (
     val scope = rememberCoroutineScope()
     val state by services.player.state.collectAsState()
     var tick by remember { mutableStateOf(0) }
-    val page by produceState<Result<PageContent>?>(null, link, tick) { value = null; value = runCatching { services.source.page(link) } }
+    val page = rememberLoaded(link, tick) { services.source.page(link) }
     var all by remember(link) { mutableStateOf(false) }
     val artist = link.type == SearchType.ARTISTS
     val content = page?.getOrNull()

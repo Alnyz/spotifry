@@ -6,6 +6,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.composed
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,4 +46,10 @@ object Motion {
         move == Move.Back -> (-24).dp
         else -> 0.dp
     }
+}
+
+/** A title too long for its room scrolls slowly, over and over; under reduce motion it stays put, cut at the edge. */
+fun androidx.compose.ui.Modifier.titleMarquee(velocity: Dp = 40.dp, spacing: Dp = 40.dp) = composed {
+    if (LocalReduceMotion.current) this
+    else basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500, repeatDelayMillis = 2500, spacing = androidx.compose.foundation.MarqueeSpacing(spacing), velocity = velocity)
 }

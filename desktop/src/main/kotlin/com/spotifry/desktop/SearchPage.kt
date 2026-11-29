@@ -70,15 +70,12 @@ fun SearchPage(
     // songs from the music folder that match come first, like the phone's songs on the phone
     val local = remember(run, files, type) { if (type == SearchType.SONGS) com.spotifry.music.data.localMatches(files, q) else emptyList() }
     // null while searching; a failure is the connection
-    val results by produceState<Result<Pair<List<Song>, List<PageLink>>>?>(null, run, type) {
-        if (q.isEmpty()) return@produceState
-        value = null
-        value = runCatching {
-            when (type) {
-                SearchType.SONGS -> source.search(q) to emptyList()
-                SearchType.VIDEOS -> source.searchVideos(q) to emptyList()
-                else -> emptyList<Song>() to source.searchPages(q, type)
-            }
+    // kept per search, so Back from an album finds the results, and its place in them, at once
+    val results = if (q.isEmpty()) null else rememberLoaded<Pair<List<Song>, List<PageLink>>>(Triple(q, type, run)) {
+        when (type) {
+            SearchType.SONGS -> source.search(q) to emptyList()
+            SearchType.VIDEOS -> source.searchVideos(q) to emptyList()
+            else -> emptyList<Song>() to source.searchPages(q, type)
         }
     }
     val full = { span: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope -> androidx.compose.foundation.lazy.grid.GridItemSpan(span.maxLineSpan) }

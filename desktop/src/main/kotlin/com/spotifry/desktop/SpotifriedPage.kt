@@ -176,7 +176,9 @@ internal fun StoryCover(url: String?, modifier: Modifier, shape: Shape) {
 }
 
 @Composable
-internal fun StoryCard(id: CardId, state: SpotifriedState, still: Boolean = false, onSave: (() -> Unit)?, working: Boolean = false, message: String? = null) {
+internal fun StoryCard(id: CardId, state: SpotifriedState, calm: Boolean = false, onSave: (() -> Unit)?, working: Boolean = false, message: String? = null) {
+    // reduce motion: the cards' endless rings and counters stand still
+    val still = calm || LocalReduceMotion.current
     when (id) {
         CardId.INTRO -> IntroCard(state.stats, still)
         CardId.TOP_SONG -> TopSongCard(state.stats, still)
@@ -347,7 +349,7 @@ internal suspend fun savePictures(state: SpotifriedState, into: File = picturesD
             StoryTheme {
                 Box(Modifier.fillMaxSize().background(StoryBlack)) {
                     Watermark(Modifier.padding(start = 28.8.dp, top = 30.6.dp))
-                    Box(Modifier.padding(top = WatermarkBand)) { StoryCard(id, state, still = true, onSave = null) }
+                    Box(Modifier.padding(top = WatermarkBand)) { StoryCard(id, state, calm = true, onSave = null) }
                 }
             }
         }

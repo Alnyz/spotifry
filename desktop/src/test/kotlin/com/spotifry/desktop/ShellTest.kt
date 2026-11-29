@@ -21,6 +21,10 @@ class ShellTest {
         override suspend fun search(query: String) = emptyList<Song>()
         override suspend fun resolve(song: Song, low: Boolean) = ResolvedStream("", "", 0, 0)
         override suspend fun related(song: Song) = emptyList<Song>()
+        // as slow as the network: Back has to find its place in a list that is empty for a while
+        override suspend fun searchPages(query: String, type: com.spotifry.music.data.source.SearchType) = kotlinx.coroutines.delay(800).let {
+            (1..40).map { com.spotifry.music.data.source.PageLink(type, "https://example.org/$it", "Album $it", "Kala Biru", null) } }
+        override suspend fun page(link: com.spotifry.music.data.source.PageLink) = com.spotifry.music.data.source.PageContent(link.name, "Kala Biru", "Album", null, emptyList())
     }
     private val player = object : MusicPlayer {
         override val state = MutableStateFlow(PlayerUiState(current = song, queue = listOf(song), currentIndex = 0, durationMs = 211_000))
@@ -84,6 +88,22 @@ class ShellTest {
         onNodeWithText("Import a playlist").assertExists()
         onNodeWithText("MUSIC FOLDER").performClick(); waitForIdle()
         onNodeWithText("Pick another folder").assertExists()
+    }
+
+    /** Far down the search results, into an album and Back: the results are where you left them. */
+    @Test fun backKeepsSearchPlace() = runDesktopComposeUiTest(1280, 800) {
+        searchType = com.spotifry.music.data.source.SearchType.ALBUMS
+        try {
+            setContent { SpotifryTheme { App(services(), startOn = Route.Search, initialQuery = "kala") } }
+            mainClock.advanceTimeBy(2_000); waitForIdle()
+            onNode(hasScrollToIndexAction()).performScrollToIndex(30)
+            waitForIdle()
+            onNodeWithText("Album 30").performClick()
+            mainClock.advanceTimeBy(1_000); waitForIdle()
+            onNodeWithText("‹ Search").performClick()
+            mainClock.advanceTimeBy(2_000); waitForIdle()
+            onNodeWithText("Album 30").assertIsDisplayed()
+        } finally { searchType = com.spotifry.music.data.source.SearchType.SONGS }
     }
 
     @Test fun searchStartsWithRadio() = window(1280, Route.Search) {

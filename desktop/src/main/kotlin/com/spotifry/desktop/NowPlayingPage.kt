@@ -103,7 +103,7 @@ fun NowPlayingPage(
                     Text(
                         song.title, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = if (song.title.length <= 18) 64.sp else 52.sp, letterSpacing = (-1.5).sp,
                         color = Palette.ink, maxLines = 1, softWrap = false,
-                        modifier = Modifier.padding(top = 4.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500, repeatDelayMillis = 2500, velocity = 40.dp),
+                        modifier = Modifier.padding(top = 4.dp).titleMarquee(),
                     )
                     Text(song.artist, color = Palette.ink.copy(alpha = 0.85f), fontSize = 22.sp, maxLines = 1)
                     if (!song.isRadio) SongNote(services, song.id)
