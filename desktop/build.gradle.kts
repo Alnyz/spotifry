@@ -10,7 +10,19 @@ plugins {
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
 
+// each package carries only its own OS's voice files: the build runs on that OS (CI builds the MSI on Windows, the dmg on a Mac)
+val hostOs = System.getProperty("os.name").lowercase().let { when { "win" in it -> "win"; "mac" in it -> "mac"; else -> "linux" } }
+// opus-java-natives packs every OS's libopus in one jar: this keeps the one this OS needs
+val opusAll: Configuration by configurations.creating { isTransitive = false }
+val opusHere = tasks.register<Jar>("opusHere") {
+    archiveFileName = "opus-java-natives-$hostOs.jar"
+    destinationDirectory = layout.buildDirectory.dir("opus")
+    from({ zipTree(opusAll.singleFile) }) { include("natives/" + mapOf("win" to "win32-x86-64", "mac" to "darwin", "linux" to "linux-x86-64").getValue(hostOs) + "/**") }
+}
+
 dependencies {
+    opusAll("club.minnced:opus-java-natives:1.1.1")
+    runtimeOnly(files(opusHere))
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
@@ -27,13 +39,11 @@ dependencies {
     // the Discord bot on Windows: a named pipe for mpv's raw sound (JDA brings an older JNA; this one wins)
     implementation("net.java.dev.jna:jna:5.19.1")
     // the Discord bot, and Discord's voice encryption (JDAVE is built for Java 25, so the app reaches it by name only)
-    implementation("net.dv8tion:JDA:6.7.0")
+    implementation("net.dv8tion:JDA:6.7.0") { exclude(group = "club.minnced", module = "opus-java-natives") }
     // JDA is built on okhttp 5, the shared code on 4: the desktop takes 5 for both (it reads 4's calls), so one is packed
     constraints { implementation("com.squareup.okhttp3:okhttp:5.5.0") }
     runtimeOnly("club.minnced:jdave-api:0.1.8")
-    runtimeOnly("club.minnced:jdave-native-linux-x86-64:0.1.8")
-    runtimeOnly("club.minnced:jdave-native-win-x86-64:0.1.8")
-    runtimeOnly("club.minnced:jdave-native-darwin:0.1.8")
+    runtimeOnly("club.minnced:jdave-native-" + mapOf("win" to "win-x86-64", "mac" to "darwin", "linux" to "linux-x86-64").getValue(hostOs) + ":0.1.8")
     runtimeOnly("org.slf4j:slf4j-nop:2.0.16")
 
     testImplementation(libs.junit)
