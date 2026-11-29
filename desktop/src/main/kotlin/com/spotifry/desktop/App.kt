@@ -224,7 +224,10 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                     // the top bar lies over this, across the whole window
                     Spacer(Modifier.height(TOP_BAR))
                     Box(Modifier.weight(1f).fillMaxWidth().padding(start = if (compact) 28.dp else 40.dp, end = if (compact) 28.dp else 40.dp)) {
-                        val pad = Modifier.widthIn(max = if (nowPlaying || route.page == Page.Home || route == Route.MusicBot) 1400.dp else 1180.dp).fillMaxHeight().padding(top = 10.dp)
+                        // with the side panel hidden its room goes to the page
+                        val slot = if (nowPlaying) npQueue else queueOpen || docked
+                        val cap = (if (nowPlaying || route.page == Page.Home || route == Route.MusicBot) 1400.dp else 1180.dp) + (if (slot) 0.dp else panelWidth)
+                        val pad = Modifier.testTag("page").widthIn(max = cap).fillMaxHeight().padding(top = 10.dp)
                         // pages fade into each other instead of snapping
                         // a page opened from this one slides in from the right, Back from the left, a tab only fades
                         androidx.compose.runtime.CompositionLocalProvider(LocalBottomInset provides (if (state.current != null) 112.dp else 0.dp)) { androidx.compose.animation.AnimatedContent(Shown(route, nav.key, nav.previous), transitionSpec = {

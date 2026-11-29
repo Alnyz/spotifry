@@ -31,6 +31,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -216,15 +217,16 @@ private fun FullLyrics(services: Services, song: Song, shiftMs: Int, onBack: () 
                 Text(song.artist, color = Palette.ink2, fontSize = 15.sp, maxLines = 1)
             }
             val from = ((lyrics as? LyricsState.Found)?.lyrics as? Lyrics.Timed)?.from
-            if (from != null) Text("Lyrics from $from", color = Palette.ink2, fontSize = 12.sp)
+            if (from != null) Text("Lyrics from $from", color = Palette.ink.copy(alpha = 0.75f), fontSize = 13.sp)
             // lyrics running ahead of or behind the singing: a tenth of a second a click, kept for this song
             if (from != null) {
                 val set = services.library.settings::setLyricsShift
+                // Reset sits first and keeps its place even while hidden, so − and + never move under the pointer
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("−") { set(song.id, nudgeShift(shiftMs, -SHIFT_STEP_MS)) }
-                    Text(shiftLabel(shiftMs), color = if (shiftMs == 0) Palette.ink2 else Palette.ink, fontSize = 13.sp, modifier = Modifier.widthIn(min = 140.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Pill("+") { set(song.id, nudgeShift(shiftMs, SHIFT_STEP_MS)) }
-                    if (shiftMs != 0) Pill("Reset") { set(song.id, 0) }
+                    Box(Modifier.alpha(if (shiftMs != 0) 1f else 0f)) { Pill("Reset", glass = true) { if (shiftMs != 0) set(song.id, 0) } }
+                    Pill("−", glass = true) { set(song.id, nudgeShift(shiftMs, -SHIFT_STEP_MS)) }
+                    Text(shiftLabel(shiftMs), color = Palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(min = 140.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Pill("+", glass = true) { set(song.id, nudgeShift(shiftMs, SHIFT_STEP_MS)) }
                 }
             }
         }

@@ -21,7 +21,9 @@ import com.spotifry.music.player.MusicPlayer
 import com.spotifry.music.player.PlayerUiState
 import com.spotifry.music.player.Trim
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The side panel: shown, hidden, laid over a narrow window, and never on the pages that have no room for it. */
@@ -99,6 +101,31 @@ class SidePanelTest {
         onNodeWithTag("side-panel").assertDoesNotExist()
         onNodeWithContentDescription("No side panel on this page").assertIsNotEnabled().performClick(); settle()
         onNodeWithTag("side-panel").assertDoesNotExist()
+    }
+
+    /** Hiding the panel gives its room to the page: the page gets wider, on a wide window too. */
+    @Test fun hiddenPanelWidensPage() = runDesktopComposeUiTest(1920, 1080) {
+        setContent { SpotifryTheme { App(services(), startOn = Route.Library()) } }
+        settle()
+        val shown = onNodeWithTag("page").fetchSemanticsNode().size.width
+        onNodeWithContentDescription("Hide lyrics and up next").performClick(); settle()
+        val hidden = onNodeWithTag("page").fetchSemanticsNode().size.width
+        assertTrue("page $shown wide with the panel, $hidden without", hidden >= shown + 300)
+    }
+
+    /** Nudging the lyrics' timing: + and − stay where they are when Reset shows up, so a quick second click is still +. */
+    @Test fun lyricNudgeButtonsStayPut() = runDesktopComposeUiTest(1500, 900) {
+        startFullLyrics = true
+        try {
+            setContent { SpotifryTheme { App(services(words), startNowPlaying = true) } }
+            settle()
+            val before = onNodeWithText("+").fetchSemanticsNode().positionInRoot
+            onNodeWithText("+").performClick(); settle()
+            onNodeWithText("Reset").assertExists()
+            assertEquals(before, onNodeWithText("+").fetchSemanticsNode().positionInRoot)
+            onNodeWithText("+").performClick(); settle()
+            onNodeWithText("Reset").assertExists()
+        } finally { startFullLyrics = false }
     }
 
     @Test fun noFullLyricsLinkWithoutLyrics() {
