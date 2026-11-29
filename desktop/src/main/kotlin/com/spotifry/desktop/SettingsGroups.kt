@@ -47,7 +47,6 @@ internal fun Item(title: String, subtitle: String? = null, danger: Boolean = fal
     val line = Palette.line
     Column(
         Modifier.fillMaxWidth().drawBehind { drawLine(line, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f) }
-            .keyRing(src, RoundedCornerShape(0.dp))
             .then(if (onClick != null) Modifier.press(src, onClick = onClick) else Modifier)
             .padding(start = if (indent) 40.dp else 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
     ) {
@@ -77,7 +76,7 @@ private fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Un
     Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Palette.ink.copy(alpha = 0.08f)).padding(3.dp)) {
         options.forEachIndexed { i, o ->
             Box(
-                Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(if (i == selected) Palette.accent.copy(alpha = 0.2f) else Color.Transparent).press { onSelect(i) }.padding(horizontal = 14.dp),
+                Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(if (i == selected) Palette.accent.copy(alpha = 0.2f) else Color.Transparent).press(shape = RoundedCornerShape(15.dp)) { onSelect(i) }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(o, fontSize = 13.sp, fontWeight = if (i == selected) FontWeight.Bold else FontWeight.SemiBold, color = if (i == selected) Palette.accent else Palette.ink2, maxLines = 1) }
         }
@@ -219,7 +218,7 @@ internal fun LookGroup(services: Services, onEditName: () -> Unit, onPickColour:
         Item("Name", "Shown in the greeting", onClick = onEditName) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { Value(name.ifEmpty { "Not set" }); Action("Edit") } }
         Item("Home picture", own?.let { java.io.File(it).name } ?: "Changes with the time of day", onClick = { scope.launch { FilePicker.picture("Pick a picture for Home")?.let { lib.setHomePicture(it.path) } } }) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (own != null) Text("Use time of day", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).press { lib.setHomePicture(null) }.padding(horizontal = 6.dp))
+                if (own != null) Text("Use time of day", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).press(shape = RoundedCornerShape(6.dp)) { lib.setHomePicture(null) }.padding(horizontal = 6.dp))
                 Action(if (own != null) "Change" else "Choose")
             }
         }
@@ -352,6 +351,8 @@ internal fun AboutGroup(services: Services) {
     val links = androidx.compose.ui.platform.LocalUriHandler.current
     Section(null) {
         UpdateRow(services)
+        val showKeys = LocalShowKeys.current
+        Item("Keyboard shortcuts", "Every key the app answers to.", onClick = showKeys)
         Item("Discord server", "Questions, bug reports and ideas.", external = true, onClick = { runCatching { links.openUri("https://discord.gg/HXEdru9u2y") } })
         Item("Music from YouTube", "Through NewPipe Extractor $NEWPIPE_VERSION.")
         // the photos' licences ask for the photographer and the licence to be named
@@ -374,7 +375,7 @@ private fun UpdateRow(services: Services) {
     val step = working?.step
     Item("Spotifry", "Version $desktopVersion · " + when { working != null -> working!!.text; checking -> "Checking…"; next != null -> "${next.version} is out"; else -> checkedText(checked) }) {
         @Composable fun action(label: String, run: () -> Unit) = Text(label, color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).press { run() }.padding(horizontal = 6.dp, vertical = 4.dp))
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).press(shape = RoundedCornerShape(6.dp)) { run() }.padding(horizontal = 6.dp, vertical = 4.dp))
         when {
             step == UpdateStep.Working -> {}
             step == UpdateStep.Done -> action(if (Platform.isWindows) "Install" else "Restart") { updates.finish(); services.quit() }

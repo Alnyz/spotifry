@@ -147,7 +147,6 @@ private fun GroupItem(g: SettingsGroup, summary: String, selected: Boolean, sele
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape)
             .background(if (selected) Palette.high else if (hot) Palette.ink.copy(alpha = 0.05f) else Color.Transparent)
-            .keyRing(src, shape)
             .onFocusChanged { if (it.isFocused && viaKeys && selectOnFocus) onPick() }
             .onPreviewKeyEvent {
                 if (it.type != KeyEventType.KeyDown) false
@@ -168,20 +167,13 @@ private fun GroupItem(g: SettingsGroup, summary: String, selected: Boolean, sele
     }
 }
 
-/** An outline in the accent colour while the keyboard has focus here. */
-@Composable
-internal fun Modifier.keyRing(src: MutableInteractionSource, shape: androidx.compose.ui.graphics.Shape): Modifier {
-    val focused by src.collectIsFocusedAsState()
-    return if (focused && viaKeys) border(2.dp, Palette.accent, shape) else this
-}
-
 @Composable
 private fun Detail(group: SettingsGroup, back: (() -> Unit)?, modifier: Modifier, content: @Composable () -> Unit) {
     Column(modifier.verticalScroll(key(group) { rememberScrollState() }).padding(bottom = 24.dp + LocalBottomInset.current)) {
         if (back != null) {
             val src = remember { MutableInteractionSource() }
             val shape = RoundedCornerShape(8.dp)
-            Row(Modifier.padding(bottom = 10.dp).clip(shape).keyRing(src, shape).press(src, onClick = back).padding(end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(bottom = 10.dp).clip(shape).press(src, shape = shape, onClick = back).padding(end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Back, null, Modifier.size(22.dp), tint = Palette.accent)
                 Text("Back", color = Palette.accent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }

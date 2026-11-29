@@ -272,7 +272,9 @@ private fun ApplicationScope.MainWindow(services: Services, restarting: Boolean,
     val before = remember { arrayOf(androidx.compose.ui.window.WindowPlacement.Floating) }
     Window(
         visible = shown, onCloseRequest = { if (trayOk) shown = false else { services.close(); exitApplication() } }, title = "Spotifry", icon = icon,
-        state = windowState, onPreviewKeyEvent = { fullScreenKey(it, windowState, before) },
+        state = windowState, onPreviewKeyEvent = { fullScreenKey(it, windowState, before, esc = false) },
+        // Esc leaves full screen only when nothing in the window wanted it (the shortcut list, the queue, a panel)
+        onKeyEvent = { fullScreenKey(it, windowState, before, esc = true) },
     ) {
         LaunchedEffect(services) {
             services.raise = { shown = true; window.toFront(); window.requestFocus() }
@@ -300,11 +302,11 @@ private fun ApplicationScope.MainWindow(services: Services, restarting: Boolean,
  * Full screen: F11 turns it on and off (on a Mac also Ctrl ⌘ F, its own shortcut), Esc leaves it. The window's earlier
  * size, or maximized, comes back on leaving ([before] keeps it).
  */
-private fun fullScreenKey(e: androidx.compose.ui.input.key.KeyEvent, state: androidx.compose.ui.window.WindowState, before: Array<androidx.compose.ui.window.WindowPlacement>): Boolean {
+private fun fullScreenKey(e: androidx.compose.ui.input.key.KeyEvent, state: androidx.compose.ui.window.WindowState, before: Array<androidx.compose.ui.window.WindowPlacement>, esc: Boolean): Boolean {
     if (e.type != KeyEventType.KeyDown) return false
     val full = state.placement == androidx.compose.ui.window.WindowPlacement.Fullscreen
-    val toggle = e.key == Key.F11 || (Platform.isMac && e.key == Key.F && e.isCtrlPressed && e.isMetaPressed)
-    if (!toggle && !(full && e.key == Key.Escape)) return false
+    val toggle = !esc && (e.key == Key.F11 || (Platform.isMac && e.key == Key.F && e.isCtrlPressed && e.isMetaPressed))
+    if (!toggle && !(esc && full && e.key == Key.Escape)) return false
     if (full) state.placement = before[0]
     else { before[0] = state.placement; state.placement = androidx.compose.ui.window.WindowPlacement.Fullscreen }
     return true

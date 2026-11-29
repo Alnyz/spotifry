@@ -239,7 +239,7 @@ fun ShareDialog(services: Services, onPicture: (ShareTarget) -> Unit) {
 @Composable
 private fun Option(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).press(enabled = enabled, onClick = onClick).padding(8.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).press(shape = RoundedCornerShape(14.dp), enabled = enabled, onClick = onClick).padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Palette.high), Alignment.Center) {

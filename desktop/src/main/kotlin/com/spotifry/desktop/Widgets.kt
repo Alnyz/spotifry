@@ -9,6 +9,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -73,8 +76,8 @@ fun Pill(text: String, icon: ImageVector? = null, primary: Boolean = false, acce
     val fill = when { accent -> Palette.accent; primary -> Palette.ink; glass && !Palette.dark -> Color.White.copy(alpha = 0.82f); glass -> Color.Black.copy(alpha = 0.35f); else -> Color.Transparent }
     val ink = when { accent -> Color.White; primary -> Palette.bg; else -> Palette.ink }
     Row(
-        Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(fill)
-            .then(if (primary || accent) Modifier else Modifier.border(1.dp, if (glass && !Palette.dark) Color.White.copy(alpha = 0.95f) else Palette.ink.copy(alpha = 0.2f), RoundedCornerShape(22.dp))).press(onClick = onClick).padding(horizontal = 20.dp),
+        Modifier.height(44.dp).focusRing(RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(fill)
+            .then(if (primary || accent) Modifier else Modifier.border(1.dp, if (glass && !Palette.dark) Color.White.copy(alpha = 0.95f) else Palette.ink.copy(alpha = 0.2f), RoundedCornerShape(22.dp))).press(ring = false, onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = ink)
@@ -110,7 +113,7 @@ fun Modifier.edgeLine() = drawBehind { drawLine(Palette.ink.copy(alpha = 0.1f), 
 @Composable
 fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Palette.accent.copy(alpha = 0.18f) else Palette.high).press(onClick = onClick).padding(horizontal = 14.dp),
+        Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Palette.accent.copy(alpha = 0.18f) else Palette.high).press(shape = RoundedCornerShape(17.dp), onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = if (on) Palette.accent else Palette.ink2) }
 }
@@ -200,7 +203,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () ->
 fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved: Boolean = false, uncopied: Boolean = false, copyMark: Boolean = false, extra: @Composable (close: () -> Unit) -> Unit = {}, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).press(onClick = onClick).padding(horizontal = 10.dp),
+        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = onClick).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (number != null) Text(number.toString(), fontFamily = Display, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = Palette.ink.copy(alpha = 0.4f), fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(36.dp))
@@ -218,7 +221,7 @@ fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved:
         } else if (copyMark) Spacer(Modifier.width(28.dp))
         TimeText(clock(s.durationSec * 1000), Palette.ink2, 13.sp)
         Box {
-            Box(Modifier.size(32.dp).clip(CircleShape).press { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.More, "More", Modifier.size(20.dp), tint = Palette.ink2) }
+            Box(Modifier.size(32.dp).clip(CircleShape).press(shape = CircleShape) { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.More, "More", Modifier.size(20.dp), tint = Palette.ink2) }
             if (menu) SongMenu(services, s, { menu = false }, extra)
         }
     }
@@ -485,17 +488,28 @@ const val SLOW_TEXT = "Connection is slow"
 /**
  * Anything you can click: the hand cursor, a light tint under the mouse and a darker one while pressed. A place with its
  * own hover look (a cover that lifts, a nav underline) passes [tint] false and keeps only the hand.
+ * Focused by keys it shows the focus ring just inside its edge; a place with [focusRing] before its clip passes [ring] false.
  */
 fun Modifier.press(
     src: MutableInteractionSource? = null, enabled: Boolean = true, role: androidx.compose.ui.semantics.Role? = null, tint: Boolean = true,
-    shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape, onClick: () -> Unit,
+    shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape, ring: Boolean = true, onClick: () -> Unit,
 ): Modifier = composed {
     val s = src ?: remember { MutableInteractionSource() }
     val hovered by s.collectIsHoveredAsState()
     val pressed by s.collectIsPressedAsState()
+    val focused by s.collectIsFocusedAsState()
+    val keyed = focused && InputMode.keyboard
+    // the focused button is known to the window: Space presses it, and the shortcut list gives focus back to it
+    val me = remember { androidx.compose.ui.focus.FocusRequester() }
+    val click by rememberUpdatedState(onClick)
+    LaunchedEffect(focused) { if (focused) InputMode.focused = me to { click() } else if (InputMode.focused?.first === me) InputMode.focused = null }
+    DisposableEffect(Unit) { onDispose { if (InputMode.focused?.first === me) InputMode.focused = null } }
+    val accent = Palette.accent
     Modifier
         .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
-        .then(if (tint && enabled) Modifier.background(pressTint(hovered, pressed), shape) else Modifier)
+        .then(if (tint && enabled) Modifier.background(pressTint(hovered || (keyed && ring), pressed), shape) else Modifier)
+        .then(if (ring) Modifier.drawWithContent { drawContent(); if (focused && InputMode.keyboard) ringInside(shape, accent) } else Modifier)
+        .focusRequester(me)
         .hoverable(s, enabled)
         .clickable(s, null, enabled, role = role, onClick = onClick)
 }

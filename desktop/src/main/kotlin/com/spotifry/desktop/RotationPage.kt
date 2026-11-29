@@ -143,7 +143,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.rotation(services: Se
                     Text(f.artist, color = Palette.ink2, fontSize = 13.sp, maxLines = 1)
                     Text(stats.firstAt, color = Palette.ink2, fontSize = 13.sp)
                 }
-                Box(Modifier.size(44.dp).clip(CircleShape).background(Palette.accent).press { services.player.playList(listOf(song), 0, "Where it started") }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Palette.accent).press(shape = CircleShape) { services.player.playList(listOf(song), 0, "Where it started") }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Play, "Play it again", Modifier.size(22.dp), tint = Palette.onAccent)
                 }
             }
@@ -196,7 +196,7 @@ private fun Tally(p: Period) {
 private fun NumberOne(t: com.spotifry.music.data.TopSong, list: List<Song>, onPlay: () -> Unit) {
     val s = list[0]
     Row(
-        Modifier.padding(top = 8.dp, bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Palette.ink.copy(alpha = 0.05f)).press(onClick = onPlay).padding(14.dp),
+        Modifier.padding(top = 8.dp, bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Palette.ink.copy(alpha = 0.05f)).press(shape = RoundedCornerShape(18.dp), onClick = onPlay).padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(t.song.thumbnailUrl ?: t.song.thumbPath, 150.dp, RoundedCornerShape(14.dp), large = true)
@@ -232,7 +232,7 @@ private fun TopLists(services: Services, p: Period, currentId: String?, onArtist
                 p.artists.forEachIndexed { i, a ->
                     val size = (16 + 18 * (a.seconds.toFloat() / first).pow(1.1f)).sp
                     // the artist's page, found by name
-                    Column(Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(8.dp)).press { scope.launch { runCatching { services.source.lookupArtist(a.name) }.getOrNull()?.let(onArtist) } }) {
+                    Column(Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp)) { scope.launch { runCatching { services.source.lookupArtist(a.name) }.getOrNull()?.let(onArtist) } }) {
                         Text(a.name, fontFamily = Display, fontSize = size, lineHeight = size * 1.08f, color = if (i == 0) Palette.accent else Palette.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(if (a.minutes >= 600) "${(a.minutes / 60f).toInt()} hours" else "${count(a.minutes)} min", color = Palette.ink2, fontSize = 13.sp)
                     }
@@ -305,9 +305,9 @@ fun RotationCard(services: Services, modifier: Modifier = Modifier, glass: Boole
     val today = LocalDate.now(zone).dayOfWeek.value - 1
     Row(
         // glass: over Home's picture, a dark see-through card with a thin edge
-        modifier.clip(RoundedCornerShape(18.dp))
+        modifier.focusRing(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
             .then(if (glass) Modifier.frosted(0.5f).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(18.dp)) else Modifier.background(Palette.ink.copy(alpha = 0.05f)))
-            .press(onClick = onOpen).padding(start = 14.dp, end = 26.dp, top = 14.dp, bottom = 14.dp),
+            .press(ring = false, onClick = onOpen).padding(start = 14.dp, end = 26.dp, top = 14.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         // full size, always: the card is the app's signature
@@ -339,7 +339,7 @@ fun RotationCard(services: Services, modifier: Modifier = Modifier, glass: Boole
                 Text("See your rotation ›", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Spotifried ›", color = Palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).press(onClick = onSpotifried),
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).press(shape = RoundedCornerShape(6.dp), onClick = onSpotifried),
                 )
             }
         }

@@ -313,7 +313,7 @@ private fun NotEnough(more: Int?) = Column(Modifier.fillMaxSize().padding(horizo
 @Composable
 private fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(52.dp).clip(CircleShape).background(Palette.ink.copy(alpha = if (on) .1f else .04f)).press(enabled = on, onClick = onClick),
+        Modifier.size(52.dp).clip(CircleShape).background(Palette.ink.copy(alpha = if (on) .1f else .04f)).press(shape = CircleShape, enabled = on, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(22.dp), tint = Palette.ink.copy(alpha = if (on) 1f else .3f)) }
 }

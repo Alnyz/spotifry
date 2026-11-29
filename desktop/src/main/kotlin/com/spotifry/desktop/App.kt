@@ -49,6 +49,12 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.utf16CodePoint
+import com.spotifry.music.data.source.isLocal
+import com.spotifry.music.data.source.isRadio
+import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
@@ -172,23 +178,76 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
     LaunchedEffect(nav.key) { panelOver = false }
     // on a narrow window the jump field is a round button until it is clicked or Ctrl+K pressed
     var jumpOpen by remember { mutableStateOf(false) }
-    // Esc closes what lies over the page first: the queue, then the sound path
+    // the shortcut list, and where focus goes back to when it closes
+    var keysOpen by remember { mutableStateOf(false) }
+    var keysReturn by remember { mutableStateOf<FocusRequester?>(null) }
+    val keysClose = remember { FocusRequester() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // the close button takes focus without a ring, as a page's first focus does; the next key shows it
+    fun openKeys() { if (fresh != false && !welcomed) return; keysReturn = InputMode.focused?.first; keysOpen = true; InputMode.keyboard = false }
+    fun closeKeys() {
+        keysOpen = false
+        scope.launch { androidx.compose.runtime.withFrameNanos { }; if (keysReturn?.requestFocus(androidx.compose.ui.focus.FocusDirection.Enter) != true) root.requestFocus() }
+    }
+    // the tip about Space, once ever, after the first click on play or pause
+    var spaceTip by remember { mutableStateOf(false) }
+    val volume = remember { Volume(services.setVolume) }
+    // Esc closes what lies over the page first: the tip, the queue, then the sound path
     fun escape(): Boolean = when {
+        spaceTip -> { spaceTip = false; true }
         panelOver -> { panelOver = false; true }
         nowPlaying && soundPath -> { soundPath = false; true }
         !nowPlaying && queueOpen -> { queueOpen = false; true }
         else -> false
     }
 
+    var rootFocused by remember { mutableStateOf(false) }
+    val toggle: () -> Unit = { if (last != null) services.player.playList(listOf(last), 0, "Home") else services.player.toggle() }
     Box(
-        Modifier.fillMaxSize().background(base).focusRequester(root).focusable()
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) { if (e.button == androidx.compose.ui.input.pointer.PointerButton.Back) nav.back() else root.requestFocus() } } } }
+        Modifier.testTag("app").fillMaxSize().background(base).trackInput().onFocusChanged { rootFocused = it.isFocused }.focusRequester(root).focusable()
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) { if (e.button == androidx.compose.ui.input.pointer.PointerButton.Back) nav.back() else if (!keysOpen) root.requestFocus() } } } }
+            // what works everywhere, typing or not: Ctrl and Alt keys, Esc
             .onPreviewKeyEvent {
+                val ctrl = it.isCtrlPressed || (isMac && it.isMetaPressed)
                 if (it.type != KeyEventType.KeyDown) false
-                else if ((it.isCtrlPressed || (isMac && it.isMetaPressed)) && it.key == Key.K) { jumpOpen = true; runCatching { jump.requestFocus() }; true }
+                // the list keeps focus on its close button; Esc closes it
+                else if (keysOpen) { if (it.key == Key.Escape) closeKeys(); it.key == Key.Escape || it.key == Key.Tab }
+                else if (ctrl && it.key == Key.K) { jumpOpen = true; runCatching { jump.requestFocus() }; true }
+                else if (ctrl && it.key in TAB_KEYS) { nav.tab(NavStack.rootOf(TAB_KEYS.getValue(it.key))); true }
+                else if (ctrl && it.key == Key.Comma) { nav.tab(Route.Settings); true }
                 else if (isBackKey(it.key, it.isAltPressed, it.isMetaPressed, isMac)) nav.back()
                 else if (it.key == Key.Escape) escape()
                 else false
+            }
+            // what a text field or a focused button didn't take: Space, single keys, Shift and Ctrl arrows
+            .onKeyEvent {
+                if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
+                if (keysOpen) return@onKeyEvent true
+                // neither the window nor a button has focus: something you type in has, and the keys are its
+                if (!rootFocused && InputMode.focused == null) return@onKeyEvent false
+                val ctrl = it.isCtrlPressed || (isMac && it.isMetaPressed)
+                val song = state.current
+                val radio = song?.isRadio == true
+                val player = services.player
+                val plain = !ctrl && !it.isAltPressed && !it.isMetaPressed
+                when {
+                    it.utf16CodePoint == '?'.code || (it.key == Key.Slash && it.isShiftPressed) -> openKeys()
+                    // a focused button takes Space itself (and its held-down repeats end here, unused)
+                    plain && !it.isShiftPressed && it.key == Key.Spacebar -> { if (InputMode.focused == null) toggle() }
+                    radio && it.key in listOf(Key.DirectionLeft, Key.DirectionRight, Key.S, Key.R, Key.L) -> return@onKeyEvent false
+                    ctrl && it.key == Key.DirectionRight -> player.next()
+                    ctrl && it.key == Key.DirectionLeft -> player.previous()
+                    ctrl && it.key == Key.DirectionUp -> volume.step(10f)
+                    ctrl && it.key == Key.DirectionDown -> volume.step(-10f)
+                    plain && it.isShiftPressed && it.key == Key.DirectionRight -> player.seekTo((player.position.value + 10_000).coerceAtMost(state.durationMs.coerceAtLeast(0)))
+                    plain && it.isShiftPressed && it.key == Key.DirectionLeft -> player.seekTo((player.position.value - 10_000).coerceAtLeast(0))
+                    plain && !it.isShiftPressed && it.key == Key.M -> volume.toggleMute()
+                    plain && !it.isShiftPressed && it.key == Key.S -> player.cycleShuffle()
+                    plain && !it.isShiftPressed && it.key == Key.R -> player.cycleRepeat()
+                    plain && !it.isShiftPressed && it.key == Key.L -> { if (song != null && !song.isLocal) scope.launch { toggleSaved(lib, song) } }
+                    else -> return@onKeyEvent false
+                }
+                true
             },
     ) {
         // the window's colour and glow, and Home's picture over them, are what the frosted search bar, gear and card blur:
@@ -196,7 +255,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
         Box(Modifier.fillMaxSize().hazeSource(bannerHaze, zIndex = 0f).background(base).background(Brush.radialGradient(listOf(glow.copy(alpha = if (Palette.dark) 0.42f else 0.22f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1500f, -100f), radius = 1100f)))
         if (fresh == true && !welcomed) { FirstLaunch(services, flow) { welcomed = true }; BackupDialogs(flow); return@Box }
         if (fresh == null) return@Box
-        androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides reduce) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides reduce, LocalShowKeys provides { openKeys() }) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compact = maxWidth < 1150.dp
             val wide = maxWidth >= 1100.dp
@@ -298,8 +357,17 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                     }
                 }
             }
-            PlayerBar(services, state, haze, if (nowPlaying) npQueue else queueOpen, { if (nowPlaying) { if (soundPath) soundPath = false else npQueue = !npQueue } else queueOpen = !queueOpen }, { if (last != null) services.player.playList(listOf(last), 0, "Home") else services.player.toggle() },
-                { nav.go(Route.Equalizer) }, { nav.go(Route.NowPlaying) }, Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 20.dp))
+            PlayerBar(services, state, haze, if (nowPlaying) npQueue else queueOpen, { if (nowPlaying) { if (soundPath) soundPath = false else npQueue = !npQueue } else queueOpen = !queueOpen }, {
+                    toggle()
+                    // clicked, not keyed: say once that Space does this
+                    if (!InputMode.keyboard && !lib.prefs.getBoolean(SPACE_TIP_KEY, false)) { lib.prefs.edit().putBoolean(SPACE_TIP_KEY, true).apply(); spaceTip = true }
+                },
+                { nav.go(Route.Equalizer) }, volume, { nav.go(Route.NowPlaying) }, Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 20.dp))
+            SpaceTipHost(spaceTip, Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp)) { spaceTip = false }
+            Rise(keysOpen) {
+                ShortcutList(keysClose) { closeKeys() }
+                LaunchedEffect(Unit) { runCatching { keysClose.requestFocus() } }
+            }
             val notice by services.notice.collectAsState()
             androidx.compose.animation.AnimatedVisibility(notice != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp), enter = androidx.compose.animation.fadeIn(tween(200)), exit = androidx.compose.animation.fadeOut(tween(300))) {
                 var shown by remember { mutableStateOf("") }
@@ -335,6 +403,12 @@ fun Track(value: Float, max: Float, color: Color, onChange: (Float) -> Unit, onD
 }
 
 /** Pages with no room for the side panel: the panel button there is off. */
+/** Ctrl 1 to 4: the four places, as their tabs. */
+private val TAB_KEYS = mapOf(Key.One to Page.Home, Key.Two to Page.Search, Key.Three to Page.Library, Key.Four to Page.NowPlaying)
+
+/** Opens the shortcut list: Settings › About has a row for it. */
+val LocalShowKeys = androidx.compose.runtime.compositionLocalOf<() -> Unit> { {} }
+
 private val NO_PANEL = setOf(Route.Settings, Route.Equalizer, Route.MusicBot, Route.NowPlaying)
 
 /** How tall the top bar is: the pages and the side panel start under it. */

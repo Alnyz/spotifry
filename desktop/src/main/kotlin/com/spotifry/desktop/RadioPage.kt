@@ -136,9 +136,9 @@ fun RadioCard(services: Services, modifier: Modifier = Modifier, glass: Boolean 
     val accent = Palette.accent
     val shape = RoundedCornerShape(24.dp)
     Column(
-        modifier.clip(shape)
+        modifier.focusRing(shape).clip(shape)
             .then(if (glass) Modifier.frosted(0.5f).border(1.dp, Color.White.copy(alpha = 0.1f), shape) else Modifier.background(Palette.ink.copy(alpha = 0.05f)))
-            .press(onClick = onOpen),
+            .press(ring = false, onClick = onOpen),
     ) {
         // a hand-drawn line along the top: nearly flat at rest, a wave that runs while a station plays
         Canvas(Modifier.fillMaxWidth().height(26.dp)) {
@@ -292,7 +292,7 @@ private fun StationCard(s: RadioStation, playing: Boolean, onClick: () -> Unit) 
 @Composable
 private fun StationRow(s: RadioStation, playing: Boolean, starred: Boolean, onPlay: () -> Unit, onStar: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).press(onClick = onPlay).padding(horizontal = 10.dp),
+        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = onPlay).padding(horizontal = 10.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         StationCover(s.name, s.logo, 46.dp, RoundedCornerShape(8.dp))
@@ -309,7 +309,7 @@ private fun StationRow(s: RadioStation, playing: Boolean, starred: Boolean, onPl
 fun StarButton(starred: Boolean, name: String, onClick: () -> Unit) = Tip(if (starred) "Remove from Your stations" else "Add to Your stations") {
     Icon(
         if (starred) Icons.Star else Icons.StarOutline, if (starred) "Remove $name from Your stations" else "Add $name to Your stations",
-        Modifier.size(38.dp).clip(CircleShape).press(onClick = onClick).padding(8.dp), tint = if (starred) Palette.accent else Palette.ink2,
+        Modifier.size(38.dp).clip(CircleShape).press(shape = CircleShape, onClick = onClick).padding(8.dp), tint = if (starred) Palette.accent else Palette.ink2,
     )
 }
 
@@ -317,7 +317,7 @@ fun StarButton(starred: Boolean, name: String, onClick: () -> Unit) = Tip(if (st
 @Composable
 private fun FilterChip(text: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.height(36.dp).clip(CircleShape).background(if (on) Palette.accent.copy(alpha = .18f) else Palette.ink.copy(alpha = .06f)).press(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.height(36.dp).clip(CircleShape).background(if (on) Palette.accent.copy(alpha = .18f) else Palette.ink.copy(alpha = .06f)).press(shape = CircleShape, onClick = onClick).padding(horizontal = 16.dp),
         Alignment.Center,
     ) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Palette.accent else Palette.ink, maxLines = 1) }
 }

@@ -126,7 +126,7 @@ private fun PanelSection(title: String, action: (@Composable () -> Unit)? = null
 /** "View full lyrics ›", "Open queue ›": a section's way further, in the accent colour. */
 @Composable
 private fun PanelLink(text: String, onClick: () -> Unit) = Text("$text ›", color = Palette.accent, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, maxLines = 1,
-    modifier = Modifier.padding(top = 8.dp).offset(x = (-8).dp).height(30.dp).clip(RoundedCornerShape(8.dp)).press(onClick = onClick).padding(horizontal = 8.dp).wrapContentHeight(Alignment.CenterVertically))
+    modifier = Modifier.padding(top = 8.dp).offset(x = (-8).dp).height(30.dp).clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = onClick).padding(horizontal = 8.dp).wrapContentHeight(Alignment.CenterVertically))
 
 /** The line before, the line being sung and the line after, under "Lyrics", then the way to the full lyrics. */
 @Composable
@@ -166,7 +166,7 @@ private fun ColumnScope.UpNext(services: Services, state: PlayerUiState, onQueue
                     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     val hot by src.collectIsHoveredAsState()
                     Row(
-                        Modifier.fillMaxWidth().height(NEXT_ROW).clip(RoundedCornerShape(10.dp)).press(src) { services.player.skipTo(i) },
+                        Modifier.fillMaxWidth().height(NEXT_ROW).clip(RoundedCornerShape(10.dp)).press(src, shape = RoundedCornerShape(10.dp)) { services.player.skipTo(i) },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -189,14 +189,14 @@ private fun ColumnScope.UpNext(services: Services, state: PlayerUiState, onQueue
 
 /** One round icon button in the bar, with its name shown on hover. */
 @Composable
-private fun BarIcon(icon: ImageVector, name: String, tint: Color, pad: Dp = 6.dp, onClick: () -> Unit) =
-    Tip(name) { Icon(icon, name, Modifier.size(34.dp).clip(CircleShape).press(onClick = onClick).padding(pad), tint = tint) }
+private fun BarIcon(icon: ImageVector, name: String, tint: Color, pad: Dp = 6.dp, keys: String? = null, onClick: () -> Unit) =
+    Tip(name, keys) { Icon(icon, name, Modifier.size(34.dp).focusRing(CircleShape).clip(CircleShape).press(ring = false, onClick = onClick).padding(pad), tint = tint) }
 
 /** The player along the bottom: song on the left, controls and seek in the middle, save, more, queue and volume on the right. */
 @Composable
 fun PlayerBar(
     services: Services, state: PlayerUiState, haze: dev.chrisbanes.haze.HazeState, queueOpen: Boolean, onQueue: () -> Unit, onToggle: () -> Unit,
-    onEqualizer: () -> Unit,
+    onEqualizer: () -> Unit, volume: Volume,
     /** A click on the bar away from its buttons: Now playing. */
     onOpen: () -> Unit, modifier: Modifier = Modifier,
 ) {
@@ -204,7 +204,7 @@ fun PlayerBar(
     val song = state.current ?: return
     Row(
         // the bar takes every click on it, so none falls through to the page behind
-        modifier.testTag("player-bar").fillMaxWidth().height(84.dp).clip(RoundedCornerShape(18.dp)).press(tint = false, onClick = onOpen)
+        modifier.testTag("player-bar").fillMaxWidth().height(84.dp).clip(RoundedCornerShape(18.dp)).press(shape = RoundedCornerShape(18.dp), tint = false, onClick = onOpen)
             // real glass: what scrolls behind the bar is blurred, then tinted
             .hazeEffect(haze) {
                 style = HazeStyle(backgroundColor = Palette.bg, tint = HazeTint((if (Palette.dark) Color.Black else Color.White).copy(alpha = if (Palette.dark) 0.4f else 0.5f)), blurRadius = 28.dp)
@@ -222,15 +222,15 @@ fun PlayerBar(
         Column(Modifier.weight(1.6f), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 // steps through off, Shuffle, Smart shuffle, as on the phone
-                if (!song.isRadio) BarIcon(if (state.smart) Icons.SmartShuffle else Icons.Shuffle, when { state.smart -> "Smart shuffle on"; state.shuffle -> "Shuffle on"; else -> "Shuffle off" }, if (state.shuffle) Palette.accent else Palette.ink2) { player.cycleShuffle() }
-                if (!song.isRadio) BarIcon(Icons.Prev, "Previous", Palette.ink, 4.dp) { player.previous() }
-                Tip(if (state.wantsPlay) "Pause" else "Play") {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Palette.ink).press(onClick = onToggle), contentAlignment = Alignment.Center) {
+                if (!song.isRadio) BarIcon(if (state.smart) Icons.SmartShuffle else Icons.Shuffle, when { state.smart -> "Smart shuffle on"; state.shuffle -> "Shuffle on"; else -> "Shuffle off" }, if (state.shuffle) Palette.accent else Palette.ink2, keys = "S") { player.cycleShuffle() }
+                if (!song.isRadio) BarIcon(Icons.Prev, "Previous song", Palette.ink, 4.dp, "C ←") { player.previous() }
+                Tip(if (state.wantsPlay) "Pause" else "Play", "Space") {
+                    Box(Modifier.size(42.dp).focusRing(CircleShape).clip(CircleShape).background(Palette.ink).press(ring = false, onClick = onToggle), contentAlignment = Alignment.Center) {
                         PlayGlyph(state, 26.dp, Palette.bg)
                     }
                 }
-                if (!song.isRadio) BarIcon(Icons.Next, "Next", Palette.ink, 4.dp) { player.next() }
-                if (!song.isRadio) BarIcon(if (state.repeatMode == RepeatMode.ONE) Icons.RepeatOne else Icons.Repeat, when (state.repeatMode) { RepeatMode.ALL -> "Repeat all"; RepeatMode.ONE -> "Repeat this song"; else -> "Repeat off" }, if (state.repeatMode != RepeatMode.OFF) Palette.accent else Palette.ink2) { player.cycleRepeat() }
+                if (!song.isRadio) BarIcon(Icons.Next, "Next song", Palette.ink, 4.dp, "C →") { player.next() }
+                if (!song.isRadio) BarIcon(if (state.repeatMode == RepeatMode.ONE) Icons.RepeatOne else Icons.Repeat, when (state.repeatMode) { RepeatMode.ALL -> "Repeat all"; RepeatMode.ONE -> "Repeat this song"; else -> "Repeat off" }, if (state.repeatMode != RepeatMode.OFF) Palette.accent else Palette.ink2, keys = "R") { player.cycleRepeat() }
             }
             if (song.isRadio) Box(Modifier.fillMaxWidth().height(20.dp), Alignment.Center) { Text("LIVE", color = Palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) } else BarSeek(player, state)
         }
@@ -242,7 +242,7 @@ fun PlayerBar(
             if (song.isRadio) {
                 val stars by lib.radioFavourites.stations.collectAsState()
                 StarButton(stars.any { "radio:${it.uuid}" == song.id }, song.title) { lib.radioFavourites.toggle(song.toStation()) }
-            } else if (!song.isLocal) BarIcon(if (saved) Icons.Check else Icons.Download, if (saved) "Saved on this computer" else "Save on this computer", if (saved) Palette.accent else Palette.ink2, 7.dp) {
+            } else if (!song.isLocal) BarIcon(if (saved) Icons.Check else Icons.Download, if (saved) "Saved on this computer" else "Save on this computer", if (saved) Palette.accent else Palette.ink2, 7.dp, "L") {
                 scope.launch { if (saved) lib.downloads.remove(song.id) else lib.downloads.save(song) }
             }
             var menu by remember { mutableStateOf(false) }
@@ -250,14 +250,12 @@ fun PlayerBar(
                 BarIcon(Icons.More, "More", Palette.ink2) { menu = true }
                 if (menu) SongMenu(services, song, { menu = false }) {}
             }
-            BarIcon(Icons.Queue, "Queue", if (queueOpen) Palette.accent else Palette.ink2, 6.dp, onQueue)
-            BarIcon(Icons.Equalizer, "Equalizer", Palette.ink2, 7.dp, onEqualizer)
-            Spacer(Modifier.width(6.dp))
-            Icon(Icons.Volume, "Volume", Modifier.size(20.dp), tint = Palette.ink2)
-            var volume by remember { mutableStateOf(100f) }
+            BarIcon(Icons.Queue, "Queue", if (queueOpen) Palette.accent else Palette.ink2, 6.dp, onClick = onQueue)
+            BarIcon(Icons.Equalizer, "Equalizer", Palette.ink2, 7.dp, onClick = onEqualizer)
+            BarIcon(if (volume.muted) Icons.VolumeOff else Icons.Volume, if (volume.muted) "Unmute" else "Mute", if (volume.muted) Palette.accent else Palette.ink2, 7.dp, "M") { volume.toggleMute() }
             // in Discord each listener sets the bot's volume for themselves
             if (discordChannel(services) != null) Tip("Set the bot's volume in Discord") { Track(100f, 100f, Palette.ink2.copy(alpha = 0.35f), {}, {}, Modifier.padding(start = 8.dp).width(110.dp)) }
-            else Track(volume, 100f, Palette.ink2, { volume = it; services.setVolume(it.toInt()) }, {}, Modifier.padding(start = 8.dp).width(110.dp))
+            else Track(if (volume.muted) 0f else volume.level, 100f, Palette.ink2, { volume.change(it) }, {}, Modifier.padding(start = 8.dp).width(110.dp))
         }
     }
 }

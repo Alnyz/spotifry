@@ -101,7 +101,7 @@ private fun FolderCard(services: Services, count: Int) {
             Text("$count ${if (count == 1) "song" else "songs"} on this computer", fontSize = 13.sp, color = Palette.ink2)
         }
         Text("Pick another folder", color = Palette.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, softWrap = false,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).press { scope.launch { FilePicker.folder("Pick your music folder", dir)?.let { lib.musicFolder.choose(it); lib.musicFolder.refresh() } } }.padding(6.dp))
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp)) { scope.launch { FilePicker.folder("Pick your music folder", dir)?.let { lib.musicFolder.choose(it); lib.musicFolder.refresh() } } }.padding(6.dp))
     }
 }
 

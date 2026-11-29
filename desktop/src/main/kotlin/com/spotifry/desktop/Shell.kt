@@ -41,6 +41,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -81,7 +83,7 @@ fun TopBar(
         // a newer version out: a small accent pill by the gear, which downloads and installs it (or opens its page where it can't)
         if (update != null) Tip("Spotifry ${update.version} is out.") {
             Row(
-                Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(Palette.accent).press(onClick = onUpdate).padding(horizontal = if (collapsed) 12.dp else 14.dp),
+                Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(Palette.accent).press(shape = RoundedCornerShape(12.dp), onClick = onUpdate).padding(horizontal = if (collapsed) 12.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Download, "Update", Modifier.size(16.dp), tint = Color.White)
@@ -89,8 +91,8 @@ fun TopBar(
             }
         }
         val settingsOn = page == Page.Settings
-        Tip("Settings") {
-            Box(Modifier.size(40.dp).control().press(onClick = onSettings), contentAlignment = Alignment.Center) {
+        Tip("Settings", "C ,") {
+            Box(Modifier.size(40.dp).focusRing(RoundedCornerShape(12.dp)).control().press(ring = false, onClick = onSettings), contentAlignment = Alignment.Center) {
                 Icon(Icons.Settings, "Settings", Modifier.size(20.dp), tint = if (settingsOn) Palette.accent else Palette.ink.copy(alpha = 0.82f))
             }
         }
@@ -99,8 +101,8 @@ fun TopBar(
 }
 
 /** The top bar's controls: a soft rounded square with a hairline edge. */
-fun Modifier.control(): Modifier = composed {
-    val shape = RoundedCornerShape(12.dp)
+fun Modifier.control(radius: androidx.compose.ui.unit.Dp = 12.dp): Modifier = composed {
+    val shape = RoundedCornerShape(radius)
     clip(shape).background(Palette.ink.copy(alpha = 0.07f)).border(1.dp, Palette.ink.copy(alpha = 0.09f), shape)
 }
 
@@ -109,7 +111,7 @@ fun Modifier.control(): Modifier = composed {
 fun PanelButton(on: Boolean, allowed: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val tip = panelTip(on, allowed)
     Tip(tip) {
-        Box(modifier.size(40.dp).control().press(enabled = allowed, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(modifier.size(40.dp).focusRing(RoundedCornerShape(12.dp)).control().press(enabled = allowed, ring = false, onClick = onClick), contentAlignment = Alignment.Center) {
             Icon(if (on && allowed) Icons.PanelOn else Icons.Panel, tip, Modifier.size(20.dp), tint = if (!allowed) Palette.ink2.copy(alpha = 0.35f) else if (on) Palette.accent else Palette.ink.copy(alpha = 0.82f))
         }
     }
@@ -120,8 +122,8 @@ fun panelTip(on: Boolean, allowed: Boolean) = if (!allowed) "No side panel on th
 
 /** A round button in the top bar standing in for the jump field when the window is narrow. */
 @Composable
-fun JumpButton(onClick: () -> Unit) = Tip("Jump to anything ($jumpShortcut)") {
-    Box(Modifier.size(40.dp).control().press(onClick = onClick), contentAlignment = Alignment.Center) {
+fun JumpButton(onClick: () -> Unit) = Tip("Jump to anything", "C K") {
+    Box(Modifier.size(40.dp).focusRing(RoundedCornerShape(12.dp)).control().press(ring = false, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(Icons.Search, "Jump to anything", Modifier.size(20.dp), tint = Palette.ink.copy(alpha = 0.82f))
     }
 }
@@ -167,7 +169,7 @@ private fun TabPill(page: Page, on: Boolean, iconOnly: Boolean, modifier: Modifi
     val ink by animateColorAsState(if (on) Palette.accent else if (hot) Palette.ink else Palette.ink.copy(alpha = 0.7f), tween(180))
     val pill: @Composable () -> Unit = {
         Row(
-            modifier.testTag("tab:${page.name}").height(40.dp).clip(CircleShape).press(src, tint = false, onClick = onClick).padding(horizontal = if (iconOnly) 11.dp else 16.dp),
+            modifier.testTag("tab:${page.name}").height(40.dp).focusRing(CircleShape).clip(CircleShape).press(src, tint = false, ring = false, onClick = onClick).padding(horizontal = if (iconOnly) 11.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(page.icon, if (iconOnly) page.label else null, Modifier.size(18.dp), tint = ink)
@@ -226,7 +228,7 @@ val LocalBack = androidx.compose.runtime.compositionLocalOf<BackTo?> { null }
 fun BackLink(modifier: Modifier = Modifier) {
     val back = LocalBack.current ?: return
     Text("‹ ${back.name}", color = Palette.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-        modifier = modifier.clip(RoundedCornerShape(8.dp)).press(onClick = back.go).padding(vertical = 6.dp, horizontal = 4.dp))
+        modifier = modifier.clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = back.go).padding(vertical = 6.dp, horizontal = 4.dp))
 }
 
 /** How much room the bottom player bar takes: lists end this far above the window's bottom so their last row can be scrolled clear of it. */
@@ -268,10 +270,27 @@ fun QualityPill(text: String, key: Any?, modifier: Modifier = Modifier) {
 /** The song whose label last glinted: the glint runs once per song, however often the label is drawn. */
 private var shone: Any? = null
 
-/** Shows [text] above the pointer after a short hover: the helper for icon-only buttons. */
+/**
+ * Shows [text] above the pointer after a short hover, and above the button while keys gave it focus: the helper for
+ * icon-only buttons. [keys] ("C →") adds the shortcut after the name.
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun Tip(text: String, content: @Composable () -> Unit) = androidx.compose.foundation.TooltipArea(
-    tooltip = { Text(text, fontSize = 12.sp, color = Palette.ink, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Palette.surface).border(1.dp, Palette.ink.copy(alpha = 0.15f), RoundedCornerShape(6.dp)).padding(horizontal = 9.dp, vertical = 5.dp)) },
-    delayMillis = 450, tooltipPlacement = androidx.compose.foundation.TooltipPlacement.CursorPoint(offset = androidx.compose.ui.unit.DpOffset(0.dp, (-44).dp)), content = content,
-)
+fun Tip(text: String, keys: String? = null, content: @Composable () -> Unit) {
+    val tip: @Composable () -> Unit = {
+        Row(
+            Modifier.clip(RoundedCornerShape(6.dp)).background(Palette.surface).border(1.dp, Palette.ink.copy(alpha = 0.15f), RoundedCornerShape(6.dp)).padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text, fontSize = 12.sp, color = Palette.ink)
+            if (keys != null) KeyCaps(keys, small = true)
+        }
+    }
+    var focused by remember { mutableStateOf(false) }
+    Box(Modifier.onFocusChanged { focused = it.hasFocus }) {
+        androidx.compose.foundation.TooltipArea(
+            tooltip = tip, delayMillis = 450, tooltipPlacement = androidx.compose.foundation.TooltipPlacement.CursorPoint(offset = androidx.compose.ui.unit.DpOffset(0.dp, (-44).dp)), content = content,
+        )
+        if (focused && InputMode.keyboard) androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor) { tip() }
+    }
+}

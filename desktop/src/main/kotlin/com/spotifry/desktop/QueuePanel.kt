@@ -33,7 +33,7 @@ fun QueuePanel(services: Services, state: PlayerUiState, width: Dp, onClose: () 
                 HoverTab(label, tab == i, 14.sp, 0.sp) { tab = i }
             }
             Spacer(Modifier.weight(1f))
-            Tip("Close") { Box(Modifier.size(34.dp).clip(CircleShape).press(onClick = onClose), contentAlignment = Alignment.Center) { Text("×", fontSize = 22.sp, color = Palette.ink2) } }
+            Tip("Close") { Box(Modifier.size(34.dp).clip(CircleShape).press(shape = CircleShape, onClick = onClose), contentAlignment = Alignment.Center) { Text("×", fontSize = 22.sp, color = Palette.ink2) } }
         }
         if (tab == 0) QueueTab(services, state) else RecentTab(services)
     }
@@ -95,7 +95,7 @@ private fun Heading(text: String) = Text(text, fontFamily = Heading, fontSize = 
 @Composable
 private fun SongRow(s: Song, accent: Boolean = false, onClick: () -> Unit, onRemove: (() -> Unit)? = null, services: Services? = null, playing: Boolean? = null) {
     Row(
-        Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(8.dp)).press(onClick = onClick).padding(horizontal = 6.dp),
+        Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = onClick).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Cover(s.thumbnailUrl ?: s.localThumbPath, 42.dp, RoundedCornerShape(6.dp))
@@ -107,10 +107,10 @@ private fun SongRow(s: Song, accent: Boolean = false, onClick: () -> Unit, onRem
         // a suggestion's menu has "Not this song"
         if (services != null) Box {
             var menu by remember { mutableStateOf(false) }
-            Box(Modifier.size(28.dp).clip(CircleShape).press { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.More, "More", Modifier.size(18.dp), tint = Palette.ink2) }
+            Box(Modifier.size(28.dp).clip(CircleShape).press(shape = CircleShape) { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.More, "More", Modifier.size(18.dp), tint = Palette.ink2) }
             if (menu) SongMenu(services, s, { menu = false }) {}
         }
-        if (onRemove != null) Box(Modifier.size(28.dp).clip(CircleShape).press(onClick = onRemove), contentAlignment = Alignment.Center) { Text("×", color = Palette.ink2, fontSize = 18.sp) }
+        if (onRemove != null) Box(Modifier.size(28.dp).clip(CircleShape).press(shape = CircleShape, onClick = onRemove), contentAlignment = Alignment.Center) { Text("×", color = Palette.ink2, fontSize = 18.sp) }
     }
 }
 

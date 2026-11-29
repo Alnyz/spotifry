@@ -140,7 +140,7 @@ private fun InVoice(services: Services, bot: DiscordBot, place: BotPlace, server
                 Text("Move to", color = Palette.ink2, fontSize = 13.sp)
                 var open by remember { mutableStateOf(false) }
                 Box {
-                    Row(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(Palette.high).press { open = true }.padding(horizontal = 14.dp),
+                    Row(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(Palette.high).press(shape = RoundedCornerShape(10.dp)) { open = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Another channel", color = Palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, softWrap = false)
                         Icon(Icons.Chevron, null, Modifier.size(18.dp), tint = Palette.ink2)
@@ -254,7 +254,7 @@ private fun RuleChip(text: String, icon: ImageVector? = null, person: Named? = n
         if (person != null) Face(BotMember(person.id, person.name, null), 26.dp)
         Text(text, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         if (gone) Text("gone", color = Palette.ink2.copy(alpha = 0.6f), fontSize = 12.sp)
-        if (!fixed) Box(Modifier.size(24.dp).clip(CircleShape).press(onClick = onRemove), contentAlignment = Alignment.Center) {
+        if (!fixed) Box(Modifier.size(24.dp).clip(CircleShape).press(shape = CircleShape, onClick = onRemove), contentAlignment = Alignment.Center) {
             Text("×", color = Palette.ink2, fontSize = 16.sp)
         } else Spacer(Modifier.width(6.dp))
     }
@@ -262,7 +262,7 @@ private fun RuleChip(text: String, icon: ImageVector? = null, person: Named? = n
 
 @Composable
 private fun AddChip(text: String, onClick: () -> Unit) {
-    Row(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).border(1.dp, Palette.ink.copy(alpha = 0.25f), RoundedCornerShape(17.dp)).press(onClick = onClick).padding(horizontal = 12.dp),
+    Row(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).border(1.dp, Palette.ink.copy(alpha = 0.25f), RoundedCornerShape(17.dp)).press(shape = RoundedCornerShape(17.dp), onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Plus, null, Modifier.size(16.dp), tint = Palette.ink2)
         Text(text, color = Palette.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -302,7 +302,7 @@ private fun DjPicker(bot: DiscordBot, server: BotServer, rules: ServerRules, eve
 
 @Composable
 private fun PickRow(text: String, who: BotMember? = null, icon: ImageVector? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).press(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (who != null) Face(who, 26.dp)
         if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = Palette.ink2)
@@ -351,7 +351,7 @@ private fun WhereItAnswers(bot: DiscordBot, server: BotServer, rules: ServerRule
 
 @Composable
 private fun Segment(text: String, on: Boolean, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) Palette.surface else Color.Transparent).press(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) Palette.surface else Color.Transparent).press(shape = RoundedCornerShape(8.dp), onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)) {
         Text(text, color = if (on) Palette.ink else Palette.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -373,11 +373,11 @@ private fun Setup(bot: DiscordBot, lib: Library) {
                         textStyle = TextStyle(color = Palette.ink, fontSize = 14.sp), cursorBrush = SolidColor(Palette.accent),
                         modifier = Modifier.fillMaxWidth().onEnter(::save))
                 }
-                Box(Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = ::save).padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Save") }
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = ::save).padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Save") }
             }
         }) else {
             Item("Bot token", "Kept on this computer only, never in backups.") {
-                Box(Modifier.clip(RoundedCornerShape(8.dp)).press { lib.setDiscordBot(false); bot.tokens.clear(); token = null }.padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Remove", danger = true) }
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp)) { lib.setDiscordBot(false); bot.tokens.clear(); token = null }.padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Remove", danger = true) }
             }
             Item("Add the bot to a server", "Opens Discord in your browser, where you pick the server.", onClick = { com.spotifry.desktop.bot.inviteLink(saved)?.let { runCatching { links.openUri(it) } } }) { Action("Open") }
         }

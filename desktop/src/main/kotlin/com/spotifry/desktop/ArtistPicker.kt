@@ -115,7 +115,7 @@ fun ArtistPicker(services: Services, firstLaunch: Boolean, onDone: () -> Unit, m
 /** A round artist you can tick: a ring in the accent colour around the picture when picked. */
 @Composable
 private fun PickCircle(a: PickedArtist, on: Boolean, onClick: () -> Unit) {
-    Column(Modifier.width(120.dp).clip(RoundedCornerShape(12.dp)).press(onClick = onClick).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.width(120.dp).clip(RoundedCornerShape(12.dp)).press(shape = RoundedCornerShape(12.dp), onClick = onClick).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(108.dp).then(if (on) Modifier.border(3.dp, Palette.accent, CircleShape) else Modifier).padding(if (on) 5.dp else 2.dp), Alignment.Center) {
             Box(Modifier.alpha(if (on) 1f else .8f)) { Cover(a.thumbnailUrl, if (on) 90.dp else 100.dp, CircleShape) }
         }

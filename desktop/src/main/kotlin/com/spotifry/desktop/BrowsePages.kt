@@ -198,7 +198,7 @@ fun PageView(services: Services, link: PageLink, open: (PageLink) -> Unit, go: (
                     item(span = { GridItemSpan(maxLineSpan) }, key = "song-$i-${s.id}") { SongLine(services, i + 1, s, state.current?.id == s.id) { services.player.playList(songs, i, from) } }
                 }
                 if (artist && !all && songs.size > shown.size) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("Show all ${songs.size}", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).press { all = true }.padding(horizontal = 10.dp, vertical = 8.dp))
+                    Text("Show all ${songs.size}", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp)) { all = true }.padding(horizontal = 10.dp, vertical = 8.dp))
                 }
                 val albums = content?.albums.orEmpty()
                 if (albums.isNotEmpty()) {
