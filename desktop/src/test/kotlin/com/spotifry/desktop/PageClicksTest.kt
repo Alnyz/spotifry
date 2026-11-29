@@ -88,11 +88,13 @@ class PageClicksTest {
         onNodeWithText("Without Server Members Intent, only people in a voice channel right now show up here.").assertExists()
     }
 
-    @Test fun wideWindowHasTwoColumns() = page(services(), width = 1920) {
+    /** One column at every width, as wide as the window gives it. */
+    @Test fun wideWindowIsOneWideColumn() = page(services(), width = 1920) {
         val who = onNodeWithText("Who can do what", ignoreCase = true).fetchSemanticsNode().positionInRoot
         val setup = onNodeWithText("Setup", ignoreCase = true).fetchSemanticsNode().positionInRoot
-        assertTrue("Who can do what sits right of Setup: $who vs $setup", who.x > setup.x + 400)
-        assertTrue(who.y < setup.y)
+        assertTrue(who.x == setup.x && who.y < setup.y)
+        val play = onNodeWithText("/play").fetchSemanticsNode().positionInRoot
+        assertTrue("the rights block fills the width: /play at $play", play.x > 800)
     }
 
     @Test fun narrowWindowStaysOneColumn() = page(services(), width = 1100) {

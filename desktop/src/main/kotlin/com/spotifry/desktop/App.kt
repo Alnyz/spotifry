@@ -181,7 +181,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                         JumpBar(services, query, { query = it }, jump, { root.requestFocus() }, if (tight) 200.dp else if (compact) 220.dp else 260.dp, { route = it; nowPlaying = false }, { nowPlaying = true }, { search() }, { searchTerm = ""; route = Route.Search; nowPlaying = false })
                     }
                     Box(Modifier.weight(1f).fillMaxWidth().padding(start = if (compact) 28.dp else 40.dp, end = if (compact) 28.dp else 40.dp)) {
-                        val pad = Modifier.widthIn(max = if (nowPlaying || route.page == Page.Home) 1400.dp else 1180.dp).fillMaxHeight().padding(top = 10.dp)
+                        val pad = Modifier.widthIn(max = if (nowPlaying || route.page == Page.Home || route == Route.MusicBot) 1400.dp else 1180.dp).fillMaxHeight().padding(top = 10.dp)
                         // pages fade into each other instead of snapping
                         androidx.compose.runtime.CompositionLocalProvider(LocalBottomInset provides (if (state.current != null) 112.dp else 0.dp)) { androidx.compose.animation.Crossfade(if (nowPlaying) "now" else route, animationSpec = tween(350)) { shown ->
                             if (shown == "now") NowPlayingPage(services, state, pad) { soundPath = !soundPath || !npQueue; npQueue = true }

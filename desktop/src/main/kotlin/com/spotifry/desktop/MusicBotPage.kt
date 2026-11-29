@@ -96,15 +96,8 @@ fun MusicBotPage(services: Services, onBack: () -> Unit, modifier: Modifier = Mo
             }
         }
     }
-    val bottom = Modifier.padding(bottom = 24.dp + LocalBottomInset.current)
-    BoxWithConstraints(modifier) {
-        // a wide window: the bot and its setup on the left, its rules on the right
-        if (maxWidth >= 1180.dp) Row(Modifier.verticalScroll(rememberScrollState()).then(bottom)) {
-            Column(Modifier.weight(1f)) { top(); Setup(bot, lib) }
-            Spacer(Modifier.width(56.dp))
-            Column(Modifier.weight(1f).padding(top = 40.dp)) { rules() }
-        } else Column(Modifier.widthIn(max = 760.dp).verticalScroll(rememberScrollState()).then(bottom)) { top(); rules(); Setup(bot, lib) }
-    }
+    // one column as wide as the page (the app caps it at 1400 dp for very wide windows)
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp + LocalBottomInset.current)) { top(); rules(); Setup(bot, lib) }
 }
 
 /** The voice channels the bot may be brought into: with "Only these" voice channels, only those. */
