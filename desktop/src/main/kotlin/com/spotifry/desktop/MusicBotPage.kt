@@ -91,7 +91,7 @@ fun MusicBotPage(services: Services, onBack: () -> Unit, modifier: Modifier = Mo
             }
             key(server.id) {
                 val r = rulesOf[server.id] ?: ServerRules()
-                WhoCanDoWhat(bot, server, r, status)
+                WhoCanDoWhat(bot, server, r)
                 WhereItAnswers(bot, server, r)
             }
         }
@@ -182,7 +182,7 @@ private fun CardRow(content: @Composable RowScope.() -> Unit) {
 }
 
 @Composable
-private fun WhoCanDoWhat(bot: DiscordBot, server: BotServer, rules: ServerRules, status: BotStatus) {
+private fun WhoCanDoWhat(bot: DiscordBot, server: BotServer, rules: ServerRules) {
     fun save(r: ServerRules) = bot.rules.set(server.id, r)
     var picking by remember { mutableStateOf(false) }
     val links = androidx.compose.ui.platform.LocalUriHandler.current
@@ -221,8 +221,6 @@ private fun WhoCanDoWhat(bot: DiscordBot, server: BotServer, rules: ServerRules,
             }
             if (picking) DjPicker(bot, server, rules, bot.membersIntent, ::save) { picking = false }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.line))
-        RefusalPreview((status as? BotStatus.Online)?.name ?: (status as? BotStatus.InVoice)?.name ?: "Your bot")
     }
 }
 
@@ -310,39 +308,6 @@ private fun PickRow(text: String, who: BotMember? = null, icon: ImageVector? = n
         if (who != null) Face(who, 26.dp)
         if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = Palette.ink2)
         Text(text, color = Palette.ink, fontSize = 14.sp)
-    }
-}
-
-/** What a friend who isn't a DJ sees after /skip, so the rule explains itself. */
-@Composable
-private fun RefusalPreview(botName: String) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("What a friend sees", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Palette.ink)
-            Text("They aren't a DJ, so the bot says no and the song keeps playing.", color = Palette.ink2, fontSize = 13.sp)
-        }
-        Column(Modifier.weight(1.2f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF313338)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ChatLine(BotMember("friend", "Dimas", null), "Dimas") { Text("/skip", color = Color(0xFFDBDEE1), fontSize = 13.sp) }
-            ChatLine(BotMember("bot", botName, null), botName, bot = true) {
-                Text("You don't have permission to skip.", color = Color(0xFFDBDEE1), fontSize = 13.sp)
-                Text("Only you can see this", color = Color(0xFF949BA4), fontSize = 11.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChatLine(who: BotMember, name: String, bot: Boolean = false, body: @Composable ColumnScope.() -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Face(who, 30.dp)
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(name, color = if (bot) Color(0xFFC9CDFB) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                if (bot) Text("BOT", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF5865F2)).padding(horizontal = 4.dp, vertical = 1.dp))
-            }
-            body()
-        }
     }
 }
 
