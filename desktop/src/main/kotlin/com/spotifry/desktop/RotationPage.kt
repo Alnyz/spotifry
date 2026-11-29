@@ -20,6 +20,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.testTag
+import kotlin.math.PI
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -297,40 +302,35 @@ fun RotationCard(services: Services, modifier: Modifier = Modifier, glass: Boole
     // heard for 30 s or more, as Your rotation counts them
     val songs = remember(rows) { rows.filter { it.secondsHeard * 1000L >= com.spotifry.music.player.LISTEN_MS }.map { it.songId }.distinct().size }
     val peak = hours.indices.maxBy { hours[it] }
-    val playing by services.player.state.collectAsState()
-    val motion = remember { SunMotion() }
     val today = LocalDate.now(zone).dayOfWeek.value - 1
     Row(
         // glass: over Home's picture, a dark see-through card with a thin edge
-        modifier.clip(RoundedCornerShape(24.dp))
-            .then(if (glass) Modifier.frosted(0.5f).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(24.dp)) else Modifier.background(Palette.ink.copy(alpha = 0.05f)))
-            .press(onClick = onOpen).padding(start = 8.dp, end = 26.dp, top = 8.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+        modifier.clip(RoundedCornerShape(18.dp))
+            .then(if (glass) Modifier.frosted(0.5f).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(18.dp)) else Modifier.background(Palette.ink.copy(alpha = 0.05f)))
+            .press(onClick = onOpen).padding(start = 14.dp, end = 26.dp, top = 14.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(if (glass) 170.dp else 200.dp), contentAlignment = Alignment.Center) {
-            Sun(hours, sunScale(minutes), playing.isPlaying, motion, Modifier.fillMaxSize(), labels = false)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(count(minutes), color = Palette.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("min", color = Palette.ink2, fontSize = 11.sp)
-            }
-        }
+        // full size, always: the card is the app's signature
+        HourRing(hours, minutes, Modifier.size(190.dp).testTag("rotation-ring"))
         Column(Modifier.weight(1f)) {
             Kicker("Your rotation · this week")
             Text(
                 buildAnnotatedString { append(if (minutes == 0) "Still warm" else "${hourKind(peak)} listener"); withStyle(SpanStyle(color = Palette.accent)) { append(".") } },
-                fontFamily = Heading, fontSize = if (glass) 27.sp else 30.sp, lineHeight = 32.sp, color = Palette.ink, modifier = Modifier.padding(top = 6.dp),
+                fontFamily = Heading, fontSize = 32.sp, lineHeight = 36.sp, color = Palette.ink, modifier = Modifier.padding(top = 8.dp),
             )
             Text(
                 if (minutes == 0) "Nothing yet this week. Play something." else "${longDuration(minutes)} · ${count(songs)} ${if (songs == 1) "song" else "songs"}\nMost around ${hourName(peak)}",
-                color = Palette.ink2, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp),
+                color = Palette.ink2, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 8.dp),
             )
             // the seven days, Monday first, brighter the more was played; days still to come stay empty
             val most = max(days.maxOrNull() ?: 1L, 1L).toFloat()
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 "MTWTFSS".forEachIndexed { i, letter ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         val color = when { i > today -> Palette.high.copy(alpha = .45f); days[i] == 0L -> Palette.high; else -> lerp(Palette.bg, Palette.accent, .45f + .55f * sqrt(days[i] / most)) }
-                        Box(Modifier.size(18.dp).clip(CircleShape).background(color))
+                        // today has a ring round it
+                        val ring = Palette.accent
+                        Box(Modifier.then(if (i == today) Modifier.testTag("today").drawBehind { drawCircle(ring, size.minDimension / 2 + 4.dp.toPx(), style = Stroke(2.dp.toPx())) } else Modifier).size(18.dp).clip(CircleShape).background(color))
                         Text(letter.toString(), color = if (i == today) Palette.ink else Palette.ink2, fontSize = 11.sp, fontWeight = if (i == today) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
@@ -342,6 +342,40 @@ fun RotationCard(services: Services, modifier: Modifier = Modifier, glass: Boole
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).press(onClick = onSpotifried),
                 )
             }
+        }
+    }
+}
+
+/**
+ * This week as a glowing ring: one ray per hour of the day, midnight on top, longer and brighter the more you listened
+ * then; the minutes in the middle.
+ */
+@Composable
+fun HourRing(hours: List<Long>, minutes: Int, modifier: Modifier = Modifier) {
+    val accent = Palette.accent
+    val faint = Palette.ink2
+    val face = if (Palette.dark) Color(0xFF1A1210) else Palette.surface
+    val most = max(hours.maxOrNull() ?: 0L, 1L).toFloat()
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val k = size.minDimension / 200f
+            val c = center
+            drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .55f), accent.copy(alpha = 0f)), c, 88 * k), 88 * k, c)
+            val rays = Brush.linearGradient(listOf(lerp(accent, Color.White, .4f), lerp(accent, Color.Red, .15f)), c, Offset(c.x, 0f))
+            hours.forEachIndexed { h, v ->
+                val a = h / 24.0 * 2 * PI - PI / 2
+                val dir = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
+                val f = v / most
+                val from = c + dir * (60 * k)
+                if (v == 0L) drawCircle(faint.copy(alpha = .4f), 1.4f * k, from)
+                else drawLine(rays, from, c + dir * ((66 + 34 * f) * k), (3 + 3 * f) * k, StrokeCap.Round, alpha = .45f + .55f * f)
+            }
+            drawCircle(face, 52 * k, c)
+            drawCircle(accent, 52 * k, c, style = Stroke(3 * k))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(count(minutes), color = if (Palette.dark) Color(0xFFF2F3F5) else Palette.ink, fontFamily = Heading, fontSize = 34.sp, lineHeight = 36.sp)
+            Text("min", color = Palette.ink2, fontSize = 12.sp)
         }
     }
 }

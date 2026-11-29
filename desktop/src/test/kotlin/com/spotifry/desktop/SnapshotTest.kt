@@ -102,6 +102,16 @@ class SnapshotTest {
         shoot("rotation", Route.Rotation)
     }
 
+    /** The layout at the sizes the mockup was checked at: a wide screen, a narrow window, Library, and the side panel hidden. */
+    @Test fun layout() {
+        val lib = library()
+        shoot("home-1920", Route.Home, lib, height = 1080, width = 1920)
+        shoot("home-narrow", Route.Home, lib, height = 700, width = 850)
+        shoot("library", Route.Library(), lib)
+        shoot("search", Route.Search, lib, query = "")
+        shoot("home-panel-hidden", Route.Home, lib) { it.library.prefs.edit().putBoolean(SIDE_PANEL_KEY, false).apply() }
+    }
+
     @Test fun artistsAndLyrics() {
         val lib = library()
         shoot("home-no-artists", Route.Home, lib, height = 1500)

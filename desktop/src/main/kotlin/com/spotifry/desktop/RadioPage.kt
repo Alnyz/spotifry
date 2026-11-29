@@ -13,6 +13,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -124,7 +126,7 @@ fun OnAirLine(text: String?, modifier: Modifier = Modifier, size: androidx.compo
 
 /** Home's way into the Radio page. While a station plays it says which, with LIVE, and the wave on its top edge swells and moves. */
 @Composable
-fun RadioCard(services: Services, modifier: Modifier = Modifier, glass: Boolean = false, onOpen: () -> Unit) {
+fun RadioCard(services: Services, modifier: Modifier = Modifier, glass: Boolean = false, upright: Boolean = false, onOpen: () -> Unit) {
     val state by services.player.state.collectAsState()
     val station = state.current?.takeIf { it.isRadio }
     val live = station != null && state.isPlaying
@@ -150,19 +152,28 @@ fun RadioCard(services: Services, modifier: Modifier = Modifier, glass: Boolean 
             }
             drawPath(path, accent.copy(alpha = .35f + .5f * swell), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
         }
-        Row(Modifier.padding(start = 18.dp, end = 22.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(accent.copy(alpha = .16f)), Alignment.Center) { Icon(Icons.Radio, null, Modifier.size(24.dp), tint = accent) }
-            Column(Modifier.weight(1f)) {
-                Text("Radio", fontFamily = Heading, fontSize = 20.sp, color = Palette.ink)
-                Text(
-                    if (station == null) buildAnnotatedString { append("Live stations and nonstop music") } else buildAnnotatedString {
-                        append(state.onAir ?: station.title); append("  ")
-                        withStyle(SpanStyle(color = accent, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = .8.sp)) { append("LIVE") }
-                    },
-                    color = Palette.ink2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text("Open ›", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        val icon: @Composable () -> Unit = { Box(Modifier.size(44.dp).clip(CircleShape).background(accent.copy(alpha = .16f)), Alignment.Center) { Icon(Icons.Radio, null, Modifier.size(24.dp), tint = accent) } }
+        val about: @Composable () -> Unit = {
+            Text("Radio", fontFamily = Heading, fontSize = 20.sp, color = Palette.ink)
+            Text(
+                if (station == null) buildAnnotatedString { append("Live stations and nonstop music") } else buildAnnotatedString {
+                    append(state.onAir ?: station.title); append("  ")
+                    withStyle(SpanStyle(color = accent, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = .8.sp)) { append("LIVE") }
+                },
+                color = Palette.ink2, fontSize = if (upright) 13.sp else 14.sp, lineHeight = 18.sp, maxLines = if (upright) 3 else 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val open: @Composable () -> Unit = { Text("Open ›", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+        // beside the rotation: standing up, Open at the foot; under it: one row
+        if (upright) Column(Modifier.weight(1f).padding(start = 18.dp, end = 18.dp, bottom = 18.dp)) {
+            icon()
+            Column(Modifier.padding(top = 12.dp)) { about() }
+            Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
+            open()
+        } else Row(Modifier.padding(start = 18.dp, end = 22.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            icon()
+            Column(Modifier.weight(1f)) { about() }
+            open()
         }
     }
 }

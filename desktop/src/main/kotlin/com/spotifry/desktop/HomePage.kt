@@ -117,21 +117,26 @@ fun HomePage(services: Services, go: (Route) -> Unit, list: LazyListState = reme
                     }
                 }
             }
-            // the song on the picture with your rotation beside it; on a narrow window the rotation goes under the song
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 30.dp)) {
-                // your rotation, and Radio under it
-                val cards: @Composable (Modifier) -> Unit = { m ->
-                    Column(m, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        RotationCard(services, Modifier.fillMaxWidth(), glass = true, onSpotifried = { go(Route.Spotifried) }) { go(Route.Rotation) }
+            // the song on the picture; your rotation leads under it with Radio beside, and on a very wide page both stand
+            // to the right of the song
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val room = maxWidth
+                val rotation: @Composable (Modifier) -> Unit = { m -> RotationCard(services, m, glass = true, onSpotifried = { go(Route.Spotifried) }) { go(Route.Rotation) } }
+                if (room >= 1300.dp) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.Top) {
+                    Box(Modifier.weight(1f)) { song() }
+                    Column(Modifier.width(640.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rotation(Modifier.fillMaxWidth())
                         RadioCard(services, Modifier.fillMaxWidth(), glass = true) { go(Route.Radio) }
                     }
-                }
-                if (maxWidth > 980.dp) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.Top) {
-                    Box(Modifier.weight(1f).padding(top = 12.dp)) { song() }
-                    cards(Modifier.width(470.dp))
                 } else Column {
                     song()
-                    cards(Modifier.padding(top = 28.dp).fillMaxWidth())
+                    if (room > 640.dp) Row(Modifier.padding(top = 22.dp).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rotation(Modifier.weight(1f))
+                        RadioCard(services, Modifier.width(200.dp).fillMaxHeight(), glass = true, upright = true) { go(Route.Radio) }
+                    } else Column(Modifier.padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rotation(Modifier.fillMaxWidth())
+                        RadioCard(services, Modifier.fillMaxWidth(), glass = true) { go(Route.Radio) }
+                    }
                 }
             }
         }
