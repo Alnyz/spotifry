@@ -19,6 +19,8 @@ object Icons {
     val Prev = icon("prev", "M18 6l-9 6 9 6zM6 6h2v12H6z")
     val Library = icon("library", "M4 4h2.5v16H4zm4.5 0H11v16H8.5zm4.3.9 2.4-.7 4.6 15.4-2.4.7z")
     val Folder = icon("folder", "M3 5h7l2 2h9v12H3z")
+    /** Not in your Music folder yet: a folder outline with an arrow going in. */
+    val NotIn = icon("not-in", "M3 5h7l2 2h9v12H3zm2 2v10h14V9h-7.8l-2-2zm6 2.5h2v3h2.5L12 16l-3.5-3.5H11z")
     val Panel = ImageVector.Builder("panel", 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes("M2 4h20v16H2zm2 2v12h10V6zm12 0v12h4V6z"), fill = SolidColor(Color.Black), pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd).build()
     /** The panel button while the panel shows: its column filled. */
     val PanelOn = ImageVector.Builder("panelOn", 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes("M3 4h18v16H3zm2 2v12h9V6zm11 0v12h3V6z"), fill = SolidColor(Color.Black), pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd)

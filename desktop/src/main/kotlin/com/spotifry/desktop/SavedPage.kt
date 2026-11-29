@@ -54,15 +54,17 @@ fun SavedPage(services: Services, folder: Boolean, go: (Route) -> Unit, modifier
     LazyColumn(modifier) {
         item {
             val n = if (folder) files.size else songs.size
-            LibraryHeader(if (folder) LibraryView.Folder else LibraryView.Songs, if (n == 0) null else "$n ${if (folder) "file" else "song"}${if (n == 1) "" else "s"}", go)
+            LibraryHeader(if (folder) LibraryView.Folder else LibraryView.Songs, if (n == 0) null else "$n ${if (folder) "file" else "song"}${if (n == 1) "" else "s"}", go) {
+                if (songs.isNotEmpty()) {
+                    Pill("Play all", Icons.Play, primary = true) { services.player.playList(songs, 0, filter.desktopQueue) }
+                    Pill("Shuffle", Icons.Shuffle) { services.player.shuffleList(songs, filter.desktopQueue) }
+                }
+            }
             if (folder) FolderCard(services, files.size)
-            else Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            else Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SavedFilter.entries.forEach { f -> Chip(f.desktopLabel, f == filter) { savedFilter = f } }
             }
-            if (songs.isNotEmpty()) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pill("Play all", Icons.Play, primary = true) { services.player.playList(songs, 0, filter.desktopQueue) }
-                Pill("Shuffle", Icons.Shuffle) { services.player.shuffleList(songs, filter.desktopQueue) }
-            }
+            Spacer(Modifier.height(20.dp))
         }
         if (!folder) item { RestoreCard(services) }
         if (songs.isEmpty() && !looking) item {
@@ -74,7 +76,7 @@ fun SavedPage(services: Services, folder: Boolean, go: (Route) -> Unit, modifier
             }
         }
         itemsIndexed(rows, key = { _, r -> r.song.id }) { i, r ->
-            SongLine(services, i + 1, r.song, state.current?.id == r.song.id, saved = r.saved, uncopied = uncopied?.contains(r.song.id) == true, onClick = { services.player.playList(songs, i, filter.desktopQueue) })
+            SongLine(services, i + 1, r.song, state.current?.id == r.song.id, saved = r.saved, uncopied = !folder && uncopied?.contains(r.song.id) == true, copyMark = !folder, onClick = { services.player.playList(songs, i, filter.desktopQueue) })
         }
         item { Spacer(Modifier.height(24.dp + LocalBottomInset.current)) }
     }

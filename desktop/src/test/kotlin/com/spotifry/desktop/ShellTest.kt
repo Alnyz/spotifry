@@ -112,4 +112,21 @@ class ShellTest {
         assertTrue("Radio comes first: $radio before $first", radio.y < first.y || (radio.y == first.y && radio.x < first.x))
         assertTrue("under the heading", onNodeWithText("Moods and genres").fetchSemanticsNode().positionInRoot.y < radio.y)
     }
+
+    /** Library's title line holds Play all and Shuffle; a song not yet in the Music folder shows a small folder mark, named by its tooltip. */
+    @Test fun libraryTitleRowHoldsPlayAll() = runDesktopComposeUiTest(1280, 800) {
+        val s = services()
+        kotlinx.coroutines.runBlocking { s.library.db.songs().markSaved("a", "/x/a", null, 1) }
+        setContent { SpotifryTheme { App(s, startOn = Route.Library()) } }
+        mainClock.advanceTimeBy(2_000); waitForIdle()
+        val title = onNodeWithText("Library.").fetchSemanticsNode()
+        listOf("Play all", "Shuffle").forEach {
+            val b = onNodeWithText(it).fetchSemanticsNode()
+            assertTrue("$it on the title line", b.positionInRoot.x > title.positionInRoot.x + title.size.width &&
+                b.positionInRoot.y < title.positionInRoot.y + title.size.height + 40 && b.positionInRoot.y + b.size.height > title.positionInRoot.y)
+        }
+        onNodeWithText("not in your Music folder yet", substring = true).assertDoesNotExist()
+        // the mark carries the words its tooltip shows (the hover tooltip doesn't open in the test window)
+        onNodeWithContentDescription("Not in your Music folder yet").assertExists()
+    }
 }

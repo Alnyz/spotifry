@@ -13,6 +13,10 @@ import com.spotifry.music.player.MusicPlayer
 import com.spotifry.music.player.PlayerUiState
 import com.spotifry.music.player.Trim
 import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,5 +71,38 @@ class HomeTest {
         // the first screen leads on: Recently played and the top of its covers above the player bar (its top is at 696)
         val recent = onNodeWithText("Recently played").fetchSemanticsNode()
         assertTrue("Recently played ends at ${recent.positionInRoot.y + recent.size.height}", recent.positionInRoot.y + recent.size.height + 24 < 696)
+    }
+
+    /** In the light theme Shuffle and Save are white frosted pills with dark text; the dark theme keeps its dark glass. */
+    @Test fun lightThemeFrostIsWhite() {
+        fun fill(dark: Boolean): Float {
+            Palette.dark = dark
+            var lum = 0f
+            try {
+                runDesktopComposeUiTest(300, 100) {
+                    setContent { SpotifryTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(androidx.compose.ui.graphics.Color(0xFF808080)).padding(10.dp)) {
+                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.testTag("pill")) { Pill("Shuffle", Icons.Shuffle, glass = true) {} } } } }
+                    waitForIdle()
+                    val px = onNodeWithTag("pill").captureToImage().toPixelMap().let { it[8, it.height / 2] }
+                    lum = (px.red + px.green + px.blue) / 3
+                }
+            } finally { Palette.dark = true }
+            return lum
+        }
+        assertTrue("light theme pill fill", fill(false) > 0.85f)
+        assertTrue("dark theme pill fill", fill(true) < 0.45f)
+    }
+
+    /** At 850 by 700 the rotation card's links can scroll clear of the player bar: pages end with the bar's room. */
+    @Test fun rotationLinksScrollClearOfTheBar() = runDesktopComposeUiTest(850, 700) {
+        setContent { SpotifryTheme { App(services()) } }
+        mainClock.advanceTimeBy(2_000); waitForIdle()
+        val bar = onNodeWithTag("player-bar").fetchSemanticsNode().positionInRoot.y
+        fun link() = onNodeWithText("See your rotation ›", useUnmergedTree = true).fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
+        val dy = link().second - (bar - 16)
+        if (dy > 0) onAllNodes(hasScrollToIndexAction()).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, dy) }
+        mainClock.advanceTimeBy(500); waitForIdle()
+        val (top, bottom) = link()
+        assertTrue("link at $top..$bottom, bar at $bar", bottom <= bar - 8 && top >= TOP_BAR.value)
     }
 }

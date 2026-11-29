@@ -200,14 +200,19 @@ fun HoverTab(text: String, on: Boolean, size: androidx.compose.ui.unit.TextUnit,
 @Composable
 fun Kicker(text: String, modifier: Modifier = Modifier) = Text(text.uppercase(), fontSize = 12.sp, letterSpacing = 2.sp, color = Palette.ink.copy(alpha = 0.62f), modifier = modifier)
 
-/** The top of Library: its title, how many there are, and the three lists under it. */
+/** The top of Library: its title and how many there are, with [actions] (Play all, Shuffle) on the right, and the three lists under it. */
 @Composable
-fun LibraryHeader(view: LibraryView, count: String?, go: (Route) -> Unit) = Column {
-    Text(androidx.compose.ui.text.buildAnnotatedString { append("Library"); pushStyle(androidx.compose.ui.text.SpanStyle(color = Palette.accent)); append("."); pop() },
-        fontFamily = Heading, fontSize = 44.sp, lineHeight = 48.sp, letterSpacing = (-1).sp, color = Palette.ink)
-    if (count != null) Text(count, color = Palette.ink2, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+fun LibraryHeader(view: LibraryView, count: String?, go: (Route) -> Unit, actions: @Composable RowScope.() -> Unit = {}) = Column {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(androidx.compose.ui.text.buildAnnotatedString { append("Library"); pushStyle(androidx.compose.ui.text.SpanStyle(color = Palette.accent)); append("."); pop() },
+                fontFamily = Heading, fontSize = 44.sp, lineHeight = 48.sp, letterSpacing = (-1).sp, color = Palette.ink)
+            if (count != null) Text(count, color = Palette.ink2, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        Row(Modifier.padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), content = actions)
+    }
     Row(
-        Modifier.padding(top = 18.dp).fillMaxWidth().drawBehind { drawLine(Palette.line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) },
+        Modifier.padding(top = 22.dp).fillMaxWidth().drawBehind { drawLine(Palette.line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) },
         horizontalArrangement = Arrangement.spacedBy(24.dp),
     ) { LibraryView.entries.forEach { v -> HoverTab(v.label, v == view, 13.sp, 1.sp) { go(Route.Library(v)) } } }
 }

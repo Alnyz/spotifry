@@ -69,11 +69,12 @@ fun PageHeader(title: String, subtitle: String? = null, actions: @Composable Row
 @Composable
 fun Pill(text: String, icon: ImageVector? = null, primary: Boolean = false, accent: Boolean = false, glass: Boolean = false, onClick: () -> Unit) {
     // accent: filled with the accent colour; glass: a dark see-through fill, for buttons over a picture
-    val fill = when { accent -> Palette.accent; primary -> Palette.ink; glass -> Color.Black.copy(alpha = 0.35f); else -> Color.Transparent }
+    // in the light theme the glass is white frost, so its dark text reads over the picture
+    val fill = when { accent -> Palette.accent; primary -> Palette.ink; glass && !Palette.dark -> Color.White.copy(alpha = 0.82f); glass -> Color.Black.copy(alpha = 0.35f); else -> Color.Transparent }
     val ink = when { accent -> Color.White; primary -> Palette.bg; else -> Palette.ink }
     Row(
         Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(fill)
-            .then(if (primary || accent) Modifier else Modifier.border(1.dp, Palette.ink.copy(alpha = 0.2f), RoundedCornerShape(22.dp))).press(onClick = onClick).padding(horizontal = 20.dp),
+            .then(if (primary || accent) Modifier else Modifier.border(1.dp, if (glass && !Palette.dark) Color.White.copy(alpha = 0.95f) else Palette.ink.copy(alpha = 0.2f), RoundedCornerShape(22.dp))).press(onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = ink)
@@ -196,7 +197,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () ->
  * A song in a list: number, cover, name, length, and a menu. [extra] adds entries to the menu (Remove from this playlist).
  */
 @Composable
-fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved: Boolean = false, uncopied: Boolean = false, extra: @Composable (close: () -> Unit) -> Unit = {}, onClick: () -> Unit) {
+fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved: Boolean = false, uncopied: Boolean = false, copyMark: Boolean = false, extra: @Composable (close: () -> Unit) -> Unit = {}, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).press(onClick = onClick).padding(horizontal = 10.dp),
@@ -209,8 +210,12 @@ fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved:
                 Text(s.title, fontFamily = Display, fontSize = 18.sp, maxLines = 1, color = if (playing) Palette.accent else Palette.ink, modifier = Modifier.weight(1f, fill = false))
                 if (saved) Icon(Icons.Saved, "Saved on this computer", Modifier.size(15.dp), tint = Palette.accent)
             }
-            Text(if (uncopied) "${s.artist} · not in your Music folder yet" else s.artist, color = Palette.ink2, fontSize = 13.sp, maxLines = 1)
+            Text(s.artist, color = Palette.ink2, fontSize = 13.sp, maxLines = 1)
         }
+        // [copyMark]: a list that says which songs have no copy in the Music folder keeps a place for the mark on every row
+        if (uncopied) Tip("Not in your Music folder yet") {
+            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Icon(Icons.NotIn, "Not in your Music folder yet", Modifier.size(18.dp), tint = Palette.ink.copy(alpha = 0.5f)) }
+        } else if (copyMark) Spacer(Modifier.width(28.dp))
         TimeText(clock(s.durationSec * 1000), Palette.ink2, 13.sp)
         Box {
             Box(Modifier.size(32.dp).clip(CircleShape).press { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.More, "More", Modifier.size(20.dp), tint = Palette.ink2) }
