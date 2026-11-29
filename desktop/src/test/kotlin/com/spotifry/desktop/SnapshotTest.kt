@@ -19,6 +19,8 @@ import org.junit.Test
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.File
+import androidx.compose.ui.test.*
+import androidx.compose.ui.graphics.toAwtImage
 
 /** Draws the window to a picture without a screen: PNGs land in build/snapshots for a look. */
 class SnapshotTest {
@@ -86,12 +88,20 @@ class SnapshotTest {
     }
 
     private fun shoot(name: String, route: Route, library: Library = library(), height: Int = 800, width: Int = 1280,
-        lyrics: com.spotifry.music.data.Lyrics? = null, query: String? = null, scroll: Float = 0f, setup: (Services) -> Unit = {}) {
+        lyrics: com.spotifry.music.data.Lyrics? = null, query: String? = null, scroll: Float = 0f, keys: List<java.awt.event.KeyEvent> = emptyList(), clicks: List<androidx.compose.ui.geometry.Offset> = emptyList(), setup: (Services) -> Unit = {}) {
         val services = Services(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO), fakeSource, library, fakePlayer, setVolume = {}, lyrics = { lyrics })
         setup(services)
         val scene = ImageComposeScene(width, height, Density(1f)) { SpotifryTheme { App(services, startOn = route, initialQuery = query ?: if (route == Route.Search) "kala biru" else "") } }
         var t = 0L
         repeat(40) { scene.render(t); t += 50_000_000; Thread.sleep(25) }
+        // clicks, then keys, as a person would
+        clicks.forEach { at ->
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, at)
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, at)
+            repeat(6) { scene.render(t); t += 50_000_000; Thread.sleep(25) }
+        }
+        keys.forEach { scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(it)); repeat(4) { scene.render(t); t += 50_000_000; Thread.sleep(25) } }
+        if (keys.isNotEmpty() || clicks.isNotEmpty()) repeat(20) { scene.render(t); t += 50_000_000; Thread.sleep(25) }
         // a mouse wheel turn over the page's middle, [scroll] notches down
         if (scroll != 0f) {
             scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(width * .3f, height * .5f), scrollDelta = androidx.compose.ui.geometry.Offset(0f, scroll))
@@ -100,6 +110,31 @@ class SnapshotTest {
         val png = scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes
         File("build/snapshots").apply { mkdirs() }.resolve("$name.png").writeBytes(png)
         scene.close()
+    }
+
+    /** The window driven by keys and clicks the way the tests drive it, then saved as [name]. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun keyShot(name: String, route: Route, lib: Library = library(), act: androidx.compose.ui.test.ComposeUiTest.() -> Unit) = androidx.compose.ui.test.runDesktopComposeUiTest(1280, 800) {
+        val services = Services(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO), fakeSource, lib, fakePlayer, setVolume = {})
+        setContent { SpotifryTheme { App(services, startOn = route) } }
+        mainClock.advanceTimeBy(2_000); waitForIdle()
+        act()
+        mainClock.advanceTimeBy(1_000); waitForIdle()
+        val img = onAllNodes(isRoot()).onFirst().captureToImage().toAwtImage()
+        File("build/snapshots").apply { mkdirs() }.resolve("$name.png").let { javax.imageio.ImageIO.write(img, "png", it) }
+    }
+
+    /** The shortcut list in both themes, focus rings after Tab, and the Space tip after a click on play. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun keyboard() {
+        val open: androidx.compose.ui.test.ComposeUiTest.() -> Unit = { onNodeWithTag("app").performKeyInput { withKeyDown(androidx.compose.ui.input.key.Key.ShiftLeft) { pressKey(androidx.compose.ui.input.key.Key.Slash) } } }
+        keyShot("keys-list", Route.Home, act = open)
+        try { keyShot("keys-list-light", Route.Home, library().also { it.settings.setTheme(com.spotifry.music.data.ThemeMode.LIGHT) }, open) } finally { Palette.dark = true }
+        fun tabs(n: Int): androidx.compose.ui.test.ComposeUiTest.() -> Unit = { repeat(n) { onNodeWithTag("app").performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Tab) }; waitForIdle() } }
+        keyShot("focus-ring-tab", Route.Home, act = tabs(1))
+        keyShot("focus-ring-pills", Route.Home, act = tabs(9))
+        keyShot("focus-ring-library", Route.Library(), act = tabs(12))
+        keyShot("space-tip", Route.Home) { onNode(hasAnyAncestor(hasTestTag("player-bar")) and hasContentDescription("Pause"), useUnmergedTree = true).performClick() }
     }
 
     @Test fun homeAndRotation() {
