@@ -15,6 +15,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +73,7 @@ fun Pill(text: String, icon: ImageVector? = null, primary: Boolean = false, acce
     val ink = when { accent -> Color.White; primary -> Palette.bg; else -> Palette.ink }
     Row(
         Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(fill)
-            .then(if (primary || accent) Modifier else Modifier.border(1.dp, Palette.ink.copy(alpha = 0.2f), RoundedCornerShape(22.dp))).clickable(onClick = onClick).padding(horizontal = 20.dp),
+            .then(if (primary || accent) Modifier else Modifier.border(1.dp, Palette.ink.copy(alpha = 0.2f), RoundedCornerShape(22.dp))).press(onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = ink)
@@ -105,7 +109,7 @@ fun Modifier.edgeLine() = drawBehind { drawLine(Palette.ink.copy(alpha = 0.1f), 
 @Composable
 fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Palette.accent.copy(alpha = 0.18f) else Palette.high).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Palette.accent.copy(alpha = 0.18f) else Palette.high).press(onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = if (on) Palette.accent else Palette.ink2) }
 }
@@ -156,7 +160,7 @@ fun CoverCard(title: String, subtitle: String, cover: @Composable (Dp) -> Unit, 
     val hot by src.collectIsHoveredAsState()
     val lift by animateFloatAsState(if (hot) 1.04f else 1f, tween(200))
     // no grey box: the cover lifts a little and the name warms up
-    Column(Modifier.width(width).hoverable(src).clickable(src, null, onClick = onClick)) {
+    Column(Modifier.width(width).press(src, tint = false, onClick = onClick)) {
         Box(Modifier.graphicsLayer { scaleX = lift; scaleY = lift }) { cover(width) }
         Text(title, fontFamily = Display, fontSize = 17.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = if (hot) Palette.accent else Palette.ink, modifier = Modifier.padding(top = 10.dp))
         Text(subtitle, color = Palette.ink2, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -195,7 +199,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () ->
 fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved: Boolean = false, uncopied: Boolean = false, extra: @Composable (close: () -> Unit) -> Unit = {}, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp),
+        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).press(onClick = onClick).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (number != null) Text(number.toString(), fontFamily = Display, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = Palette.ink.copy(alpha = 0.4f), fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(36.dp))
@@ -209,7 +213,7 @@ fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved:
         }
         TimeText(clock(s.durationSec * 1000), Palette.ink2, 13.sp)
         Box {
-            Box(Modifier.size(32.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.More, "More", Modifier.size(20.dp), tint = Palette.ink2) }
+            Box(Modifier.size(32.dp).clip(CircleShape).press { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.More, "More", Modifier.size(20.dp), tint = Palette.ink2) }
             if (menu) SongMenu(services, s, { menu = false }, extra)
         }
     }
@@ -472,3 +476,23 @@ fun rememberSlow(loading: Boolean, afterMs: Long = 8_000): Boolean {
 }
 
 const val SLOW_TEXT = "Connection is slow"
+
+/**
+ * Anything you can click: the hand cursor, a light tint under the mouse and a darker one while pressed. A place with its
+ * own hover look (a cover that lifts, a nav underline) passes [tint] false and keeps only the hand.
+ */
+fun Modifier.press(
+    src: MutableInteractionSource? = null, enabled: Boolean = true, role: androidx.compose.ui.semantics.Role? = null, tint: Boolean = true,
+    shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape, onClick: () -> Unit,
+): Modifier = composed {
+    val s = src ?: remember { MutableInteractionSource() }
+    val hovered by s.collectIsHoveredAsState()
+    val pressed by s.collectIsPressedAsState()
+    Modifier
+        .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
+        .then(if (tint && enabled) Modifier.background(pressTint(hovered, pressed), shape) else Modifier)
+        .hoverable(s, enabled)
+        .clickable(s, null, enabled, role = role, onClick = onClick)
+}
+
+internal fun pressTint(hovered: Boolean, pressed: Boolean): Color = Palette.ink.copy(alpha = if (pressed) 0.10f else if (hovered) 0.055f else 0f)

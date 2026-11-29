@@ -8,7 +8,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -137,7 +136,7 @@ fun RadioCard(services: Services, modifier: Modifier = Modifier, glass: Boolean 
     Column(
         modifier.clip(shape)
             .then(if (glass) Modifier.frosted(0.5f).border(1.dp, Color.White.copy(alpha = 0.1f), shape) else Modifier.background(Palette.ink.copy(alpha = 0.05f)))
-            .clickable(onClick = onOpen),
+            .press(onClick = onOpen),
     ) {
         // a hand-drawn line along the top: nearly flat at rest, a wave that runs while a station plays
         Canvas(Modifier.fillMaxWidth().height(26.dp)) {
@@ -205,7 +204,7 @@ fun RadioPage(services: Services, onBack: () -> Unit, modifier: Modifier = Modif
 
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
         item {
-            Text("‹ Home", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+            Text("‹ Home", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
             Kicker("Live stations and nonstop music", Modifier.padding(top = 14.dp))
             Text("Radio", fontFamily = Heading, fontSize = 44.sp, letterSpacing = (-1).sp, color = Palette.ink, modifier = Modifier.padding(top = 6.dp))
         }
@@ -216,7 +215,7 @@ fun RadioPage(services: Services, onBack: () -> Unit, modifier: Modifier = Modif
                 if (!forYou.isNullOrEmpty()) item {
                     Box(
                         Modifier.width(190.dp).height(104.dp).clip(RoundedCornerShape(16.dp)).background(Palette.accent).drawBehind { moodArt { you() } }
-                            .clickable { services.player.playList(forYou, 0, "Made for you") }.padding(16.dp),
+                            .press { services.player.playList(forYou, 0, "Made for you") }.padding(16.dp),
                         Alignment.BottomStart,
                     ) { Text("Made for you", fontFamily = Heading, fontSize = 20.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
@@ -273,7 +272,7 @@ private fun StationCard(s: RadioStation, playing: Boolean, onClick: () -> Unit) 
     val src = remember { MutableInteractionSource() }
     val hot by src.collectIsHoveredAsState()
     val lift by animateFloatAsState(if (hot) 1.04f else 1f, tween(200))
-    Column(Modifier.width(140.dp).hoverable(src).clickable(src, null, onClick = onClick), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.width(140.dp).press(src, tint = false, onClick = onClick), Arrangement.spacedBy(8.dp)) {
         StationCover(s.name, s.logo, 140.dp, RoundedCornerShape(12.dp), Modifier.graphicsLayer { scaleX = lift; scaleY = lift })
         Text(s.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (playing) Palette.accent else Palette.ink)
     }
@@ -282,7 +281,7 @@ private fun StationCard(s: RadioStation, playing: Boolean, onClick: () -> Unit) 
 @Composable
 private fun StationRow(s: RadioStation, playing: Boolean, starred: Boolean, onPlay: () -> Unit, onStar: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onPlay).padding(horizontal = 10.dp),
+        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).press(onClick = onPlay).padding(horizontal = 10.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         StationCover(s.name, s.logo, 46.dp, RoundedCornerShape(8.dp))
@@ -299,7 +298,7 @@ private fun StationRow(s: RadioStation, playing: Boolean, starred: Boolean, onPl
 fun StarButton(starred: Boolean, name: String, onClick: () -> Unit) = Tip(if (starred) "Remove from Your stations" else "Add to Your stations") {
     Icon(
         if (starred) Icons.Star else Icons.StarOutline, if (starred) "Remove $name from Your stations" else "Add $name to Your stations",
-        Modifier.size(38.dp).clip(CircleShape).clickable(onClick = onClick).padding(8.dp), tint = if (starred) Palette.accent else Palette.ink2,
+        Modifier.size(38.dp).clip(CircleShape).press(onClick = onClick).padding(8.dp), tint = if (starred) Palette.accent else Palette.ink2,
     )
 }
 
@@ -307,7 +306,7 @@ fun StarButton(starred: Boolean, name: String, onClick: () -> Unit) = Tip(if (st
 @Composable
 private fun FilterChip(text: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.height(36.dp).clip(CircleShape).background(if (on) Palette.accent.copy(alpha = .18f) else Palette.ink.copy(alpha = .06f)).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.height(36.dp).clip(CircleShape).background(if (on) Palette.accent.copy(alpha = .18f) else Palette.ink.copy(alpha = .06f)).press(onClick = onClick).padding(horizontal = 16.dp),
         Alignment.Center,
     ) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Palette.accent else Palette.ink, maxLines = 1) }
 }

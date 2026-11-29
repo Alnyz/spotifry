@@ -1,7 +1,6 @@
 package com.spotifry.desktop
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -94,7 +93,7 @@ internal suspend fun moodLists(source: MusicSource, mood: Mood, enough: Int = 10
 @Composable
 fun MoodTile(mood: Mood, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier.height(104.dp).clip(RoundedCornerShape(16.dp)).background(mood.color).drawBehind { moodArt(mood.art) }.clickable(onClick = onOpen).padding(16.dp),
+        modifier.height(104.dp).clip(RoundedCornerShape(16.dp)).background(mood.color).drawBehind { moodArt(mood.art) }.press(onClick = onOpen).padding(16.dp),
         contentAlignment = Alignment.BottomStart,
     ) { Text(mood.name, fontFamily = Heading, fontSize = 20.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
@@ -116,7 +115,7 @@ fun MoodPage(services: Services, mood: Mood, onBack: () -> Unit, open: (PageLink
     LazyVerticalGrid(GridCells.Adaptive(190.dp), modifier, horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text("‹ Search", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+                Text("‹ Search", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
                 Kicker("Moods and genres", Modifier.padding(top = 14.dp))
                 Text(mood.name, fontFamily = Heading, fontSize = 44.sp, letterSpacing = (-1).sp, color = Palette.ink, modifier = Modifier.padding(top = 6.dp))
                 Text(mood.line, color = Palette.ink2, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
@@ -158,7 +157,7 @@ fun PageView(services: Services, link: PageLink, backLabel: String, onBack: () -
     LazyVerticalGrid(GridCells.Adaptive(190.dp), modifier, horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(0.dp), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text("‹ $backLabel", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+                Text("‹ $backLabel", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
                 Row(Modifier.padding(top = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
                     Cover(content?.thumbnailUrl ?: link.thumbnailUrl, 200.dp, if (artist) CircleShape else RoundedCornerShape(18.dp), large = true)
                     Column(Modifier.weight(1f)) {
@@ -199,7 +198,7 @@ fun PageView(services: Services, link: PageLink, backLabel: String, onBack: () -
                     item(span = { GridItemSpan(maxLineSpan) }, key = "song-$i-${s.id}") { SongLine(services, i + 1, s, state.current?.id == s.id) { services.player.playList(songs, i, from) } }
                 }
                 if (artist && !all && songs.size > shown.size) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("Show all ${songs.size}", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { all = true }.padding(horizontal = 10.dp, vertical = 8.dp))
+                    Text("Show all ${songs.size}", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).press { all = true }.padding(horizontal = 10.dp, vertical = 8.dp))
                 }
                 val albums = content?.albums.orEmpty()
                 if (albums.isNotEmpty()) {

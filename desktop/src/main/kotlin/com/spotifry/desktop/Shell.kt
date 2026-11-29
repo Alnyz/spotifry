@@ -10,7 +10,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.shape.CircleShape
@@ -69,14 +68,14 @@ fun TopBar(
         // a newer version out: a small accent pill by the gear, which downloads and installs it (or opens its page where it can't)
         if (update != null) Tip("Spotifry ${update.version} is out.") {
             Row(
-                Modifier.height(38.dp).clip(CircleShape).background(Palette.accent).clickable(onClick = onUpdate).padding(horizontal = if (tight) 11.dp else 14.dp),
+                Modifier.height(38.dp).clip(CircleShape).background(Palette.accent).press(onClick = onUpdate).padding(horizontal = if (tight) 11.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Download, "Update", Modifier.size(16.dp), tint = Color.White)
                 if (!tight) Text(updateLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
-        Box(Modifier.size(38.dp).clip(CircleShape).glassFill().clickable(onClick = onSettings), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(38.dp).clip(CircleShape).glassFill().press(onClick = onSettings), contentAlignment = Alignment.Center) {
             Icon(Icons.Settings, "Settings", Modifier.size(22.dp), tint = if (settingsOn) Palette.accent else Palette.ink.copy(alpha = 0.85f))
         }
     }
@@ -96,7 +95,7 @@ private fun TabPill(tab: Tab, on: Boolean, onClick: () -> Unit) {
     val ink by animateColorAsState(if (on) Palette.accent else if (hot) Palette.ink else Palette.ink.copy(alpha = 0.7f), tween(180))
     val fill by animateColorAsState(if (on) Palette.accent.copy(alpha = 0.16f) else if (hot) Palette.ink.copy(alpha = 0.06f) else Color.Transparent, tween(180))
     Row(
-        Modifier.height(40.dp).clip(CircleShape).background(fill).hoverable(src).clickable(src, null, onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.height(40.dp).clip(CircleShape).background(fill).press(src, tint = false, onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(tab.icon, null, Modifier.size(18.dp), tint = ink)
@@ -111,7 +110,7 @@ fun HoverTab(text: String, on: Boolean, size: androidx.compose.ui.unit.TextUnit,
     val hot by src.collectIsHoveredAsState()
     val ink by animateColorAsState(if (on || hot) Palette.ink else Palette.ink.copy(alpha = 0.62f), tween(180))
     val line by animateColorAsState(if (on) Palette.accent else if (hot) Palette.ink.copy(alpha = 0.35f) else Color.Transparent, tween(180))
-    Column(Modifier.width(IntrinsicSize.Max).hoverable(src).clickable(src, null, onClick = onClick).padding(vertical = 6.dp)) {
+    Column(Modifier.width(IntrinsicSize.Max).press(src, tint = false, onClick = onClick).padding(vertical = 6.dp)) {
         Text(text, fontSize = size, letterSpacing = spacing, color = ink, maxLines = 1)
         Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(1.5.dp).background(line))
     }

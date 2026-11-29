@@ -3,7 +3,6 @@ package com.spotifry.desktop
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -53,7 +52,7 @@ fun ChangeCoverDialog(hasCustom: Boolean, canPickSong: Boolean, onPicture: () ->
 private fun CoverChoice(icon: ImageVector, title: String, sub: String, enabled: Boolean, onClick: () -> Unit) {
     val ink = if (enabled) Palette.ink else Palette.ink2.copy(alpha = .5f)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).press(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = ink)
@@ -75,7 +74,7 @@ fun SongCoverDialog(songs: List<SongEntity>, onPick: (SongEntity) -> Unit, onDis
             LazyVerticalGrid(GridCells.Fixed(4), Modifier.width(460.dp).heightIn(max = 420.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(songs, key = { it.id }) { s ->
                     val on = s.id == chosen
-                    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).clickable { chosen = s.id }.then(if (on) Modifier.border(3.dp, Palette.accent, RoundedCornerShape(10.dp)) else Modifier)) {
+                    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).press { chosen = s.id }.then(if (on) Modifier.border(3.dp, Palette.accent, RoundedCornerShape(10.dp)) else Modifier)) {
                         CoverFill(s.thumbnailUrl ?: s.thumbPath, Modifier.fillMaxSize())
                         if (on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(CircleShape).background(Palette.accent), Alignment.Center) {
                             Icon(Icons.Check, null, Modifier.size(15.dp), tint = Palette.onAccent)

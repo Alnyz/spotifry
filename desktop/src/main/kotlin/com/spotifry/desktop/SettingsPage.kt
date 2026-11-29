@@ -2,7 +2,6 @@ package com.spotifry.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -158,7 +157,7 @@ private fun GroupItem(g: SettingsGroup, summary: String, selected: Boolean, sele
                     else -> false
                 }
             }
-            .hoverable(src).clickable(src, null, onClick = onPick).padding(horizontal = 14.dp, vertical = 10.dp),
+            .press(src, tint = false, onClick = onPick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Icon(g.icon, null, Modifier.size(20.dp), tint = if (selected) Palette.accent else Palette.ink2)
@@ -182,7 +181,7 @@ private fun Detail(group: SettingsGroup, back: (() -> Unit)?, modifier: Modifier
         if (back != null) {
             val src = remember { MutableInteractionSource() }
             val shape = RoundedCornerShape(8.dp)
-            Row(Modifier.padding(bottom = 10.dp).clip(shape).keyRing(src, shape).clickable(src, null, onClick = back).padding(end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(bottom = 10.dp).clip(shape).keyRing(src, shape).press(src, onClick = back).padding(end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Back, null, Modifier.size(22.dp), tint = Palette.accent)
                 Text("Back", color = Palette.accent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }

@@ -6,7 +6,6 @@ package com.spotifry.desktop
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -97,14 +96,14 @@ fun EqualizerPage(services: Services, onBack: () -> Unit, modifier: Modifier = M
 
     LazyColumn(modifier.widthIn(max = 900.dp)) {
         item {
-            Text("‹ Settings", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+            Text("‹ Settings", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
         }
         item {
             PageHeader("Equalizer & tuning", if (on) "On · ${preset?.removePrefix(AUTOEQ_PREFIX) ?: "Custom"}" else if (!tune.neutral) "Off · Tuning still works" else "Off") {
                 // hear the music without the equalizer and the tuning; "Original" and filled while it is on
                 Tip("Hear the music without your changes") { Pill(if (compare) "Original" else "Compare", accent = compare) { settings.setCompare(!compare) } }
                 Pill("Reset") { settings.setEq("Flat", List(EQ_BANDS) { 0 }) }
-                Box(Modifier.align(androidx.compose.ui.Alignment.CenterVertically).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { settings.setEqOn(!on) }) { OnOffSwitch(on) }
+                Box(Modifier.align(androidx.compose.ui.Alignment.CenterVertically).press() { settings.setEqOn(!on) }) { OnOffSwitch(on) }
             }
         }
         item { SoundSetCard(settings, services.output.collectAsState().value) }
@@ -148,7 +147,7 @@ private fun SoundSetCard(settings: Settings, output: SoundOutput?) {
     val now = if (output.headphones) Settings.HEADPHONES else Settings.SPEAKER
     Column(Modifier.padding(top = 20.dp).fillMaxWidth().stage().padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
-            Modifier.fillMaxWidth().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { settings.setPerDevice(!on, now) },
+            Modifier.fillMaxWidth().press() { settings.setPerDevice(!on, now) },
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -203,7 +202,7 @@ private fun Tuning(settings: Settings) {
         TuneSlider("Gain", tuneDb(t.gainDb), t.gainDb != 0, t.gainDb.toFloat(), -15f..15f, 0f, Fill.CENTRE,
             { settings.setTune(t.copy(gainDb = it.roundToInt()), false) }, save)
         Row(
-            Modifier.fillMaxWidth().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { settings.setTune(t.copy(limiter = !t.limiter)) }.padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().press() { settings.setTune(t.copy(limiter = !t.limiter)) }.padding(vertical = 8.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -483,8 +482,8 @@ private fun BandEditor(band: Int, mb: Int, bands: EqShape, step: (Int) -> Unit, 
     Column(Modifier.padding(top = 16.dp).fillMaxWidth().stage().padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Band ${band + 1} of $EQ_BANDS", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Palette.ink)
-            Text("‹", fontSize = 22.sp, color = if (band > 0) Palette.ink else Palette.ink2.copy(alpha = .4f), modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = band > 0) { step(-1) }.padding(horizontal = 12.dp, vertical = 2.dp))
-            Text("›", fontSize = 22.sp, color = if (band < EQ_BANDS - 1) Palette.ink else Palette.ink2.copy(alpha = .4f), modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = band < EQ_BANDS - 1) { step(1) }.padding(horizontal = 12.dp, vertical = 2.dp))
+            Text("‹", fontSize = 22.sp, color = if (band > 0) Palette.ink else Palette.ink2.copy(alpha = .4f), modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(enabled = band > 0) { step(-1) }.padding(horizontal = 12.dp, vertical = 2.dp))
+            Text("›", fontSize = 22.sp, color = if (band < EQ_BANDS - 1) Palette.ink else Palette.ink2.copy(alpha = .4f), modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(enabled = band < EQ_BANDS - 1) { step(1) }.padding(horizontal = 12.dp, vertical = 2.dp))
         }
         BandSlider("Frequency", hzText(bands.hz[band].roundToInt()), "Which part of the sound this band changes.", eqHzPos(bands.hz[band]), 0f..1f, { move(bands.with(band, hz = eqHzAt(it))) }, done)
         BandSlider("Level", "${dbText(mb)} dB", null, mb / 100f, -EQ_MAX_MB / 100f..EQ_MAX_MB / 100f, { set(listOf(band to ((it * 100 / STEP_MB).roundToInt() * STEP_MB).coerceIn(-EQ_MAX_MB, EQ_MAX_MB))) }, done)
@@ -604,7 +603,7 @@ private fun Headphone(settings: Settings, source: AutoEqSource, preset: String?,
                 if (results.isEmpty() && found?.first == query) Text("No headphone with that name in the list.", color = Palette.ink2, fontSize = 14.sp)
                 results.take(MAX_RESULTS).forEach { e ->
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = step !is Step.Fitting) { pick(e) }.padding(horizontal = 8.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).press(enabled = step !is Step.Fitting) { pick(e) }.padding(horizontal = 8.dp, vertical = 8.dp),
                     ) {
                         Text(e.name, color = Palette.ink, fontSize = 15.sp)
                         Text(e.sourceLabel, color = Palette.ink2, fontSize = 13.sp)

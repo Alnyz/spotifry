@@ -1,7 +1,6 @@
 package com.spotifry.desktop
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -70,7 +69,7 @@ fun ArtistPicker(services: Services, firstLaunch: Boolean, onDone: () -> Unit, m
 
     LazyColumn(modifier.widthIn(max = 900.dp)) {
         if (!firstLaunch) item {
-            Text("‹ Home", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onDone() }.padding(vertical = 6.dp, horizontal = 4.dp))
+            Text("‹ Home", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press { onDone() }.padding(vertical = 6.dp, horizontal = 4.dp))
         }
         item {
             PageHeader(if (firstLaunch) "Pick your artists" else "Your artists", if (firstLaunch) "Pick at least $MIN_ARTISTS. Home is made from them, and you can change them later." else "Home shows these, and a few songs from each.") {
@@ -116,7 +115,7 @@ fun ArtistPicker(services: Services, firstLaunch: Boolean, onDone: () -> Unit, m
 /** A round artist you can tick: a ring in the accent colour around the picture when picked. */
 @Composable
 private fun PickCircle(a: PickedArtist, on: Boolean, onClick: () -> Unit) {
-    Column(Modifier.width(120.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.width(120.dp).clip(RoundedCornerShape(12.dp)).press(onClick = onClick).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(108.dp).then(if (on) Modifier.border(3.dp, Palette.accent, CircleShape) else Modifier).padding(if (on) 5.dp else 2.dp), Alignment.Center) {
             Box(Modifier.alpha(if (on) 1f else .8f)) { Cover(a.thumbnailUrl, if (on) 90.dp else 100.dp, CircleShape) }
         }

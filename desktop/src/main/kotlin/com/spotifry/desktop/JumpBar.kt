@@ -4,7 +4,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -126,7 +125,7 @@ fun JumpBar(
                     val tint = if (on) Palette.accent else Palette.ink
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) Palette.accent.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .clickable { item.run() }.padding(horizontal = 8.dp, vertical = 6.dp),
+                            .press { item.run() }.padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (item.cover != null) Cover(item.cover.ifEmpty { null }, 34.dp, RoundedCornerShape(8.dp))

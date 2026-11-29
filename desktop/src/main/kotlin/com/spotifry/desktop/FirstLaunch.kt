@@ -2,7 +2,6 @@ package com.spotifry.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -58,7 +57,7 @@ fun FirstLaunch(services: Services, flow: BackupFlow, onDone: () -> Unit) {
 private fun Choice(title: String, text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, primary: Boolean, onClick: () -> Unit) {
     Column(
         Modifier.width(330.dp).clip(RoundedCornerShape(22.dp)).background(if (primary) Palette.accent.copy(alpha = 0.12f) else Palette.ink.copy(alpha = 0.05f))
-            .border(1.dp, if (primary) Palette.accent.copy(alpha = 0.5f) else Palette.ink.copy(alpha = 0.12f), RoundedCornerShape(22.dp)).clickable(onClick = onClick).padding(26.dp),
+            .border(1.dp, if (primary) Palette.accent.copy(alpha = 0.5f) else Palette.ink.copy(alpha = 0.12f), RoundedCornerShape(22.dp)).press(onClick = onClick).padding(26.dp),
     ) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Palette.high), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(24.dp), tint = Palette.accent) }
         Text(title, fontFamily = Heading, fontSize = 22.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))

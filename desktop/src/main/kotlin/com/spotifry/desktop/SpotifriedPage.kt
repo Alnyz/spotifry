@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -210,7 +209,7 @@ fun SpotifriedPage(services: Services, onBack: () -> Unit, modifier: Modifier = 
             .pointerInput(Unit) { awaitPointerEventScope { while (true) { if (awaitPointerEvent().type == PointerEventType.Press) focus.requestFocus() } } },
     ) {
         LaunchedEffect(Unit) { focus.requestFocus() }
-        Text("‹ Your rotation", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+        Text("‹ Your rotation", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
         val state = loaded ?: return@Column
         Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -312,7 +311,7 @@ private fun NotEnough(more: Int?) = Column(Modifier.fillMaxSize().padding(horizo
 @Composable
 private fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(52.dp).clip(CircleShape).background(Palette.ink.copy(alpha = if (on) .1f else .04f)).clickable(enabled = on, onClick = onClick),
+        Modifier.size(52.dp).clip(CircleShape).background(Palette.ink.copy(alpha = if (on) .1f else .04f)).press(enabled = on, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(22.dp), tint = Palette.ink.copy(alpha = if (on) 1f else .3f)) }
 }

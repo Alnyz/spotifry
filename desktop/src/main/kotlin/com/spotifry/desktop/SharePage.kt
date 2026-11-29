@@ -2,7 +2,6 @@ package com.spotifry.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -240,7 +239,7 @@ fun ShareDialog(services: Services, onPicture: (ShareTarget) -> Unit) {
 @Composable
 private fun Option(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(enabled, onClick = onClick).padding(8.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).press(enabled = enabled, onClick = onClick).padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Palette.high), Alignment.Center) {
@@ -292,7 +291,7 @@ fun PicturePage(services: Services, t: ShareTarget, onBack: () -> Unit, modifier
     }
 
     Column(modifier) {
-        Text("‹ Back", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+        Text("‹ Back", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
         Row(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp, bottom = 16.dp + LocalBottomInset.current), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             // the picture itself at 360 dp wide, scaled to the room
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
@@ -319,7 +318,7 @@ fun PicturePage(services: Services, t: ShareTarget, onBack: () -> Unit, modifier
                         val swatch = cardInk(b, tint, Palette.accentChoice.dark)
                         val on = b == bg
                         // no hover shade: the ring already shows the choice
-                        Column(Modifier.weight(1f).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { bg = b }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(1f).press() { bg = b }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
                                 Modifier.fillMaxWidth().height(40.dp).border(2.dp, if (on) Palette.accent else Color.Transparent, RoundedCornerShape(12.dp))
                                     .padding(if (on) 4.dp else 0.dp).clip(RoundedCornerShape(if (on) 8.dp else 12.dp)).background(Brush.verticalGradient(listOf(swatch.top, swatch.bottom))),
@@ -338,7 +337,7 @@ fun PicturePage(services: Services, t: ShareTarget, onBack: () -> Unit, modifier
                             Text(
                                 l ?: "No line, just the cover", color = if (on) Palette.accent else if (l == null) Palette.ink2 else Palette.ink,
                                 fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                                modifier = Modifier.fillMaxWidth().background(if (on) Palette.accent.copy(alpha = .12f) else Color.Transparent).clickable { line = l }.padding(horizontal = 14.dp, vertical = 9.dp),
+                                modifier = Modifier.fillMaxWidth().background(if (on) Palette.accent.copy(alpha = .12f) else Color.Transparent).press { line = l }.padding(horizontal = 14.dp, vertical = 9.dp),
                             )
                         }
                     }

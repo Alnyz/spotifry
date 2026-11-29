@@ -4,7 +4,6 @@ package com.spotifry.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +50,9 @@ fun MusicBotPage(services: Services, onBack: () -> Unit, modifier: Modifier = Mo
     val on by lib.discordBot.collectAsState()
     val status by bot.status.collectAsState()
     val servers by bot.servers.collectAsState()
+    // the rules are read here and handed down: a part that read them itself wouldn't redraw when they change
     bot.rules.changes.collectAsState().value
+    val rulesOf = servers.associate { it.id to bot.rules.get(it.id) }
     // the place changes only with the status, so the status is what redraws it
     val place = remember(status) { bot.place }
     var picked by remember { mutableStateOf<String?>(null) }
@@ -60,12 +61,12 @@ fun MusicBotPage(services: Services, onBack: () -> Unit, modifier: Modifier = Mo
     val scope = rememberCoroutineScope()
     fun voice(run: () -> String?) { scope.launch(Dispatchers.IO) { problem = run() } }
 
-    Column(modifier.widthIn(max = 760.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp + LocalBottomInset.current)) {
+    val top: @Composable ColumnScope.() -> Unit = {
         Text("‹ Settings", color = Palette.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Music bot", fontFamily = Heading, fontSize = 30.sp, letterSpacing = (-0.5).sp, color = Palette.ink, modifier = Modifier.weight(1f))
-            Box(Modifier.clickable(remember { MutableInteractionSource() }, null) { lib.setDiscordBot(!on) }) { OnOffSwitch(on) }
+            Box(Modifier.press() { lib.setDiscordBot(!on) }) { OnOffSwitch(on) }
         }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val dot = when (status) { is BotStatus.Online, is BotStatus.InVoice -> Color(0xFF3BA55C); is BotStatus.Failed -> Palette.danger; else -> Palette.ink2.copy(alpha = 0.5f) }
@@ -76,34 +77,44 @@ fun MusicBotPage(services: Services, onBack: () -> Unit, modifier: Modifier = Mo
 
         if (place == null && status is BotStatus.Online && servers.isNotEmpty()) Section("Join a voice channel") {
             servers.forEach { s ->
-                joinable(bot, s).forEach { ch ->
+                joinable(s, rulesOf[s.id] ?: ServerRules()).forEach { ch ->
                     Item(ch.name, if (servers.size > 1) s.name else null, onClick = { voice { bot.joinQuietly(s.id, ch.id) } }) { Action("Join") }
                 }
             }
         }
-        if (place != null) InVoice(services, bot, place, servers.firstOrNull { it.id == place.serverId }) { voice(it) }
-
+        if (place != null) InVoice(services, bot, place, servers.firstOrNull { it.id == place.serverId }, rulesOf[place.serverId] ?: ServerRules()) { voice(it) }
+    }
+    val rules: @Composable ColumnScope.() -> Unit = {
         if (server != null) {
             if (servers.size >= 2) FlowRow(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 servers.forEach { s -> Chip(s.name, s.id == server.id) { picked = s.id } }
             }
             key(server.id) {
-                WhoCanDoWhat(bot, server, status)
-                WhereItAnswers(bot, server)
+                val r = rulesOf[server.id] ?: ServerRules()
+                WhoCanDoWhat(bot, server, r, status)
+                WhereItAnswers(bot, server, r)
             }
         }
-        Setup(bot, lib)
+    }
+    val bottom = Modifier.padding(bottom = 24.dp + LocalBottomInset.current)
+    BoxWithConstraints(modifier) {
+        // a wide window: the bot and its setup on the left, its rules on the right
+        if (maxWidth >= 1180.dp) Row(Modifier.verticalScroll(rememberScrollState()).then(bottom)) {
+            Column(Modifier.weight(1f)) { top(); Setup(bot, lib) }
+            Spacer(Modifier.width(56.dp))
+            Column(Modifier.weight(1f).padding(top = 40.dp)) { rules() }
+        } else Column(Modifier.widthIn(max = 760.dp).verticalScroll(rememberScrollState()).then(bottom)) { top(); rules(); Setup(bot, lib) }
     }
 }
 
 /** The voice channels the bot may be brought into: with "Only these" voice channels, only those. */
-private fun joinable(bot: DiscordBot, s: BotServer): List<Named> {
-    val only = bot.rules.get(s.id).onlyChannels?.map { it.id }?.toSet() ?: return s.voice
+private fun joinable(s: BotServer, rules: ServerRules): List<Named> {
+    val only = rules.onlyChannels?.map { it.id }?.toSet() ?: return s.voice
     return s.voice.filter { it.id in only }.ifEmpty { s.voice }
 }
 
 @Composable
-private fun InVoice(services: Services, bot: DiscordBot, place: BotPlace, server: BotServer?, voice: (() -> String?) -> Unit) {
+private fun InVoice(services: Services, bot: DiscordBot, place: BotPlace, server: BotServer?, rules: ServerRules, voice: (() -> String?) -> Unit) {
     val status by bot.status.collectAsState()
     val listeners by produceState(emptyList<BotMember>(), status) { value = withContext(Dispatchers.IO) { runCatching { bot.listeners() }.getOrDefault(emptyList()) } }
     val ps by services.player.state.collectAsState()
@@ -123,22 +134,23 @@ private fun InVoice(services: Services, bot: DiscordBot, place: BotPlace, server
                 }
             }
         }
-        CardRow {
+        // narrow (a column of the wide layout): Move to drops under the buttons
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Pill(if (ps.isPlaying) "Pause" else "Play", if (ps.isPlaying) Icons.Pause else Icons.Play) { services.player.toggle() }
             Pill("Skip", Icons.Next) { services.player.next() }
             Box(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, Palette.danger.copy(alpha = 0.5f), RoundedCornerShape(22.dp))
-                .clickable { bot.leaveVoice() }.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                .press { bot.leaveVoice() }.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
                 Text("Leave channel", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Palette.danger)
             }
-            Spacer(Modifier.weight(1f))
-            val others = server?.let { joinable(bot, it) }.orEmpty().filter { it.id != place.channelId }
-            if (others.isNotEmpty()) {
+            val others = server?.let { joinable(it, rules) }.orEmpty().filter { it.id != place.channelId }
+            if (others.isNotEmpty()) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 Text("Move to", color = Palette.ink2, fontSize = 13.sp)
                 var open by remember { mutableStateOf(false) }
                 Box {
-                    Row(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(Palette.high).clickable { open = true }.padding(horizontal = 14.dp),
+                    Row(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(Palette.high).press { open = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Another channel", color = Palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Another channel", color = Palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, softWrap = false)
                         Icon(Icons.Chevron, null, Modifier.size(18.dp), tint = Palette.ink2)
                     }
                     DropdownMenu(open, { open = false }, containerColor = Palette.surface) {
@@ -147,6 +159,7 @@ private fun InVoice(services: Services, bot: DiscordBot, place: BotPlace, server
                 }
             }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.line))
     }
 }
 
@@ -176,18 +189,26 @@ private fun CardRow(content: @Composable RowScope.() -> Unit) {
 }
 
 @Composable
-private fun WhoCanDoWhat(bot: DiscordBot, server: BotServer, status: BotStatus) {
-    val rules = bot.rules.get(server.id)
+private fun WhoCanDoWhat(bot: DiscordBot, server: BotServer, rules: ServerRules, status: BotStatus) {
     fun save(r: ServerRules) = bot.rules.set(server.id, r)
     var picking by remember { mutableStateOf(false) }
     val links = androidx.compose.ui.platform.LocalUriHandler.current
     Section("Who can do what") {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Rights(Modifier.weight(1f), Icons.Headphones, "Everyone in the voice channel", "Friends can still pick the music.",
-                listOf("Add songs" to "/play", "See the queue" to "/queue", "See what's playing" to "/nowplaying"))
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Palette.line))
-            Rights(Modifier.weight(1f), Icons.Star, "DJs only", "What could ruin it for everyone.",
-                listOf("Skip" to "/skip", "Pause and resume" to "/pause", "Play a playlist · replaces the queue" to "/playlist", "Make the bot leave" to "/leave"))
+        val everyone = @Composable { m: Modifier -> Rights(m, Icons.Headphones, "Everyone in the voice channel", "Friends can still pick the music.",
+                listOf("Add songs" to "/play", "See the queue" to "/queue", "See what's playing" to "/nowplaying")) }
+        val djs = @Composable { m: Modifier -> Rights(m, Icons.Star, "DJs only", "What could ruin it for everyone.",
+                listOf("Skip" to "/skip", "Pause and resume" to "/pause", "Play a playlist · replaces the queue" to "/playlist", "Make the bot leave" to "/leave")) }
+        // side by side when there's room, else one over the other (a column of the wide layout)
+        BoxWithConstraints {
+            if (maxWidth >= 640.dp) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                everyone(Modifier.weight(1f))
+                Box(Modifier.width(1.dp).fillMaxHeight().background(Palette.line))
+                djs(Modifier.weight(1f))
+            } else Column {
+                everyone(Modifier.fillMaxWidth())
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.line))
+                djs(Modifier.fillMaxWidth())
+            }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.line))
         Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -203,9 +224,9 @@ private fun WhoCanDoWhat(bot: DiscordBot, server: BotServer, status: BotStatus) 
             if (!bot.membersIntent) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("To pick anyone in the server, turn on Server Members Intent for your bot.", color = Palette.ink2, fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
                 if (SETUP_GUIDE_URL.isNotEmpty()) Text("Setup guide", color = Palette.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { runCatching { links.openUri(SETUP_GUIDE_URL) } })
+                    modifier = Modifier.press { runCatching { links.openUri(SETUP_GUIDE_URL) } })
             }
-            if (picking) DjPicker(bot, server, rules, ::save) { picking = false }
+            if (picking) DjPicker(bot, server, rules, bot.membersIntent, ::save) { picking = false }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.line))
         RefusalPreview((status as? BotStatus.Online)?.name ?: (status as? BotStatus.InVoice)?.name ?: "Your bot")
@@ -225,9 +246,9 @@ private fun Rights(modifier: Modifier, icon: ImageVector, title: String, subtitl
             Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 val (main, note) = what.split(" · ").let { it[0] to it.getOrNull(1) }
                 Text(main, color = Palette.ink, fontSize = 14.sp)
-                if (note != null) Text("  · $note", color = Palette.ink2, fontSize = 12.sp)
-                Spacer(Modifier.weight(1f))
-                Text(cmd, color = Palette.ink2, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Palette.high).padding(horizontal = 6.dp, vertical = 2.dp))
+                // the note gives way first; the command never wraps
+                Text(note?.let { "  · $it" } ?: "", color = Palette.ink2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(cmd, color = Palette.ink2, fontSize = 12.sp, softWrap = false, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Palette.high).padding(horizontal = 6.dp, vertical = 2.dp))
             }
         }
     }
@@ -243,7 +264,7 @@ private fun RuleChip(text: String, icon: ImageVector? = null, person: Named? = n
         if (person != null) Face(BotMember(person.id, person.name, null), 26.dp)
         Text(text, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         if (gone) Text("gone", color = Palette.ink2.copy(alpha = 0.6f), fontSize = 12.sp)
-        if (!fixed) Box(Modifier.size(24.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
+        if (!fixed) Box(Modifier.size(24.dp).clip(CircleShape).press(onClick = onRemove), contentAlignment = Alignment.Center) {
             Text("×", color = Palette.ink2, fontSize = 16.sp)
         } else Spacer(Modifier.width(6.dp))
     }
@@ -251,7 +272,7 @@ private fun RuleChip(text: String, icon: ImageVector? = null, person: Named? = n
 
 @Composable
 private fun AddChip(text: String, onClick: () -> Unit) {
-    Row(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).border(1.dp, Palette.ink.copy(alpha = 0.25f), RoundedCornerShape(17.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
+    Row(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).border(1.dp, Palette.ink.copy(alpha = 0.25f), RoundedCornerShape(17.dp)).press(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Plus, null, Modifier.size(16.dp), tint = Palette.ink2)
         Text(text, color = Palette.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -269,7 +290,7 @@ private fun SearchBox(text: String, hint: String, onChange: (String) -> Unit) {
 
 /** Search, then the server's roles, then people: a click makes them a DJ. */
 @Composable
-private fun DjPicker(bot: DiscordBot, server: BotServer, rules: ServerRules, save: (ServerRules) -> Unit, close: () -> Unit) {
+private fun DjPicker(bot: DiscordBot, server: BotServer, rules: ServerRules, everyone: Boolean, save: (ServerRules) -> Unit, close: () -> Unit) {
     var q by remember { mutableStateOf("") }
     val people by produceState(emptyList<BotMember>(), q, server.id) {
         delay(250)
@@ -283,13 +304,15 @@ private fun DjPicker(bot: DiscordBot, server: BotServer, rules: ServerRules, sav
         roles.forEach { r -> PickRow("@" + r.name) { save(rules.copy(djRoles = rules.djRoles + r)); close() } }
         if (folks.isNotEmpty()) Kicker("People", Modifier.padding(top = 8.dp, bottom = 2.dp))
         folks.forEach { p -> PickRow(p.name, p) { save(rules.copy(djPeople = rules.djPeople + Named(p.id, p.name))); close() } }
-        if (roles.isEmpty() && folks.isEmpty()) Text("Nobody found.", color = Palette.ink2, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+        // without the intent Discord only shows who's in voice now, so an empty list needs saying why
+        if (folks.isEmpty() && !everyone) Text("Without Server Members Intent, only people in a voice channel right now show up here.", color = Palette.ink2, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+        else if (roles.isEmpty() && folks.isEmpty()) Text("Nobody found.", color = Palette.ink2, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
     }
 }
 
 @Composable
 private fun PickRow(text: String, who: BotMember? = null, icon: ImageVector? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).press(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (who != null) Face(who, 26.dp)
         if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = Palette.ink2)
@@ -331,8 +354,7 @@ private fun ChatLine(who: BotMember, name: String, bot: Boolean = false, body: @
 }
 
 @Composable
-private fun WhereItAnswers(bot: DiscordBot, server: BotServer) {
-    val rules = bot.rules.get(server.id)
+private fun WhereItAnswers(bot: DiscordBot, server: BotServer, rules: ServerRules) {
     fun save(r: ServerRules) = bot.rules.set(server.id, r)
     val only = rules.onlyChannels
     var picking by remember { mutableStateOf(false) }
@@ -372,7 +394,7 @@ private fun WhereItAnswers(bot: DiscordBot, server: BotServer) {
 
 @Composable
 private fun Segment(text: String, on: Boolean, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) Palette.surface else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) Palette.surface else Color.Transparent).press(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)) {
         Text(text, color = if (on) Palette.ink else Palette.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -394,11 +416,11 @@ private fun Setup(bot: DiscordBot, lib: Library) {
                         textStyle = TextStyle(color = Palette.ink, fontSize = 14.sp), cursorBrush = SolidColor(Palette.accent),
                         modifier = Modifier.fillMaxWidth().onEnter(::save))
                 }
-                Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = ::save).padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Save") }
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = ::save).padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Save") }
             }
         }) else {
             Item("Bot token", "Kept on this computer only, never in backups.") {
-                Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { lib.setDiscordBot(false); bot.tokens.clear(); token = null }.padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Remove", danger = true) }
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).press { lib.setDiscordBot(false); bot.tokens.clear(); token = null }.padding(horizontal = 6.dp, vertical = 8.dp)) { Action("Remove", danger = true) }
             }
             Item("Add the bot to a server", "Opens Discord in your browser, where you pick the server.", onClick = { com.spotifry.desktop.bot.inviteLink(saved)?.let { runCatching { links.openUri(it) } } }) { Action("Open") }
         }

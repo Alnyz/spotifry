@@ -5,7 +5,6 @@ import com.spotifry.music.data.source.isRadio
 import com.spotifry.music.data.source.toStation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,7 +94,7 @@ private fun UpNext(services: Services, state: PlayerUiState, modifier: Modifier)
         if (upcoming.isEmpty()) Text("Nothing after this song.", color = Palette.ink2, fontSize = 13.sp)
         upcoming.forEach { i ->
             val s = state.queue.getOrNull(i) ?: return@forEach
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { services.player.skipTo(i) }.padding(vertical = 5.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).press { services.player.skipTo(i) }.padding(vertical = 5.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Cover(s.thumbnailUrl ?: s.localThumbPath, 32.dp, RoundedCornerShape(6.dp))
                 Column(Modifier.weight(1f)) {
                     Text(s.title, fontFamily = Display, fontSize = 14.sp, maxLines = 1, color = Palette.ink)
@@ -109,7 +108,7 @@ private fun UpNext(services: Services, state: PlayerUiState, modifier: Modifier)
 /** One round icon button in the bar, with its name shown on hover. */
 @Composable
 private fun BarIcon(icon: ImageVector, name: String, tint: Color, pad: Dp = 6.dp, onClick: () -> Unit) =
-    Tip(name) { Icon(icon, name, Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClick).padding(pad), tint = tint) }
+    Tip(name) { Icon(icon, name, Modifier.size(34.dp).clip(CircleShape).press(onClick = onClick).padding(pad), tint = tint) }
 
 /** The player along the bottom: song on the left, controls and seek in the middle, save, more, queue and volume on the right. */
 @Composable
@@ -138,7 +137,7 @@ fun PlayerBar(services: Services, state: PlayerUiState, haze: dev.chrisbanes.haz
                 if (!song.isRadio) BarIcon(if (state.smart) Icons.SmartShuffle else Icons.Shuffle, when { state.smart -> "Smart shuffle on"; state.shuffle -> "Shuffle on"; else -> "Shuffle off" }, if (state.shuffle) Palette.accent else Palette.ink2) { player.cycleShuffle() }
                 if (!song.isRadio) BarIcon(Icons.Prev, "Previous", Palette.ink, 4.dp) { player.previous() }
                 Tip(if (state.wantsPlay) "Pause" else "Play") {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Palette.ink).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Palette.ink).press(onClick = onToggle), contentAlignment = Alignment.Center) {
                         PlayGlyph(state, 26.dp, Palette.bg)
                     }
                 }

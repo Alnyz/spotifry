@@ -3,7 +3,6 @@ package com.spotifry.desktop
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -195,7 +194,7 @@ private fun LyricRow(i: Int, line: LyricLine, focus: State<Float>, pos: State<Lo
                 val s = focusScale(d); scaleX = s; scaleY = s; transformOrigin = TransformOrigin(0f, .5f)
                 renderEffect = if (!reading()) blurOf(blurDp(d) * density) else null
             }
-            .clickable(onClick = onClick),
+            .press(onClick = onClick),
     ) {
         // the text is laid out here, but drawn by hand
         Text(

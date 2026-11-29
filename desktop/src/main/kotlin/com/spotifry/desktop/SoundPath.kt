@@ -2,7 +2,6 @@ package com.spotifry.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -223,7 +222,7 @@ fun SoundPathPanel(services: Services, width: Dp, onClose: () -> Unit, onEqualiz
     Column(modifier.width(width).fillMaxHeight().edgeLine().background(if (Palette.dark) Color.Black.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.45f)).padding(top = 14.dp, start = 24.dp, end = 12.dp)) {
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sound path", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = Palette.ink, modifier = Modifier.weight(1f))
-            Tip("Close") { Box(Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) { Text("×", fontSize = 22.sp, color = Palette.ink2) } }
+            Tip("Close") { Box(Modifier.size(34.dp).clip(CircleShape).press(onClick = onClose), contentAlignment = Alignment.Center) { Text("×", fontSize = 22.sp, color = Palette.ink2) } }
         }
         Text(discordChannel(services)?.let { "Discord · $it: friends hear it there, this computer stays silent." } ?: "Every step from the song to your speakers, live.", fontSize = 13.5.sp, color = Palette.ink2, modifier = Modifier.padding(top = 2.dp, end = 12.dp))
         Column(Modifier.padding(top = 14.dp, end = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.surface).border(1.dp, Palette.line, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -231,7 +230,7 @@ fun SoundPathPanel(services: Services, width: Dp, onClose: () -> Unit, onEqualiz
                 pushStyle(androidx.compose.ui.text.SpanStyle(color = Palette.ink2, fontWeight = FontWeight.SemiBold)); append("Bit-perfect: "); pop()
                 append(soundPathVerdict(m, s, out))
             }, fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 22.sp, color = Palette.ink)
-            if (reason == "the equalizer is on") Text("Open equalizer ›", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.accent, modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onEqualizer))
+            if (reason == "the equalizer is on") Text("Open equalizer ›", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.accent, modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).press(onClick = onEqualizer))
         }
         Column(
             Modifier.padding(top = 12.dp).weight(1f).verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 130.dp)
@@ -273,7 +272,7 @@ private fun PathRowView(r: PathRow) {
             Text(r.detail, fontSize = 13.sp, lineHeight = 18.sp, color = if (r.hot) Palette.accent else Palette.ink2, fontWeight = if (r.hot) FontWeight.SemiBold else null)
         }
         if (r.note != null) Box(
-            Modifier.size(20.dp).clip(CircleShape).border(1.5.dp, if (open) Palette.accent else Palette.ink.copy(alpha = .25f), CircleShape).clickable { open = !open },
+            Modifier.size(20.dp).clip(CircleShape).border(1.5.dp, if (open) Palette.accent else Palette.ink.copy(alpha = .25f), CircleShape).press { open = !open },
             contentAlignment = Alignment.Center,
         ) { Text("i", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = if (open) Palette.accent else Palette.ink2) }
     }

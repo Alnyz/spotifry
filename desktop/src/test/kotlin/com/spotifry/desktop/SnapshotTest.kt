@@ -377,6 +377,7 @@ class SnapshotTest {
         shoot("music-bot-off", Route.MusicBot, library(), height = 1300) { it.discordBot = bot(it, listOf(kitchen)) }
         shoot("music-bot", Route.MusicBot, on, height = 1500) { it.discordBot = bot(it, listOf(kitchen)).online() }
         shoot("music-bot-in-voice", Route.MusicBot, on, height = 1700) { it.discordBot = bot(it, listOf(kitchen)).online().also { b -> b.joinQuietly("srv", "jam") } }
+        shoot("music-bot-wide", Route.MusicBot, on, height = 1080, width = 1920) { it.discordBot = bot(it, listOf(kitchen)).online().also { b -> b.joinQuietly("srv", "jam") } }
         shoot("music-bot-two-servers", Route.MusicBot, on, height = 1700) { it.discordBot = bot(it, listOf(kitchen, kos)).online().also { b -> b.joinQuietly("srv", "jam") } }
         shoot("music-bot-no-intent", Route.MusicBot, on, height = 1500) { it.discordBot = bot(it, listOf(kitchen), intent = false).online() }
         shoot("music-bot-no-token", Route.MusicBot, library(), height = 1000) { it.discordBot = bot(it, listOf(kitchen), token = false) }

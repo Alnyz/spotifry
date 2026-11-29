@@ -5,7 +5,6 @@ import com.spotifry.music.data.lookupArtist
 import com.spotifry.music.data.source.Song
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
@@ -78,7 +77,7 @@ fun RotationPage(services: Services, onBack: () -> Unit, onSpotifried: () -> Uni
     val state by services.player.state.collectAsState()
     val s = stats
     LazyColumn(modifier) {
-        item { Text("‹ Home", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp)) }
+        item { Text("‹ Home", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp)) }
         if (s == null) item { Text("Nothing heard yet. What you play is counted here, only on this computer.", color = Palette.ink2, fontSize = 16.sp, modifier = Modifier.padding(top = 24.dp)) }
         else rotation(services, s, state.isPlaying, state.current?.id, onSpotifried, onArtist)
         item { Spacer(Modifier.height(24.dp + LocalBottomInset.current)) }
@@ -139,7 +138,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.rotation(services: Se
                     Text(f.artist, color = Palette.ink2, fontSize = 13.sp, maxLines = 1)
                     Text(stats.firstAt, color = Palette.ink2, fontSize = 13.sp)
                 }
-                Box(Modifier.size(44.dp).clip(CircleShape).background(Palette.accent).clickable { services.player.playList(listOf(song), 0, "Where it started") }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Palette.accent).press { services.player.playList(listOf(song), 0, "Where it started") }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Play, "Play it again", Modifier.size(22.dp), tint = Palette.onAccent)
                 }
             }
@@ -192,7 +191,7 @@ private fun Tally(p: Period) {
 private fun NumberOne(t: com.spotifry.music.data.TopSong, list: List<Song>, onPlay: () -> Unit) {
     val s = list[0]
     Row(
-        Modifier.padding(top = 8.dp, bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Palette.ink.copy(alpha = 0.05f)).clickable(onClick = onPlay).padding(14.dp),
+        Modifier.padding(top = 8.dp, bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Palette.ink.copy(alpha = 0.05f)).press(onClick = onPlay).padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(t.song.thumbnailUrl ?: t.song.thumbPath, 150.dp, RoundedCornerShape(14.dp), large = true)
@@ -228,7 +227,7 @@ private fun TopLists(services: Services, p: Period, currentId: String?, onArtist
                 p.artists.forEachIndexed { i, a ->
                     val size = (16 + 18 * (a.seconds.toFloat() / first).pow(1.1f)).sp
                     // the artist's page, found by name
-                    Column(Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { scope.launch { runCatching { services.source.lookupArtist(a.name) }.getOrNull()?.let(onArtist) } }) {
+                    Column(Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(8.dp)).press { scope.launch { runCatching { services.source.lookupArtist(a.name) }.getOrNull()?.let(onArtist) } }) {
                         Text(a.name, fontFamily = Display, fontSize = size, lineHeight = size * 1.08f, color = if (i == 0) Palette.accent else Palette.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(if (a.minutes >= 600) "${(a.minutes / 60f).toInt()} hours" else "${count(a.minutes)} min", color = Palette.ink2, fontSize = 13.sp)
                     }
@@ -305,7 +304,7 @@ fun RotationCard(services: Services, modifier: Modifier = Modifier, glass: Boole
         // glass: over Home's picture, a dark see-through card with a thin edge
         modifier.clip(RoundedCornerShape(24.dp))
             .then(if (glass) Modifier.frosted(0.5f).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(24.dp)) else Modifier.background(Palette.ink.copy(alpha = 0.05f)))
-            .clickable(onClick = onOpen).padding(start = 8.dp, end = 26.dp, top = 8.dp, bottom = 8.dp),
+            .press(onClick = onOpen).padding(start = 8.dp, end = 26.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(if (glass) 170.dp else 200.dp), contentAlignment = Alignment.Center) {
@@ -340,7 +339,7 @@ fun RotationCard(services: Services, modifier: Modifier = Modifier, glass: Boole
                 Text("See your rotation ›", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Spotifried ›", color = Palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onSpotifried),
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).press(onClick = onSpotifried),
                 )
             }
         }

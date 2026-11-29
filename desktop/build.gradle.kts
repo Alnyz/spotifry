@@ -38,6 +38,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
+    // clicking through a page in a test
+    testImplementation(compose.desktop.uiTestJUnit4)
 }
 
 // Gradle and Kotlin stay on the computer's JDK; the app itself, its tests and the bundled runtime are Java 25, which the

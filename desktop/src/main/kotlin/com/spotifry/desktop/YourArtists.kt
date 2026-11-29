@@ -1,6 +1,5 @@
 package com.spotifry.desktop
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -43,7 +42,7 @@ fun rememberHomeArtists(services: Services): HomeArtists {
 /** The round artist: opens its page; one without a page yet is looked up by name first. */
 @Composable
 fun ArtistCircle(a: PickedArtist, onClick: () -> Unit) {
-    Column(Modifier.width(120.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.width(120.dp).clip(RoundedCornerShape(12.dp)).press(onClick = onClick).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Cover(a.thumbnailUrl, 104.dp, CircleShape)
         Text(a.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }

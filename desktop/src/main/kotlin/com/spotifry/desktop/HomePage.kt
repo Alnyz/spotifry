@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -285,7 +284,7 @@ private fun BrushTitle(title: String, modifier: Modifier = Modifier) {
 internal fun HomeSection(title: String, onAll: (() -> Unit)?, allLabel: String = "See all →") = Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Box(Modifier.width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Palette.accent))
     Text(title, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = Palette.ink, modifier = Modifier.padding(start = 12.dp).weight(1f))
-    if (onAll != null) Text(allLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.ink2, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onAll).padding(horizontal = 6.dp, vertical = 4.dp))
+    if (onAll != null) Text(allLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.ink2, modifier = Modifier.clip(RoundedCornerShape(6.dp)).press(onClick = onAll).padding(horizontal = 6.dp, vertical = 4.dp))
 }
 
 /** Song covers on Home are 180 square; the side arrows sit on their middle. */
@@ -299,7 +298,7 @@ private fun CoverTile(art: String?, title: String, subtitle: String, onClick: ()
     val hot by src.collectIsHoveredAsState()
     val lift by animateFloatAsState(if (hot) 1.04f else 1f, tween(200))
     val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.size(COVER).graphicsLayer { scaleX = lift; scaleY = lift }.clip(shape).background(Palette.ink.copy(alpha = 0.06f)).hoverable(src).clickable(src, null, onClick = onClick)) {
+    Box(Modifier.size(COVER).graphicsLayer { scaleX = lift; scaleY = lift }.clip(shape).background(Palette.ink.copy(alpha = 0.06f)).press(src, tint = false, onClick = onClick)) {
         CoverFill(art, Modifier.fillMaxSize())
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(.3f).background(Brush.verticalGradient(
             0f to Color.Transparent, .133f to Color.Black.copy(alpha = .5f), .4f to Color.Black.copy(alpha = .78f), 1f to Color.Black.copy(alpha = .92f),
@@ -337,7 +336,7 @@ private fun MixCard(kind: String?, covers: List<String>, small: String, name: St
     val cardWidth = if (wide) 378.dp else 280.dp
     val textRoom = cardWidth - 18.dp - 132.dp * k - 18.dp - 10.dp
     Box(
-        Modifier.size(cardWidth, COVER).clip(shape).background(tint).hoverable(src).clickable(src, null, onClick = onClick)
+        Modifier.size(cardWidth, COVER).clip(shape).background(tint).press(src, tint = false, onClick = onClick)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -407,7 +406,7 @@ private fun Tile(art: String? = null, onClick: () -> Unit, size: androidx.compos
     val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier.size(size).graphicsLayer { scaleX = lift; scaleY = lift }.clip(shape).background(Palette.ink.copy(alpha = 0.06f))
-            .border(1.dp, Palette.ink.copy(alpha = if (hot) 0.22f else 0.1f), shape).hoverable(src).clickable(src, null, onClick = onClick),
+            .border(1.dp, Palette.ink.copy(alpha = if (hot) 0.22f else 0.1f), shape).press(src, tint = false, onClick = onClick),
     ) {
         image?.let {
             androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
@@ -504,7 +503,7 @@ internal fun SlideRow(arrowTop: androidx.compose.ui.unit.Dp, content: LazyListSc
 @Composable
 private fun Slide(shown: Boolean, left: Boolean, modifier: Modifier, onClick: () -> Unit) =
     AnimatedVisibility(shown, modifier, enter = fadeIn(), exit = fadeOut()) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(Palette.bg.copy(alpha = .82f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(Palette.bg.copy(alpha = .82f)).press(onClick = onClick), contentAlignment = Alignment.Center) {
             Chevron(left)
         }
     }

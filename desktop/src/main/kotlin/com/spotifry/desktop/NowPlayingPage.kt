@@ -5,7 +5,6 @@ import com.spotifry.music.data.nudgeShift
 import com.spotifry.music.data.shiftLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -94,7 +93,7 @@ fun NowPlayingPage(services: Services, state: com.spotifry.music.player.PlayerUi
                     // under the pill, not beside the artist (whose name length moves it); the height is kept while the sound isn't known yet
                     // a click opens the Sound path panel, in the queue's place
                     Box(Modifier.padding(top = 10.dp).height(24.dp), Alignment.CenterStart) {
-                        state.quality?.let { Tip("Sound path") { QualityPill(it, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onSoundPath)) } }
+                        state.quality?.let { Tip("Sound path") { QualityPill(it, Modifier.clip(RoundedCornerShape(6.dp)).press(onClick = onSoundPath)) } }
                     }
                     Text(
                         song.title, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = if (song.title.length <= 18) 64.sp else 52.sp, letterSpacing = (-1.5).sp,
@@ -139,7 +138,7 @@ fun NowPlayingPage(services: Services, state: com.spotifry.music.player.PlayerUi
                 Waves(Modifier.align(Alignment.BottomEnd).fillMaxWidth().fillMaxHeight(0.45f).heightIn(max = 150.dp))
                 LyricsPanel(services, song, shift[song.id] ?: 0, Modifier.fillMaxSize().padding(start = 28.dp, end = 180.dp, top = 20.dp, bottom = 20.dp))
                 Row(
-                    Modifier.align(Alignment.TopEnd).padding(14.dp).clip(RoundedCornerShape(8.dp)).clickable { full = true }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    Modifier.align(Alignment.TopEnd).padding(14.dp).clip(RoundedCornerShape(8.dp)).press { full = true }.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text("View full lyrics", fontSize = 13.sp, color = Palette.ink2)
@@ -204,7 +203,7 @@ internal var startFullLyrics = false
 private fun FullLyrics(services: Services, song: Song, shiftMs: Int, onBack: () -> Unit, modifier: Modifier) {
     val lyrics = lyricsFor(services, song)
     Column(modifier.padding(top = 8.dp)) {
-        Text("‹ Now playing", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
+        Text("‹ Now playing", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(onClick = onBack).padding(vertical = 6.dp, horizontal = 4.dp))
         Row(Modifier.padding(top = 14.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Cover(song.thumbnailUrl ?: song.localThumbPath, 64.dp, RoundedCornerShape(10.dp))
             Column(Modifier.weight(1f)) {
@@ -272,7 +271,7 @@ private fun SongNote(services: Services, songId: String) {
     Tip("Edit note") {
         Text(
             text, fontFamily = Display, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 3, color = Palette.ink2,
-            modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).clickable { editing = true },
+            modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).press { editing = true },
         )
     }
     if (editing) NoteDialog(services, songId, text) { editing = false }

@@ -2,7 +2,6 @@ package com.spotifry.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
@@ -100,7 +99,7 @@ fun SearchPage(
                 item(span = full) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { SectionTitle("Recent searches", line = false) }
-                        Text("Clear", color = Palette.ink2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { services.library.recentSearches.clear() }.padding(horizontal = 8.dp, vertical = 4.dp))
+                        Text("Clear", color = Palette.ink2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).press { services.library.recentSearches.clear() }.padding(horizontal = 8.dp, vertical = 4.dp))
                     }
                 }
                 item(span = full) {
@@ -137,10 +136,10 @@ fun SearchPage(
 @Composable
 private fun RecentChip(text: String, onClick: () -> Unit, onRemove: () -> Unit) {
     Row(
-        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Palette.ink.copy(alpha = 0.08f)).clickable(onClick = onClick).padding(start = 14.dp, end = 4.dp),
+        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Palette.ink.copy(alpha = 0.08f)).press(onClick = onClick).padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(text, fontSize = 14.sp, color = Palette.ink, maxLines = 1)
-        Box(Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.Center) { Text("×", color = Palette.ink2, fontSize = 16.sp) }
+        Box(Modifier.size(28.dp).clip(CircleShape).press(onClick = onRemove), contentAlignment = Alignment.Center) { Text("×", color = Palette.ink2, fontSize = 16.sp) }
     }
 }

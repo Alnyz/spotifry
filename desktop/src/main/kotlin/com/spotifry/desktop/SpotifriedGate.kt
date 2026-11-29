@@ -11,7 +11,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -157,7 +156,7 @@ internal fun SpotifriedGate(year: Int, onClick: () -> Unit, modifier: Modifier =
         val grain = remember { Grain }
         BoxWithConstraints(
             modifier.fillMaxWidth().graphicsLayer { scaleX = give; scaleY = give }.clip(RoundedCornerShape(24.dp)).background(StoryBlack)
-                .heightIn(min = 48.dp).clickable(source, indication = null, role = Role.Button, onClick = onClick)
+                .heightIn(min = 48.dp).press(source, role = Role.Button, tint = false, onClick = onClick)
                 .semantics { contentDescription = "Spotifried $year, reveal my year" },
         ) {
             val digits = maxWidth.value * (110f / CARD)
