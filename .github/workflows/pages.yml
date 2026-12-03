@@ -35,6 +35,13 @@ jobs:
           old=$(grep -oP 'data-ver>\K[0-9.]+' site/index.html | head -1)
           echo "page has $old, newest release is $new"
           if [ -n "$new" ] && [ -n "$old" ]; then sed -i "s/${old//./\\.}/$new/g" site/index.html; fi
+      - name: List every release for the download page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq '[.[] | {tag_name, name, body, draft, prerelease, published_at, html_url, assets: [.assets[] | {name, size, browser_download_url}]}]' \
+            > site/download/releases.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

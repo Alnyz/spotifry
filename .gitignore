@@ -18,3 +18,4 @@ keystore.properties
 .kotlin/
 spotifry-backup-*.zip
 desktop/app-resources/
+site/download/releases.json
