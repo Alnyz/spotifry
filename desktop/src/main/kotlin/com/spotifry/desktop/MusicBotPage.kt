@@ -41,8 +41,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Ali's "Music Bot" setup notes for the Discord server; the Setup guide row stays hidden while this is empty. */
-const val SETUP_GUIDE_URL = ""
+/** The README's Music bot guide; the Setup guide row stays hidden while this is empty. */
+const val SETUP_GUIDE_URL = "https://github.com/Alnyz/spotifry#discord-music-bot"
 
 /** Your Discord bot, run from the app: who's listening, who may change the music, where it answers, and its setup. */
 @Composable

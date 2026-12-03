@@ -6,7 +6,7 @@
 [![Android 7 or newer, Linux, Windows](https://img.shields.io/badge/Android%207%2B%20%C2%B7%20Linux%20%C2%B7%20Windows-FF8A3D?style=for-the-badge&labelColor=2B1408)](#download)
 [![GPL-3.0 license](https://img.shields.io/badge/license-GPL--3.0-FF8A3D?style=for-the-badge&labelColor=2B1408)](LICENSE)
 
-[**Website**](https://alnyz.github.io/spotifry/) · [**Download**](#download) · [**Features**](#features) · [**Disclaimer**](#disclaimer) · [**Build**](#build) · [**Discord**](https://discord.gg/HXEdru9u2y)
+[**Website**](https://alnyz.github.io/spotifry/) · [**Download**](#download) · [**Features**](#features) · [**Music bot**](#discord-music-bot) · [**Disclaimer**](#disclaimer) · [**Build**](#build) · [**Discord**](https://discord.gg/HXEdru9u2y)
 
 </div>
 
@@ -46,6 +46,53 @@
 | Look | Light, dark or follow the phone, pure black, and any accent colour, including your wallpaper's. |
 | Updates | The app tells you when a new version is out and installs it. |
 | Error log | Settings → About → Copy error log copies the last problems, with your app and Android version, to paste into a bug report. It is kept only on your phone and never sent anywhere. |
+
+---
+
+<h2 align="center"><a id="discord-music-bot"></a>Discord music bot</h2>
+
+The desktop app can play your music into a Discord voice channel through a bot of your own. Friends in the channel use slash commands to add songs, see the queue and skip. The bot only runs while Spotifry is open on your computer, and the sound comes from your computer.
+
+> [!WARNING]
+> YouTube's rules don't allow playing its music to others. Use this for you and your friends, on your own server, at your own risk.
+
+### 1. Create the bot
+
+1. Go to [discord.com/developers/applications](https://discord.com/developers/applications) and click **New Application**. Give it any name.
+2. Open **Bot** and click **Reset Token**, then copy the token. Keep it private: anyone who has it can control your bot.
+3. Optional: on the same page, turn on **Server Members Intent**. Without it, when you pick DJs you can only choose people who are in a voice channel at that moment.
+
+### 2. Connect it to Spotifry
+
+1. In Spotifry, open **Settings → Discord → Music bot**.
+2. Paste the token and click **Save**. The token stays on your computer only and is never included in backups.
+
+### 3. Add it to your server
+
+Click **Add the bot to a server**. Discord opens in your browser, where you pick the server. The bot only asks for permission to connect and speak in voice channels.
+
+### Commands
+
+Join a voice channel first, then type:
+
+| Command | What it does | Who can use it |
+|---|---|---|
+| `/play <song>` | Plays the song, or adds it to the queue. The bot joins your channel if it isn't in one. | Everyone |
+| `/queue` | What's playing and what's next | Everyone |
+| `/nowplaying` | Shows the player card with buttons | Everyone |
+| `/playlist <name>` | Plays one of your playlists. This replaces the queue. | DJs |
+| `/skip` | Next song | DJs |
+| `/pause`, `/resume` | Pause and play again | DJs |
+| `/leave` | The bot leaves the voice channel | DJs |
+
+Only people in the bot's voice channel can use the commands. The bot leaves by itself 30 seconds after everyone else has left the channel.
+
+### Who's a DJ, and where the bot answers
+
+On the Music bot page you can:
+
+- **Add DJs** by role or by person. You're always a DJ, so nobody can lock you out.
+- **Limit which channels it answers in.** If someone types a command in another channel, the bot replies privately to tell them where it answers. It always answers you, in any channel.
 
 ---
 
