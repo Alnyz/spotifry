@@ -40,9 +40,9 @@
 
 .tone { --line: rgba(255,235,220,.12); --line-strong: rgba(255,235,220,.24); --chip: rgba(255,240,228,.07); --chip-hover: rgba(255,240,228,.13); }
 
-/* the page is long, not a stack of screens */
-main > section.tone { height: auto; min-height: 0; }
-main > section.tone > .wrap { height: auto; }
+/* the kit sizes every section to whole screens (phone rule outranks one class); this page is long */
+main > section.tone.tone { height: auto; min-height: 0; }
+main > section.tone.tone > .wrap { height: auto; }
 
 /* platform icons, coloured by the text */
 .os { width: 22px; height: 22px; flex: none; }
@@ -87,10 +87,16 @@ main > section.dlh { padding-top: calc(var(--s-9, 96px) + 40px); padding-bottom:
 main > section.dlv { padding-top: var(--s-8, 72px); padding-bottom: 24px; }
 .dlv__head { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: var(--s-6, 40px); flex-wrap: wrap; }
 .dlv__head h2 { max-width: 22ch; }
-.seg { display: inline-flex; padding: 4px; border-radius: 99px; background: var(--chip); border: 1px solid var(--line); }
+/* sliding thumb: the dark pill moves to the picked side instead of jumping, so the eye follows the change */
+.seg { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 99px; background: var(--chip); border: 1px solid var(--line); }
+.seg::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 99px; background: var(--ink);
+               transition: transform .32s cubic-bezier(.3,.7,.2,1); }
+.seg[data-order="old"]::before { transform: translateX(100%); }
+@media (prefers-reduced-motion: reduce) { .seg::before { transition: none; } }
 .seg button { display: inline-flex; align-items: center; white-space: nowrap; appearance: none; border: 0; background: none; color: var(--muted); font: 500 14px/1 var(--font-text);
               min-height: 40px; padding: 0 16px; border-radius: 99px; cursor: pointer; }
-.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button { position: relative; justify-content: center; transition: color .32s ease; }
+.seg button[aria-pressed="true"] { color: var(--bg); }
 
 .vers { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .ver { border-bottom: 1px solid var(--line); padding: 22px 0; display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: 12px 32px; align-items: center; }
@@ -129,12 +135,6 @@ main > section.dlv { padding-top: var(--s-8, 72px); padding-bottom: 24px; }
 @keyframes sh { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .ghost-row { animation: none; } }
 
-.dl-foot { padding-block: 28px 0; color: var(--muted); font-size: 14px; }
-.site-foot { background: radial-gradient(70% 55% at 50% 100%, rgba(242,102,30,.35), transparent 75%), #0c0d10; padding-block: 72px 32px; border-top: 1px solid var(--line); }
-.site-foot .footer__legal { color: #d9c9bb; }
-.site-foot .footer__legal a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 639px) { .site-foot { padding-top: 48px; } .site-foot .footer__col ul { gap: 0; } .site-foot .footer__col ul a { display: inline-flex; align-items: center; min-height: 44px; } }
-.dl-foot a { color: inherit; }
 
 /* the home page's glass nav */
   .nav { height: calc(var(--nav) + 12px); background: none; border: 0; color: var(--ink); pointer-events: none;
@@ -240,7 +240,7 @@ body { background: #0c0d10; }
     <div class="wrap">
       <div class="dlv__head">
         <h2 id="ver-h">Every version <span class="muted">and what changed in it.</span></h2>
-        <div class="seg" role="group" aria-label="Order">
+        <div class="seg" role="group" aria-label="Order" data-order="new">
           <button type="button" data-order="new" aria-pressed="true">Newest first</button>
           <button type="button" data-order="old" aria-pressed="false">Oldest first</button>
         </div>
@@ -248,29 +248,10 @@ body { background: #0c0d10; }
       <ol class="vers" id="vers" aria-live="polite">
         <li class="ghost-row" aria-hidden="true"></li><li class="ghost-row" aria-hidden="true"></li><li class="ghost-row" aria-hidden="true"></li>
       </ol>
-      <p class="dl-foot">Every file comes from <a href="https://github.com/Alnyz/spotifry/releases">GitHub Releases</a> and is signed. <a href="../#faq-safe">How to check</a></p>
     </div>
   </section>
 </main>
 
-<footer class="footer ground-inverse site-foot" aria-label="Site">
-  <div class="wrap">
-    <div class="grid">
-      <div class="span-4 stack-4">
-        <a class="nav__logo" href="../"><img src="../img/logo.svg" alt="" width="28" height="28" loading="lazy">Spotifry</a>
-        <p class="footer__lede">Music for your ears.</p>
-      </div>
-      <div class="span-2 footer__col"><h4>Tour</h4><ul><li><a href="../#tour">Screens</a></li><li><a href="../#desktop">On a computer</a></li><li><a href="../#compare">Before and after</a></li></ul></div>
-      <div class="span-2 footer__col"><h4>Features</h4><ul><li><a href="../#rotation">Your rotation</a></li><li><a href="../#lyrics">Lyrics</a></li><li><a href="../#sound">Sound</a></li><li><a href="../#offline">Offline</a></li><li><a href="../#playlists">Playlists</a></li><li><a href="../#backup">Backup</a></li></ul></div>
-      <div class="span-2 footer__col"><h4>Install</h4><ul><li><a href="../#install">Steps</a></li><li><a href="#versions">All versions</a></li></ul></div>
-      <div class="span-2 footer__col"><h4>Questions</h4><ul><li><a href="../#faq">Fine print</a></li><li><a href="https://github.com/Alnyz/spotifry">Source code</a></li><li><a href="https://discord.gg/HXEdru9u2y">Discord server</a></li></ul></div>
-    </div>
-    <div class="footer__legal">
-      <span>&copy; 2026 Spotifry &nbsp; <a href="https://github.com/Alnyz/spotifry/blob/main/LICENSE">GPL-3.0 license</a></span>
-      <span>Not affiliated with YouTube, Google or Spotify.</span>
-    </div>
-  </div>
-</footer>
 
 <script>
 (() => {
@@ -402,7 +383,7 @@ body { background: #0c0d10; }
     if (t) { const on = t.getAttribute('aria-expanded') !== 'true'; t.setAttribute('aria-expanded', on); document.getElementById(t.getAttribute('aria-controls')).hidden = !on; return; }
     const o = e.target.closest('[data-open]'); if (o) open(o.dataset.open);
     const s = e.target.closest('.seg button');
-    if (s) { order = s.dataset.order; document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b === s)); renderList(); }
+    if (s) { order = s.dataset.order; s.parentElement.dataset.order = order; document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b === s)); renderList(); }
   });
 
   /* releases.json is written by the site deploy on every release; GitHub's own list is the fallback (60 asks an hour per visitor) */
