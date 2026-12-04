@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.spotifry.music.ui.FadeBarSpec
 import com.spotifry.music.ui.SlideOverlay
 import com.spotifry.music.ui.FadeBar
@@ -318,6 +319,10 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val mini = com.spotifry.music.ui.miniPlayerShown(route, player.current != null)
     val inset = FadeBarSpec.reserve(mini, navInset)
+    // every list's scrolling reaches the bar through the scaffold; a new page starts with the whole player showing
+    val fold = com.spotifry.music.ui.rememberBarFold()
+    LaunchedEffect(route) { fold.open() }
+
     val suggestionMenu: (Int) -> Unit = { i -> player.queue.getOrNull(i)?.let { menu = MenuTarget(it, queueIndex = i) } }
     val openMenu: (Song) -> Unit = { menu = MenuTarget(it) }
     val context = LocalContext.current
@@ -372,7 +377,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                 contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             ) { pad ->
                 if (route != Routes.SPOTIFRIED && !artistPage) TopGlow()
-                Box(Modifier.padding(if (artistPage || route == Routes.SPOTIFRIED) { val dir = androidx.compose.ui.platform.LocalLayoutDirection.current; androidx.compose.foundation.layout.PaddingValues(start = pad.calculateStartPadding(dir), end = pad.calculateEndPadding(dir), bottom = pad.calculateBottomPadding()) } else pad).consumeWindowInsets(pad).fillMaxSize()) {
+                Box(Modifier.padding(if (artistPage || route == Routes.SPOTIFRIED) { val dir = androidx.compose.ui.platform.LocalLayoutDirection.current; androidx.compose.foundation.layout.PaddingValues(start = pad.calculateStartPadding(dir), end = pad.calculateEndPadding(dir), bottom = pad.calculateBottomPadding()) } else pad).consumeWindowInsets(pad).fillMaxSize().nestedScroll(fold.connection)) {
                     val inLists by remember { c.db.playlists().observeSongIdsInPlaylists().map { it.toSet() } }.collectAsStateWithLifecycle(emptySet())
                     CompositionLocalProvider(
                         com.spotifry.music.ui.components.LocalNowPlaying provides com.spotifry.music.ui.components.NowPlayingMark(player.current?.id, player.isPlaying) { showPlayer = true },
@@ -470,8 +475,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                     }
                     }
                     val bar = @Composable {
-                        FadeBar(barTabs, route, goTo, mini, Modifier.align(Alignment.BottomCenter)) {
-                            MiniPlayer(player, position, haze, c.player::toggle, c.player::next, { showPlayer = true })
+                        FadeBar(barTabs, route, goTo, mini, Modifier.align(Alignment.BottomCenter), folded = fold.folded) { f, w ->
+                            MiniPlayer(player, position, haze, c.player::toggle, c.player::next, { showPlayer = true }, fold = f, width = w)
                         }
                     }
                     // the story fills the screen on its own, with a close button of its own

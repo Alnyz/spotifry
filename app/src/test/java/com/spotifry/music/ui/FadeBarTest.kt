@@ -124,7 +124,7 @@ class FadeBarTest {
 
     @Test fun capsuleShowsOnlyWhileASongIsLoaded() {
         var playing by mutableStateOf(false)
-        compose.setContent { MaterialTheme { FadeBar(tabs, Routes.LISTEN, {}, playing) { Text("capsule") } } }
+        compose.setContent { MaterialTheme { FadeBar(tabs, Routes.LISTEN, {}, playing) { _, _ -> Text("capsule") } } }
         assertTrue(compose.onAllNodes(hasText("capsule")).fetchSemanticsNodes().isEmpty())
         playing = true
         compose.waitForIdle()
@@ -162,7 +162,7 @@ class FadeBarTest {
 
     @Test fun aTapWithAFingerWobbleStillReachesTheCapsule() {
         var opened = 0
-        compose.setContent { MaterialTheme { FadeBar(tabs, Routes.LISTEN, {}, playing = true) { androidx.compose.foundation.layout.Box(Modifier.size(200.dp, 56.dp).clickable { opened++ }) { Text("capsule") } } } }
+        compose.setContent { MaterialTheme { FadeBar(tabs, Routes.LISTEN, {}, playing = true) { _, _ -> androidx.compose.foundation.layout.Box(Modifier.size(200.dp, 56.dp).clickable { opened++ }) { Text("capsule") } } } }
         compose.onNodeWithText("capsule").performTouchInput { down(center); moveBy(Offset(2f, 1f)); up() }
         assertEquals(1, opened)
     }
@@ -223,5 +223,40 @@ class FadeBarTest {
         compose.onNodeWithContentDescription("Home").performClick()
         compose.mainClock.advanceTimeBy(2_000)
         assertTrue("on Home, not stuck between", pill.at(0))
+    }
+
+    @Test fun scrollingDownFoldsThePlayerAndUpBringsItBack() {
+        // small steps one way add up; a step the other way starts the count again
+        var f = FoldStep(false, 0f)
+        repeat(3) { f = foldStep(f.folded, f.run, -10f, 0f, 24f) }
+        assertTrue("folded after 30 px down", f.folded)
+        f = foldStep(f.folded, f.run, 10f, 0f, 24f)
+        assertTrue("one small step up is not enough", f.folded)
+        f = foldStep(f.folded, f.run, 20f, 0f, 24f)
+        assertFalse("back after 30 px up", f.folded)
+        // at a list's top or end the whole player shows
+        assertFalse(foldStep(true, 0f, 0f, -5f, 24f).folded)
+        assertFalse(foldStep(true, 0f, -3f, 4f, 24f).folded)
+        // resting mid-way keeps the state
+        assertTrue(foldStep(true, 0f, 0f, 0f, 24f).folded)
+    }
+
+    @Test fun foldedThePlayerSitsInTheTabRowAndStillOpens() {
+        animations(0f)
+        var opened = 0
+        var folded by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                FadeBar(tabs, Routes.LISTEN, {}, playing = true, folded = folded) { fold, _ ->
+                    androidx.compose.foundation.layout.Box(Modifier.size(56.dp).clickable { opened++ }) { Text(if (fold >= .5f) "puck" else "capsule") }
+                }
+            }
+        }
+        compose.onNodeWithText("capsule").assertExists()
+        compose.runOnUiThread { folded = true }
+        compose.waitForIdle()
+        compose.onNodeWithText("puck").performClick()
+        assertEquals(1, opened)
+        compose.onNodeWithContentDescription("Playlists").performClick()
     }
 }
