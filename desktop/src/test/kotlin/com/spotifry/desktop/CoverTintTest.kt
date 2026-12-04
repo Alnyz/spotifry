@@ -1,6 +1,7 @@
 package com.spotifry.desktop
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -30,4 +31,11 @@ class CoverTintTest {
     }
 
     @Test fun emptyGivesNull() = assertNull(dominantColor(IntArray(0)))
+
+    @Test fun aBlackAndWhiteCoverStillGivesItsGrey() {
+        val c = averageTint(IntArray(100) { if (it % 2 == 0) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() })
+        assertEquals(c.red, c.blue, .01f)
+        // dark enough for white text, as on the phone
+        assertTrue(1.05f / (c.luminance() + .05f) >= 7f)
+    }
 }

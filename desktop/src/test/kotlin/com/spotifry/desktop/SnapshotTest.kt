@@ -203,7 +203,11 @@ class SnapshotTest {
         shoot("home-wide", Route.Home, lib, height = 1040, width = 1920)
         kotlinx.coroutines.runBlocking {
             val state = spotifriedState(lib.db.listens().observeAll().first(), emptyList(), null, "Ali")
-            savePictures(state, File("build/snapshots"))
+            // every page the story shows, still, as Download saves it
+            state.cards.forEach { id ->
+                val png = storyPicture(state, id, emptyMap(), androidx.compose.ui.geometry.Size(1280f, 800f), Look(dark = true, black = false), 1f)
+                File("build/snapshots").resolve("spotifried-${id.name.lowercase()}.png").writeBytes(png)
+            }
         }
     }
 

@@ -292,7 +292,7 @@ private fun ApplicationScope.MainWindow(services: Services, restarting: Boolean,
         if (!restarting) ApplyTheme(services)
         SpotifryTheme {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Palette.bg).padding(top = if (mac) 28.dp else 0.dp)) {
-                if (!restarting) App(services, restart = restart)
+                if (!restarting) App(services, restart = restart, today = remember { java.time.LocalDate.now() })
             }
         }
     }

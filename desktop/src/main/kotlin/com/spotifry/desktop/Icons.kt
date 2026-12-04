@@ -69,6 +69,8 @@ object Icons {
     val Doc = icon("doc", "M6 2a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6H6zm7 1.5L18.5 9H13V3.5zM8 13h8v2H8v-2zm0 4h8v2H8v-2zm0-8h3v2H8V9z")
     val Chevron = icon("chevron", "M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z")
     val Back = icon("back", "M15.4 16.6 10.8 12l4.6-4.6L14 6l-6 6 6 6z")
+    val ArrowBack = icon("arrow_back", "M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z")
+    val ShareOn = icon("share_on", "M14 5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z")
     val Plus = icon("plus", "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z")
     val Check = icon("check", "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z")
     val DragHandle = icon("drag", "M4 9h16v2H4zm0 4h16v2H4z")

@@ -1,617 +1,934 @@
-// The phone's Spotifried cards (app/.../ui/spotifried/Cards.kt), on the desktop: same layout at the phone's size, same words,
-// no reduced-motion switch, and Save instead of Share on the last card.
+// The story's eight pages on the desktop, laid out as design/spotifried-desktop is; lines and rules as the phone's ui/spotifried.
 package com.spotifry.desktop
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Constraints
-import com.spotifry.music.data.hourName
-import com.spotifry.music.data.spotifried.listenerType
-import com.spotifry.music.data.spotifried.typeFacts
-import com.spotifry.music.data.spotifried.typeTitle
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.runtime.key
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
-import java.time.LocalDate
-import java.time.YearMonth
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import com.spotifry.music.data.spotifried.MonthTop
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.spotifry.music.data.TopSong
 import com.spotifry.music.data.cleanArtist
-import com.spotifry.music.data.longDuration
+import com.spotifry.music.data.db.SongEntity
+import com.spotifry.music.data.hourKind
+import com.spotifry.music.data.hourName
 import com.spotifry.music.data.minutesOf
+import com.spotifry.music.data.source.artAt
+import com.spotifry.music.data.spotifried.CardId
+import com.spotifry.music.data.spotifried.MonthTop
+import com.spotifry.music.data.spotifried.ObsessionDay
 import com.spotifry.music.data.spotifried.SpotifriedStats
 import com.spotifry.music.data.spotifried.WrappedPeriod
-import com.spotifry.music.data.sunScale
+import com.spotifry.music.data.spotifried.daySpan
+import com.spotifry.music.data.spotifried.typeTitle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
+import kotlin.math.sin
+import kotlin.random.Random
 
-/** The one curve every card moves on: quick out, long settle. */
-private val Ease = CubicBezierEasing(.16f, 1f, .3f, 1f)
-private val Headline = TextStyle(fontFamily = Albert, fontWeight = FontWeight.Black, fontSize = 46.sp, lineHeight = 45.sp, letterSpacing = (-1.6).sp)
-private val Sub = TextStyle(fontFamily = Albert, fontSize = 15.sp, lineHeight = 22.sp)
-private const val TABULAR = "tnum"
+internal val StoryEase = CubicBezierEasing(.2f, .8f, .2f, 1f)
 private val english = Locale.ENGLISH
+private const val TABULAR = "tnum"
+
+/** Bodoni Moda cut at its display size (and its text size, for small type); italic is slanted from the upright, as on the phone. */
+internal val Bodoni = FontFamily(Font(resource = "font/bodoni-700.ttf", weight = FontWeight.Bold), Font(resource = "font/bodoni-800.ttf", weight = FontWeight.ExtraBold))
+internal val BodoniSmall = FontFamily(Font(resource = "font/bodoni-small-700.ttf", weight = FontWeight.Bold))
+internal val Marker = FontFamily(Font(resource = "font/permanentmarker.ttf"))
+
+/** One unit of the 1280 by 800 design in dp: pages keep their shape in a smaller window. */
+internal val LocalK = compositionLocalOf { 1f }
+
+@Composable internal fun u(n: Float): Dp = (n * LocalK.current).dp
+@Composable internal fun u(n: Int): Dp = u(n.toFloat())
+
+/** The theme a page is drawn for: [black] is the dark theme in pure black. */
+internal class Look(val dark: Boolean, val black: Boolean) {
+    val base get() = if (!dark) Color(0xFFF4F5F7) else if (black) Color.Black else Color(0xFF0B0B0C)
+    val ink get() = if (dark) Color(0xFFF2F3F5) else Color(0xFF15181C)
+    val soft get() = if (dark) Color(0xFFA6ADB6) else Color(0xFF525A64)
+    fun pick(dark: Long, black: Long, light: Long) = Color(if (!this.dark) light else if (this.black) black else dark)
+}
+internal val LocalLook = staticCompositionLocalOf { Look(dark = true, black = false) }
+
+/**
+ * What the story around a page needs from it, and gives it: the ink for the chrome, whether Share waits for an answer, what a
+ * picture should show (the card's side, the sky's hour), Space held on the intro, and the song playing for the Playing tags.
+ */
+@Stable
+internal class StoryChrome(
+    val next: () -> Unit = {}, val preview: ((SongEntity) -> Unit)? = null,
+    val scene: MutableMap<CardId, Float> = HashMap(),
+) {
+    val ink = mutableStateMapOf<CardId, Color>()
+    val waiting = mutableStateMapOf<CardId, Boolean>()
+    var spaceHeld by mutableStateOf(false)
+    /** The song playing or about to, by id. */
+    var playing by mutableStateOf<String?>(null)
+}
+internal val LocalChrome = staticCompositionLocalOf { StoryChrome() }
+
+@Composable
+private fun Ink(id: CardId, ink: Color, waiting: Boolean = false) {
+    val c = LocalChrome.current
+    SideEffect { c.ink[id] = ink; c.waiting[id] = waiting }
+}
+
+/**
+ * [style] made smaller, if need be, so the widest word of [text] fits in [width] pixels on one line, and then, stepping down,
+ * so the whole text fits in [height] pixels.
+ */
+internal fun fitWords(text: AnnotatedString, style: TextStyle, width: Int, measurer: TextMeasurer, height: Int = Int.MAX_VALUE): TextStyle {
+    if (width <= 0) return style
+    val widest = Regex("""\S+""").findAll(text.text).maxOfOrNull { w ->
+        measurer.measure(text.subSequence(w.range.first, w.range.last + 1), style, softWrap = false, maxLines = 1).size.width
+    } ?: return style
+    // a hair under the exact fit, so rounding never tips the word over
+    var fit = if (widest <= width) style else style.scaled(width / widest.toFloat() * .98f)
+    var steps = 0
+    while (height < Int.MAX_VALUE && steps++ < 12 && measurer.measure(text, fit, constraints = Constraints(maxWidth = width)).size.height > height) fit = fit.scaled(.92f)
+    return fit
+}
+
+private fun TextStyle.scaled(k: Float) = copy(
+    fontSize = fontSize * k,
+    lineHeight = if (lineHeight.isSpecified) lineHeight * k else lineHeight,
+    letterSpacing = if (letterSpacing.isSpecified) letterSpacing * k else letterSpacing,
+)
+
+/** A story headline: it breaks only between words, and shrinks when one word alone is wider than its room or the whole is taller than [maxHeight]. */
+@Composable
+private fun Headline(text: AnnotatedString, modifier: Modifier = Modifier, color: Color = Color.Unspecified, style: TextStyle, maxHeight: Dp = Dp.Unspecified) {
+    val measurer = rememberTextMeasurer()
+    val tall = with(LocalDensity.current) { if (maxHeight.isSpecified) maxHeight.roundToPx() else Int.MAX_VALUE }
+    BoxWithConstraints(modifier) {
+        val room = constraints.maxWidth.takeIf { constraints.hasBoundedWidth } ?: 0
+        val fit = remember(text, style, room, tall) { fitWords(text, style, room, measurer, tall) }
+        Text(text, color = color, style = fit)
+    }
+}
+
+@Composable
+private fun Headline(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, style: TextStyle) = Headline(AnnotatedString(text), modifier, color, style)
+
+/** The mockup's `.h`: heavy, tight, lines a touch closer than the size. */
+@Composable
+private fun h(size: Float): TextStyle = (size * LocalK.current).let { s ->
+    TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = s.sp, lineHeight = (s * .98f).sp, letterSpacing = (-.035f * s).sp)
+}
+private val Cap = TextStyle(fontFamily = Albert, fontSize = 18.sp, lineHeight = 24.sp)
+private fun plain(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Albert, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
+
+/** A CSS radial-gradient(w% h% at x% y%, inner, outer stop%): an ellipse [w] of the width by [h] of the height. */
+private fun Modifier.glow(inner: Color, outer: Color, x: Float, y: Float, w: Float, h: Float, stop: Float) = drawBehind {
+    drawRect(outer)
+    radial(inner, outer.copy(alpha = 0f), x, y, w, h, stop)
+}
+
+/** An ellipse fading from [inner] to [outer] at [stop], [w] of the width across and [h] of the height down, centred at [x], [y]. */
+private fun DrawScope.radial(inner: Color, outer: Color, x: Float, y: Float, w: Float, h: Float, stop: Float, mid: Pair<Float, Color>? = null) {
+    val rx = size.width * w
+    val c = Offset(size.width * x, size.height * y)
+    val stops = listOfNotNull(0f to inner, mid, stop to outer).toTypedArray()
+    scale(1f, size.height * h / rx, c) { drawCircle(Brush.radialGradient(*stops, center = c, radius = rx), rx, c) }
+}
+
+/** Fades in and lifts 14 dp as the page comes in, each line 90 ms after the one before. */
+@Composable
+private fun Modifier.rise(order: Int, calm: Boolean): Modifier {
+    val p = remember { Animatable(if (calm) 1f else 0f) }
+    LaunchedEffect(p) { p.animateTo(1f, tween(700, order * 90, StoryEase)) }
+    return graphicsLayer { alpha = p.value; translationY = (1 - p.value) * 14.dp.toPx() }
+}
+
+@Composable
+private fun countUp(to: Int, calm: Boolean, delayMs: Int, ms: Int = 800): Int {
+    val p = remember(to) { Animatable(if (calm) 1f else 0f) }
+    LaunchedEffect(p) { p.animateTo(1f, tween(ms, delayMs) { 1 - (1 - it).pow(3) }) }
+    return (to * p.value).roundToInt()
+}
+
+private fun isYear(p: WrappedPeriod) = p.label.length == 4 && p.label.all { it.isDigit() }
+
+/** The period as the story names it: "year", "last twelve months", "listening". */
+internal fun storySpan(p: WrappedPeriod) = when {
+    isYear(p) -> "year"
+    p.label == "Last 12 months" -> "last twelve months"
+    else -> "listening"
+}
 
 /** Before "played back.": "2026,", "Your last 12 months,", "Everything,". */
 internal fun introLead(p: WrappedPeriod): String = when {
-    p.label.length == 4 && p.label.all { it.isDigit() } -> "${p.label},"
+    isYear(p) -> "${p.label},"
     p.label == "All time" -> "Everything,"
-    else -> "Your ${p.label.replaceFirstChar { it.lowercase() }},"
+    else -> "Your ${p.label.replaceFirstChar { it.lowercase() }.replace("12 ", "12 ")},"
 }
 
-/** Before the hours: "You gave 2026 ", "Twelve months, ", "All told, "; as short as the mockup's line. */
+/** Before the hours: "You gave 2026 ", "Twelve months, ", "All told, ". */
 internal fun hoursLead(p: WrappedPeriod): String = when {
-    p.label.length == 4 && p.label.all { it.isDigit() } -> "You gave ${p.label} "
+    isYear(p) -> "You gave ${p.label} "
     p.label == "Last 12 months" -> "Twelve months, "
     p.label == "All time" -> "All told, "
     else -> "${p.label}, "
 }
 
-private val WIDE_BAR = 14.dp
-/** Fewer days than this show as separate wide bars, so only the first and last dates go under them. */
-private const val FEW_DAYS = 30
-
-/**
- * How many bars fit [width], and each one's width; the bars always span the whole width. A year is a barcode, about 2.5 dp a
- * bar with a 1 dp gap; a short history has wide bars, [WIDE_BAR] at most, spread out with gaps, so the card never looks empty.
- */
-internal fun barLayout(days: Int, width: Dp): Pair<Int, Dp> {
-    val n = minOf(days, (width / 2.5.dp).toInt()).coerceAtLeast(1)
-    val slot = width / n
-    return n to minOf(slot - minOf(1.dp, slot * .4f), WIDE_BAR)
-}
-
-/** The dates under the bars, each different: start, middle and end, or only the first and last for a short history. */
-internal fun dateLabels(start: LocalDate, days: Int): List<String> {
-    val end = start.plusDays(days - 1L)
-    val fmt = DateTimeFormatter.ofPattern(when { start.year != end.year -> "MMM yyyy"; days > 62 -> "MMM"; else -> "d MMM" }, english)
-    val at = if (days < FEW_DAYS) listOf(start, end) else listOf(start, start.plusDays(days / 2L), end)
-    return at.map { it.format(fmt) }.distinct()
-}
-
-/** Which of [bars] bars day [day] of [days] falls in. */
-internal fun barOf(day: Int, days: Int, bars: Int) = day * bars / days
-
-/**
- * One bar per day, or per few days once there are more than [cap]; a bar is its busiest day as a share of the busiest of
- * all. Square root, so an ordinary day still shows next to a nine-hour one.
- */
-internal fun barHeights(daySeconds: List<Long>, cap: Int = Int.MAX_VALUE): List<Float> {
-    val n = minOf(daySeconds.size, cap)
-    val most = LongArray(n)
-    daySeconds.forEachIndexed { d, s -> val b = barOf(d, daySeconds.size, n); most[b] = maxOf(most[b], s) }
-    val peak = most.maxOrNull()?.takeIf { it > 0 } ?: return List(n) { 0f }
-    return most.map { sqrt(it.toFloat() / peak) }
-}
-
-private fun plural(n: Int, word: String) = "$n $word${if (n == 1) "" else "s"}"
+private fun songOfThe(p: WrappedPeriod) = if (isYear(p)) "your song of the year" else "your most played song"
+private fun plural(n: Int, word: String) = "${count(n)} $word${if (n == 1) "" else "s"}"
 
 /** "9 hours", "1 hour", "40 minutes". */
-private fun amount(seconds: Long): String {
+internal fun amount(seconds: Long): String {
     val h = (seconds / 3600.0).roundToInt()
     return if (h >= 1) plural(h, "hour") else plural(minutesOf(seconds), "minute")
 }
 
-/** 0 to 1, after [delayMs], on [Ease]; already 1 when [calm]. Restarts each time the card is shown, or its period changes (see `key` in the cards). */
+private val WORDS = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen")
+private fun word(n: Int) = WORDS.getOrNull(n) ?: count(n)
+
+/** The colour of a song's cover, once it has loaded. */
 @Composable
-private fun progress(calm: Boolean, delayMs: Int, durationMs: Int): Animatable<Float, *> {
-    val p = remember { Animatable(if (calm) 1f else 0f) }
-    LaunchedEffect(p) { p.animateTo(1f, tween(durationMs, delayMs, Ease)) }
-    return p
+private fun rememberTint(song: SongEntity?): Color? {
+    val url = song?.let { it.thumbnailUrl ?: it.thumbPath }
+    return produceState<Color?>(null, url) { value = url?.let { Covers.load(artAt(it, false))?.averageTint() } }.value
 }
 
-/** A number counting up; [started] is false until it moves, and till then it is hidden, so a 0 never shows as if real. */
-internal class CountUp(val text: String, val started: Boolean)
-
-/** Counts to [to] from [delayMs] (once what it sits in has come in), quickly; already there when [calm]. */
 @Composable
-private fun countUp(to: Int, calm: Boolean, delayMs: Int): CountUp {
-    val p = progress(calm, delayMs, 900).value
-    return CountUp(count((to * p).roundToInt()), p > 0f)
+private fun Cover(song: SongEntity, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(0.dp)) =
+    StoryCover(song.thumbnailUrl ?: song.thumbPath, modifier, shape)
+
+/** Every cover a page draws, for a picture that has them in it. */
+internal fun pageCovers(s: SpotifriedStats, id: CardId): List<SongEntity> = when (id) {
+    CardId.TOP_SONG, CardId.TYPE -> listOfNotNull(s.topSong?.song)
+    CardId.DAY -> listOfNotNull(s.obsession?.song)
+    CardId.HOURS -> s.played.take(Places.size).map { it.song }
+    CardId.MONTHS -> s.months.map { it.song }
+    else -> emptyList()
 }
 
-/** The number as a span: transparent before its count starts, so the line around it keeps its place and never shows 0. */
-private fun androidx.compose.ui.text.AnnotatedString.Builder.countSpan(c: CountUp, style: SpanStyle, text: String = c.text) =
-    withStyle(if (c.started) style else style.copy(color = Color.Transparent)) { append(text) }
-
-/** Fades in and lifts into place; [order] staggers the lines of a card one after another. */
 @Composable
-private fun Modifier.rise(order: Int, calm: Boolean): Modifier = riseAt(order * 180, calm)
-
-/** How far a line lifts as it comes in. */
-private val RISE = 18.dp
-
-@Composable
-private fun Modifier.riseAt(delayMs: Int, calm: Boolean, durationMs: Int = 900): Modifier {
-    val p = progress(calm, delayMs, durationMs)
-    val lift = with(LocalDensity.current) { RISE.toPx() }
-    return graphicsLayer { alpha = p.value; translationY = (1 - p.value) * lift }
-}
-
-/** A sun that grows in from nothing, or is already grown when [calm]. */
-@Composable
-private fun rememberSunMotion(hours: List<Long>, scale: Float, calm: Boolean) = remember {
-    SunMotion().apply {
-        if (calm) { val peak = (hours.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat(); hours.forEachIndexed { i, v -> now[i] = v / peak }; this.scale = scale }
+internal fun StoryCard(id: CardId, state: SpotifriedState, still: Boolean = false, scene: Map<CardId, Float> = emptyMap()) {
+    val calm = still || LocalReduceMotion.current
+    val s = state.stats
+    key(s.period, calm) {
+        when (id) {
+            CardId.INTRO -> Intro(s, state.name, still)
+            CardId.TOP_SONG -> s.topSong?.let { TopSongPage(s, it, calm, still) }
+            CardId.DAY -> s.obsession?.let { Day(it, s, calm, still) }
+            CardId.HOURS -> Hours(s, calm, still)
+            CardId.SUN -> Sky(s, calm, scene[CardId.SUN])
+            CardId.MONTHS -> if (s.months.isNotEmpty()) Months(s, calm)
+            // the age can arrive while the page is open; it starts again then, so the age still counts up
+            CardId.AGE -> key(s.age.age != null) { Age(s, state.checked, state.unchecked, state.name, calm) }
+            CardId.TYPE -> TypeCard(s, state.name, calm, still, back = scene[CardId.TYPE] == 1f)
+        }
     }
 }
 
-@Composable
-private fun CardColumn(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp, top = 20.dp, bottom = 28.dp), content = content)
+// 1 INTRO: words on the left, the sun on the right
 
-@Composable
-private fun soft() = MaterialTheme.colorScheme.onBackground.copy(alpha = .64f)
+/** "Hi Ali. Let's unpack your year." */
+internal fun greeting(name: String, p: WrappedPeriod) = (if (name.isEmpty()) "" else "Hi $name. ") + "Let's unpack your ${if (p.label == "All time") "listening" else "year"}."
 
-/** Fades what it holds out over its bottom [height], so a sun cut by the card's edge ends softly, not on a hard line. */
-private fun Modifier.fadeOutBottom(height: Dp = 64.dp) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-    drawContent()
-    drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - height.toPx(), endY = size.height), blendMode = BlendMode.DstIn)
+/**
+ * The intro's sun: a dark disc ringed by rays, one per five minutes, midnight at the top going clockwise, each as long as the
+ * listening at that time of day.
+ */
+internal fun DrawScope.sunRays(hours: List<Long>, c: Offset, r: Float, grow: Float, color: Color, alpha: Float, line: Float) {
+    val max = (hours.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat()
+    drawCircle(Brush.radialGradient(.25f to color.copy(alpha = .33f), 1f to color.copy(alpha = 0f), center = c, radius = r * 2.4f), r * 2.4f, c, alpha)
+    var seed = 7
+    val n = 288
+    for (i in 0 until n) {
+        val hf = i * 24f / n
+        val hr = hf.toInt()
+        val f = hf - hr
+        val v = if (hours.size < 24) 0f else (hours[hr] * (1 - f) + hours[(hr + 1) % 24] * f) / max
+        seed = (seed * 9301 + 49297) % 233280
+        val len = r * (.12f + 1.15f * v * (.55f + .45f * seed / 233280f)) * grow
+        val a = (-PI / 2 + i * 2 * PI / n).toFloat()
+        val d = Offset(cos(a), sin(a))
+        drawLine(color, c + d * r, c + d * (r + len), line, StrokeCap.Round, alpha = alpha * .9f)
+    }
+    drawCircle(Brush.radialGradient(listOf(Color(0xFF5A3A28), Color(0xFF241710)), center = c - Offset(0f, r * .3f), radius = r * 1.2f), r, c, alpha)
 }
 
-/** Card 1: the title, and the person's own sun rising from the bottom edge. */
 @Composable
-internal fun IntroCard(s: SpotifriedStats, still: Boolean = false) {
-    val calm = still
-    key(s.period, calm) { Intro(s, calm) }
-}
-
-@Composable
-private fun Intro(s: SpotifriedStats, calm: Boolean) {
-    val accent = MaterialTheme.colorScheme.primary
-    val scale = sunScale(minutesOf(s.seconds))
-    val motion = rememberSunMotion(s.hours, scale, calm)
-    // the busiest hour points straight up, so the part above the edge is the person's longest rays whatever their hours
-    val turn = -(s.hours.indices.maxByOrNull { s.hours[it] } ?: 0) * 15f
-    val up = progress(calm, 200, 1400)
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
-        val side = maxWidth * 1.33f
-        val drop = with(LocalDensity.current) { 140.dp.toPx() }
-        Box(Modifier.fillMaxSize().fadeOutBottom()) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).offset(y = side / 2 - 50.dp).requiredSize(side)
-                    .graphicsLayer { translationY = (1 - up.value) * drop; alpha = up.value },
-            ) {
-                Canvas(Modifier.fillMaxSize()) { drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .34f), Color.Transparent)), size.width / 2) }
-                Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = turn }) {
-                    Sun(s.hours, scale, live = false, motion = motion, modifier = Modifier.fillMaxSize(), labels = false, dark = true)
-                }
-            }
+private fun Intro(s: SpotifriedStats, name: String, still: Boolean) {
+    val calm = still || LocalReduceMotion.current
+    val l = LocalLook.current
+    val accent = Palette.accent
+    Ink(CardId.INTRO, l.ink)
+    val chrome = LocalChrome.current
+    var pressed by remember { mutableStateOf(false) }
+    val holding by rememberUpdatedState(!still && (pressed || chrome.spaceHeld))
+    var hold by remember { mutableFloatStateOf(0f) }
+    // fills in 1.1 s of holding and drains in 0.6 s when let go; a full sun starts the story
+    LaunchedEffect(holding) {
+        if (still || (!holding && hold == 0f)) return@LaunchedEffect
+        var last = withInfiniteAnimationFrameMillis { it }
+        while (holding || hold > 0f) withInfiniteAnimationFrameMillis { now ->
+            val dt = minOf(50L, now - last); last = now
+            hold = (hold + if (holding) dt / 1100f else -dt / 600f).coerceIn(0f, 1f)
+            if (hold >= 1f) { pressed = false; chrome.spaceHeld = false; hold = 0f; chrome.next() }
         }
-        CardColumn {
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(l.base)) {
+        val height = maxHeight
+        // the mockup's 1280-wide layout, centred in a wider window instead of hugging the left
+        val shift = ((maxWidth - u(1280)) / 2).coerceAtLeast(0.dp)
+        Column(Modifier.align(Alignment.CenterStart).padding(start = shift + u(112))) {
+            Row(Modifier.rise(0, calm), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                Canvas(Modifier.size(18.dp, 16.dp)) {
+                    val w = 3.4.dp.toPx()
+                    listOf(0f to 6f, 7f to 0f, 14f to 4f).forEach { (x, y) ->
+                        drawRoundRect(accent, Offset(x.dp.toPx(), y.dp.toPx()), Size(w, size.height - y.dp.toPx()), CornerRadius(w / 2))
+                    }
+                }
+                Text("Spotifry", color = l.ink, style = plain(18, 22, FontWeight.Bold))
+            }
+            Text(greeting(name, s.period), Modifier.padding(top = u(44)).rise(1, calm), l.soft, style = Cap)
             Text(
                 buildAnnotatedString { append(introLead(s.period)); append("\nplayed\n"); withStyle(SpanStyle(color = accent)) { append("back.") } },
-                Modifier.rise(0, calm), style = Headline,
+                Modifier.padding(top = u(10)).rise(2, calm), l.ink, style = h(136f),
             )
-            Text("Click to start. This one is about you.", Modifier.padding(top = 14.dp).rise(1, calm), soft(), style = Sub)
+        }
+        val hover = remember { MutableInteractionSource() }
+        val hovered by hover.collectIsHoveredAsState()
+        val grow by animateFloatAsState(if (hovered && !calm) 1.03f else 1f, tween(300, easing = StoryEase), label = "sun")
+        Box(
+            // not clipped: the sun's glow fades out past this square
+            Modifier.offset(shift + u(865) - u(260), height * .52f - u(260)).size(u(520))
+                .hoverable(hover).pointerHoverIcon(PointerIcon.Hand)
+                .semantics { contentDescription = "Hold the sun to start"; onClick { chrome.next(); true } }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown().consume()
+                        pressed = true
+                        waitForUpOrCancellation()?.consume()
+                        pressed = false
+                    }
+                },
+            Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = grow; scaleY = grow }) {
+                // drawn on the mockup's 340 unit square
+                val k = size.width / 340f
+                sunRays(s.hours, center, 100 * k * (1 + hold * .1f), .55f + hold * .75f, accent, .8f + hold * .2f, 1.6f * k)
+                if (hold > 0f) {
+                    val ring = 90 * k
+                    drawArc(Color.White, -90f, hold * 360f, false, center - Offset(ring, ring), Size(ring * 2, ring * 2), style = Stroke(3 * k, cap = StrokeCap.Round))
+                }
+            }
+            Text(
+                if (hold <= 0f) "Hold the sun to start" else if (hold < 1f) "Keep holding" else "Here we go",
+                color = Color.White, textAlign = TextAlign.Center, style = plain(18, 24, FontWeight.ExtraBold),
+            )
         }
     }
 }
 
-/** Card 2: the most played song, its cover pulsing like it's still on repeat, and the plays counting up. */
-@Composable
-internal fun TopSongCard(s: SpotifriedStats, still: Boolean = false) {
-    val top = s.topSong ?: return
-    val calm = still
-    key(s.period, calm) { TopSong(top, calm) }
+// 2 TOP_SONG: the question on top, four covers across
+
+/** The top song among up to three runners-up, in an order that stays the same for a period. */
+internal fun picks(s: SpotifriedStats): List<TopSong> {
+    val top = s.topSong ?: return emptyList()
+    return (s.played.filter { it.song.id != top.song.id }.take(3) + top).shuffled(Random(s.period.label.hashCode()))
+}
+
+/** The cheeky line for a wrong pick, the [n]th runner-up (0 based); it names the month the song ran, when it ran one. */
+internal fun wrongLine(s: SpotifriedStats, pick: TopSong, n: Int): String {
+    val month = s.months.firstOrNull { it.song.id == pick.song.id }?.month?.month?.getDisplayName(java.time.format.TextStyle.FULL, english)
+    return when (n % 3) {
+        0 -> month?.let { "That one ran $it. Close, but no." } ?: "Close, but no."
+        1 -> month?.let { "$it called. It wants its song back." } ?: "Not the one."
+        else -> month?.let { "Big in $it. Not the one." } ?: "Good guess. Not this one."
+    }
+}
+
+/** "More than one a day." for [plays] over [days]. */
+internal fun pace(plays: Int, days: Int): String = when {
+    plays > days -> "More than one a day."
+    (days.toFloat() / plays).roundToInt() <= 1 -> "One a day."
+    else -> "About one every ${(days.toFloat() / plays).roundToInt()} days."
 }
 
 @Composable
-private fun TopSong(top: com.spotifry.music.data.TopSong, calm: Boolean) {
-    val accent = MaterialTheme.colorScheme.primary
-    // starts once its row has risen in
-    val plays = countUp(top.plays, calm, 700)
-    val ring = if (calm) null else rememberInfiniteTransition("rings").animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart), "ring")
-    val shape = RoundedCornerShape(18.dp)
-    // the rings are drawn behind the whole card, centred on the cover, so they pass under the headline, not over it
-    var card by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var cover by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    Box(Modifier.fillMaxSize().onPlaced { card = it }.drawBehind {
-        val t = ring?.value ?: return@drawBehind
-        val from = card?.takeIf { it.isAttached } ?: return@drawBehind
-        val c = cover?.takeIf { it.isAttached } ?: return@drawBehind
-        val rings = from.localPositionOf(c, Offset(c.size.width / 2f, c.size.height / 2f))
-        val base = 10.dp.toPx()
-        val line = 1.5.dp.toPx()
-        // the widest ring, its stroke included, just meets the nearest edge of the card, so no ring is ever cut by it
-        val far = minOf(rings.x, size.width - rings.x, rings.y, size.height - rings.y)
-        val most = maxOf(1f, far / (base + line / 2))
-        repeat(3) { k ->
-            val q = Ease.transform((t + k / 3f) % 1f)
-            val grow = 1 + (most - 1) * q
-            // quieter than the mockup's .7: wide rings at that strength made the headline busy on a phone
-            drawCircle(accent, base * grow, rings, alpha = .4f * (1 - q), style = Stroke(line * grow))
-        }
-    }) { CardColumn {
-        Column(Modifier.weight(1f)) {
-            // smaller than the other headlines and three lines at most, so the cover keeps about 200 dp on a 780 dp phone
-            Text("You couldn't leave this one alone.", Modifier.rise(0, calm), maxLines = 3, overflow = TextOverflow.Ellipsis, style = Headline.copy(fontSize = 38.sp, lineHeight = 37.sp, letterSpacing = (-1.3).sp))
-            Box(
-                // up to 300 dp: on a tall phone the cover takes the room rather than leaving it empty under the plays
-                // centred, so a cover narrower than the card (a short phone) and the rings round it sit in the middle, not to the left
-                Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp).weight(1f, fill = false).widthIn(max = 300.dp)
-                    .aspectRatio(1f, matchHeightConstraintsFirst = true).onPlaced { cover = it }.testTag("top_cover").rise(1, calm),
-            ) {
-                // a soft accent glow under the cover: inset 18 dp, 24 dp lower, blurred
-                Box(
-                    Modifier.matchParentSize().offset(y = 24.dp).padding(horizontal = 18.dp, vertical = 18.dp)
-                        .blur(20.dp, BlurredEdgeTreatment.Unbounded).background(accent.copy(alpha = .45f), shape),
-                )
-                StoryCover(top.song.thumbnailUrl ?: top.song.thumbPath, Modifier.fillMaxSize(), shape)
-            }
-            Text(
-                top.song.title, Modifier.padding(top = 20.dp).rise(2, calm), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 27.sp, letterSpacing = (-.65).sp),
-            )
-            Text(cleanArtist(top.song.artist), Modifier.padding(top = 4.dp).rise(2, calm), soft(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = Sub.copy(fontSize = 14.sp))
-        }
-        Row(Modifier.rise(3, calm), Arrangement.spacedBy(8.dp)) {
-            Text(
-                plays.text, Modifier.alignByBaseline().graphicsLayer { alpha = if (plays.started) 1f else 0f }, accent,
-                style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.Black, fontSize = 64.sp, lineHeight = 58.sp, letterSpacing = (-3.2).sp, fontFeatureSettings = TABULAR),
-            )
-            Text(if (top.plays == 1) "play" else "plays", Modifier.alignByBaseline(), soft(), style = Sub)
-        }
-    } }
-}
-
-/** Card 3: the period's hours counting up, over a barcode of its days with the longest one lit. */
-@Composable
-internal fun HoursCard(s: SpotifriedStats, still: Boolean = false) {
-    val calm = still
-    key(s.period, calm) { Hours(s, calm) }
-}
-
-@Composable
-private fun Hours(s: SpotifriedStats, calm: Boolean) {
-    val accent = MaterialTheme.colorScheme.primary
-    val faint = MaterialTheme.colorScheme.onBackground.copy(alpha = .2f)
-    val hours = (s.seconds / 3600.0).roundToInt()
-    val (total, unit) = if (hours >= 1) hours to (if (hours == 1) "hour." else "hours.") else minutesOf(s.seconds).let { it to if (it == 1) "minute." else "minutes." }
-    // starts once the headline is mostly in, and runs while the bars grow
-    val shown = countUp(total, calm, 450)
-    val days = s.daySeconds.size
-    val longest = s.longestDay?.let { ChronoUnit.DAYS.between(s.start, it).toInt() }?.takeIf { it in 0 until days }
-    // one clock for all the bars; each starts a little after the one before, so they grow left to right
-    val sweep = 1400; val grow = 700; val end = 400f + sweep + grow
-    val clock = remember { Animatable(if (calm) end else 0f) }
-    LaunchedEffect(clock) { clock.animateTo(end, tween(end.toInt(), easing = LinearEasing)) }
-    CardColumn {
-        Text(
-            buildAnnotatedString { append(hoursLead(s.period)); countSpan(shown, SpanStyle(color = accent, fontFeatureSettings = TABULAR), "${shown.text} $unit") },
-            Modifier.rise(0, calm), style = Headline,
-        )
-        if (s.seconds >= 86_400) {
-            Text("That is ${longDuration(minutesOf(s.seconds))}, with no break.", Modifier.padding(top = 14.dp).rise(1, calm), soft(), style = Sub)
-        }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.BottomStart) {
-            val (n, barDp) = barLayout(days, maxWidth)
-            val bars = remember(s.daySeconds, n) { barHeights(s.daySeconds, n) }
-            val lit = longest?.let { barOf(it, days, bars.size) }
-            val tallest = minOf(maxHeight - 30.dp, 270.dp).coerceAtLeast(40.dp)
-            if (days > 0) Column {
-                Canvas(Modifier.fillMaxWidth().height(tallest).testTag("day_bars")) {
-                    val bar = barDp.toPx()
-                    // first bar on the left edge, last on the right, so the first and last dates sit under them
-                    val step = if (bars.size > 1) (size.width - bar) / (bars.size - 1) else 0f
-                    val stub = 1.5.dp.toPx()
-                    val round = if (bar >= WIDE_BAR.toPx()) 3.dp.toPx() else minOf(1.dp.toPx(), bar / 2)
-                    bars.forEachIndexed { i, h ->
-                        val p = Ease.transform(((clock.value - 400 - i * sweep / bars.size) / grow).coerceIn(0f, 1f))
-                        val tall = maxOf(h * size.height, stub) * p
-                        drawRoundRect(if (i == lit) accent else faint, Offset(i * step, size.height - tall), Size(bar, tall), CornerRadius(minOf(round, tall / 2)))
+private fun TopSongPage(s: SpotifriedStats, top: TopSong, calm: Boolean, still: Boolean) {
+    val l = LocalLook.current
+    var won by remember { mutableStateOf(still) }
+    Ink(CardId.TOP_SONG, l.ink, waiting = !won)
+    val inner = l.pick(0xFF4A2530, 0xFF3A1C25, 0xFFF2D3CB)
+    val outer = l.pick(0xFF170F12, 0xFF000000, 0xFFF7EFEC)
+    Box(Modifier.fillMaxSize().glow(inner, outer, .3f, 0f, 1.2f, .7f, .7f)) {
+        if (!won) Column(Modifier.fillMaxSize().padding(start = u(112), end = u(112), top = u(128), bottom = u(90))) {
+            val options = remember(s) { picks(s) }
+            val wrong = remember { mutableStateListOf<String>() }
+            var verdict by remember { mutableStateOf("") }
+            Text("One song ran your ${storySpan(s.period)}.", Modifier.rise(0, calm), l.soft, style = Cap)
+            Headline("Which one was it?", Modifier.padding(top = 8.dp).rise(1, calm), l.ink, style = h(92f))
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.BottomStart) {
+                val gap = u(28)
+                val column = (maxWidth - gap * 3) / 4
+                // on a short window the covers shrink so two lines of title and the artist still fit under them
+                val tile = minOf(column, maxHeight - 76.dp).coerceAtLeast(56.dp)
+                Row(Modifier.rise(2, calm), Arrangement.spacedBy(gap)) {
+                    options.forEach { o ->
+                        Pick(o, column, tile, o.song.id in wrong, calm) {
+                            if (o.song.id == top.song.id) won = true
+                            else { wrong += o.song.id; verdict = wrongLine(s, o, s.played.indexOfFirst { it.song.id == o.song.id }.coerceAtLeast(1) - 1) }
+                        }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) {
-                    dateLabels(s.start, days).forEach { Text(it, color = soft(), style = Sub.copy(fontSize = 11.sp, lineHeight = 14.sp)) }
-                }
             }
-        }
-        if (longest != null) {
-            val date = s.start.plusDays(longest.toLong())
-            Text(
-                "Longest day: ${amount(s.daySeconds[longest])}, ${date.format(DateTimeFormatter.ofPattern(if (s.start.year != s.period.to.year) "d MMMM yyyy" else "d MMMM", english))}",
-                Modifier.padding(top = 10.dp).rise(3, calm), accent, style = Sub.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
-            )
-        }
+            Text(verdict, Modifier.padding(top = u(22)).heightIn(min = 24.dp), l.ink, style = Cap)
+        } else Reveal(s, top, calm, still)
     }
 }
 
-/** Places the content with its point [f] of the way across (0 left edge, .5 centre) at [x], kept inside the parent's width. */
-private fun Modifier.anchorAt(x: Dp, f: Float = .5f) = layout { m, c ->
-    val p = m.measure(c.copy(minWidth = 0))
-    layout(c.maxWidth, p.height) { p.place((x.roundToPx() - (p.width * f).roundToInt()).coerceIn(0, maxOf(0, c.maxWidth - p.width)), 0) }
-}
-
-/** Where [clock] is in a step that starts at [delay] and takes [dur] ms, on [Ease]. */
-private fun stepAt(clock: Float, delay: Float, dur: Float) = Ease.transform(((clock - delay) / dur).coerceIn(0f, 1f))
-
-/** One clock in ms for a card whose parts start one after another; already at [end] when [calm]. */
 @Composable
-private fun cardClock(calm: Boolean, end: Float): Animatable<Float, *> {
-    val c = remember { Animatable(if (calm) end else 0f) }
-    LaunchedEffect(c) { c.animateTo(end, tween(end.toInt(), easing = LinearEasing)) }
-    return c
-}
-
-/** One dot per song, oldest first: its year and its place in that year's stack. */
-internal fun yearStacks(years: List<Int>): List<Pair<Int, Int>> = years.sorted().groupBy { it }.flatMap { (y, l) -> l.indices.map { y to it } }
-
-internal fun topDecade(years: List<Int>): Int? = years.groupingBy { it / 10 * 10 }.eachCount().maxByOrNull { it.value }?.key
-
-/** "90s", "2000s"; the 1900s keep all four digits. */
-internal fun decadeName(d: Int) = if (d in 1910..1990) "${d % 100}s" else "${d}s"
-
-/** Space between dots in a stack: 10 dp at most, squeezed so the tallest stack ([levels] above its first dot) stays within [room]. */
-/** When the listening age starts to show on its card's clock: after the dots have fallen and the typical year is marked. */
-private const val AGE_AT = 3000f
-
-internal fun stackStep(levels: Int, room: Dp): Dp = if (levels == 0) 10.dp else minOf(10.dp, room.coerceAtLeast(0.dp) / levels)
-
-/** Card 4: a dot per song falls onto its release year, the typical year is marked, then the listening age counts up. */
-@Composable
-internal fun AgeCard(s: SpotifriedStats, checked: Int, unchecked: Int, still: Boolean = false) {
-    val calm = still
-    // the age can arrive while the card is open, mid-lookup; it starts again then, so the age still counts up
-    key(s.period, calm, s.age.age != null) { Age(s, checked, unchecked, calm) }
-}
-
-@Composable
-private fun Age(s: SpotifriedStats, checked: Int, unchecked: Int, calm: Boolean) {
-    val accent = MaterialTheme.colorScheme.primary
-    val ink = MaterialTheme.colorScheme.onBackground
-    val faint = ink.copy(alpha = .14f)
-    val a = s.age
-    // the stats give an age once 20 songs have a year, even while others are still being looked up
-    val typical = a.typicalYear.takeIf { a.age != null }
-    val dots = remember(a.years) { yearStacks(a.years) }
-    val lo = minOf(1960, (a.years.minOrNull() ?: 1960) / 10 * 10)
-    val hi = maxOf(s.period.to.year, a.years.maxOrNull() ?: 0, lo + 20)
-    val t = cardClock(calm, 4600f)
-    // while years are still being looked up the timeline and the progress under it sit as one group in the middle of the
-    // free room; on a short card or with large text the timeline needs all of it
-    val fontScale = LocalDensity.current.fontScale
-    BoxWithConstraints(Modifier.fillMaxSize()) { val centred = typical == null && maxHeight >= 520.dp && fontScale < 1.5f; CardColumn {
-        val head = Headline.copy(fontSize = 40.sp, lineHeight = 40.sp, letterSpacing = (-1.4).sp)
-        if (typical != null) {
-            Text(buildAnnotatedString { append("You listen like someone who was "); withStyle(SpanStyle(color = accent)) { append("14 in $typical.") } }, style = head)
-        } else {
-            Text(buildAnnotatedString { append("How old is "); withStyle(SpanStyle(color = accent)) { append("your music?") } }, style = head)
-        }
-        if (centred) Spacer(Modifier.weight(.6f))
-        BoxWithConstraints(Modifier.weight(if (centred) .7f else 1f).fillMaxWidth().clipToBounds()) {
-            val axis = maxHeight - 22.dp
-            fun xOf(y: Int) = 4.dp + (maxWidth - 8.dp) * ((y - lo).toFloat() / (hi - lo))
-            val small = Sub.copy(fontSize = 11.sp, lineHeight = 14.sp)
-            val density = LocalDensity.current
-            val labelH = with(density) { small.lineHeight.toDp() }
-            // above the stacks: the typical year's label (22 dp), the oldest one's line, and 8 dp of air over the top dot
-            val step = stackStep(dots.maxOfOrNull { it.second } ?: 0, axis - 12.dp - (22.dp + labelH + 8.dp + 4.dp))
-            val dot = (step * .8f).coerceIn(3.dp, 8.dp)
-            val lift = with(density) { 18.dp.toPx() }
-            val measurer = rememberTextMeasurer()
-            Canvas(Modifier.fillMaxSize()) {
-                val ax = axis.toPx()
-                drawRect(faint, Offset(0f, ax), Size(size.width, 1.dp.toPx()))
-                dots.forEach { (y, k) ->
-                    val p = stepAt(t.value, 300 + (y - lo) * 1450f / (hi - lo) + k * 25f, 800f)
-                    val cy = ax - 12.dp.toPx() - k * step.toPx() - (1 - p) * 120.dp.toPx()
-                    drawCircle(ink, dot.toPx() / 2, Offset(xOf(y).toPx(), cy), alpha = .9f * p)
-                }
-                if (typical != null) {
-                    val p = stepAt(t.value, 2200f, 800f)
-                    val top = 26.dp.toPx()
-                    drawRoundRect(accent, Offset(xOf(typical).toPx() - 1.dp.toPx(), ax - (ax - top) * p), Size(2.dp.toPx(), (ax - top) * p), CornerRadius(1.dp.toPx()))
-                }
-            }
-            val every = if (hi - lo > 100) 40 else 20
-            (((lo + every - 1) / every * every)..hi step every).forEach {
-                Text("$it", Modifier.align(Alignment.BottomStart).anchorAt(xOf(it)), soft(), style = small)
-            }
-            if (typical != null) Text(
-                "$typical", Modifier.anchorAt(xOf(typical)).padding(top = 4.dp)
-                    .graphicsLayer { val p = stepAt(t.value, 2800f, 600f); alpha = p; translationY = (1 - p) * lift },
-                accent, style = small.copy(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold),
-            )
-            a.oldestYear?.let { old ->
-                val text = "$old, your oldest"
-                // its real width, at any text size; it ends at the oldest dot, so it stays left of the typical year's line
-                val wide = with(density) { measurer.measure(text, small).size.width.toDp() }
-                val left = (xOf(old) + 4.dp - wide).coerceAtLeast(0.dp)
-                // lifted above every stack under it (a dot is 4 dp either side of its x), with 8 dp of air over the top dot
-                val under = dots.filter { xOf(it.first) in left - 4.dp..left + wide + 4.dp }.maxOfOrNull { it.second } ?: 0
-                val y = axis - 12.dp - step * under - 4.dp - 8.dp - labelH
-                // while waiting, a timeline squeezed by large text has no room for it above the dots
-                if (typical == null && y < 0.dp) return@let
-                // fades in where it stays: rising from below would pass over the dots
-                Text(
-                    text, Modifier.offset(y = if (typical == null) y else y.coerceAtLeast(22.dp)).anchorAt(xOf(old) + 4.dp, 1f)
-                        .graphicsLayer { alpha = stepAt(t.value, 1800f, 600f) },
-                    soft(), maxLines = 1, style = small,
-                )
-            }
-        }
-        if (typical != null) {
-            // the age and its line come in together once the dots and the typical year are in; the number is hidden till then
-            // rather than sitting at 0, and counts up quickly. A plain fade, so the line doesn't pop in on the fast curve.
-            val shown = count((a.age!! * stepAt(t.value, AGE_AT, 900f)).roundToInt())
-            val fade = { ((t.value - AGE_AT) / 500f).coerceIn(0f, 1f) }
-            val line = "Your listening age." + (topDecade(a.years)?.let { " Most of your songs are from the ${decadeName(it)}." } ?: "")
-            Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(10.dp)) {
-                Text(
-                    shown, Modifier.alignByBaseline().graphicsLayer { alpha = fade() }, accent,
-                    style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.Black, fontSize = 112.sp, lineHeight = 96.sp, letterSpacing = (-5.6).sp, fontFeatureSettings = TABULAR),
-                )
-                // balanced lines, so the last word never sits alone on its own line
-                Text(
-                    line, Modifier.alignByBaseline().graphicsLayer { val p = fade(); alpha = p; translationY = (1 - p) * 12.dp.toPx() }, soft(),
-                    style = Sub.copy(lineBreak = LineBreak.Paragraph),
-                )
-            }
-        } else {
-            // the progress takes the age's place, with a quiet bar under it
-            val done = checked.toFloat() / (checked + unchecked).coerceAtLeast(1)
-            Text(
-                "Checking song years: ${count(checked)} of ${count(checked + unchecked)}", Modifier.padding(top = 14.dp),
-                style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 28.sp, letterSpacing = (-.4).sp, fontFeatureSettings = TABULAR),
-            )
-            Box(
-                Modifier.padding(top = 14.dp).fillMaxWidth().height(4.dp).testTag("years_progress").drawBehind {
-                    val r = CornerRadius(size.height / 2)
-                    drawRoundRect(faint, cornerRadius = r)
-                    drawRoundRect(accent, size = Size(size.width * done, size.height), cornerRadius = r)
-                },
-            )
-            Text("Needs 20 songs with a year.", Modifier.padding(top = 12.dp), soft(), style = Sub)
-            if (centred) Spacer(Modifier.weight(.8f))
-        }
-        Text("Song years from MusicBrainz", Modifier.padding(top = 8.dp), soft(), style = Sub.copy(fontSize = 11.sp, lineHeight = 14.sp))
-    } }
-}
-
-internal fun dayText(d: LocalDate, withYear: Boolean): String = d.format(DateTimeFormatter.ofPattern(if (withYear) "d MMMM yyyy" else "d MMMM", english))
-
-/** At most about [max] characters, cut at a word, so the title stays within two lines of the sentence. */
-internal fun shortTitle(t: String, max: Int = 60): String {
-    if (t.length <= max) return t
-    val word = t.take(max).substringBeforeLast(' ').trimEnd(',', ' ', '-')
-    // a cut at a word that loses a third or more is cut mid-word instead
-    return (if (word.length >= max * 2 / 3) word else t.take(max).trimEnd()) + "\u2026"
-}
-
-/** Card 5: the day one song was played the most, one tick per play across the 24 hours, each taller than the one before. */
-@Composable
-internal fun DayCard(s: SpotifriedStats, still: Boolean = false) {
-    val day = s.obsession ?: return
-    val calm = still
-    key(s.period, calm) { Day(s, day, calm) }
-}
-
-@Composable
-private fun Day(s: SpotifriedStats, day: com.spotifry.music.data.spotifried.ObsessionDay, calm: Boolean) {
-    val accent = MaterialTheme.colorScheme.primary
-    val ink = MaterialTheme.colorScheme.onBackground
-    val faint = ink.copy(alpha = .14f)
-    val ticks = remember(day) { day.startHours.sorted() }
-    // a long day of plays still lands within about two seconds
-    val gap = minOf(70f, 2000f / ticks.size.coerceAtLeast(1))
-    val t = cardClock(calm, 500 + gap * ticks.size + 550)
-    // starts once its line has risen in
-    val times = countUp(day.plays, calm, 450)
-    CardColumn {
-        Text(
-            buildAnnotatedString { append("On ${dayText(day.date, s.start.year != s.period.to.year)}, "); withStyle(SpanStyle(color = accent)) { append("something happened.") } },
-            Modifier.rise(0, calm), style = Headline,
+private fun Pick(o: TopSong, width: Dp, tile: Dp, no: Boolean, calm: Boolean, onPick: () -> Unit) {
+    val l = LocalLook.current
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val pressed by src.collectIsPressedAsState()
+    val fade by animateFloatAsState(if (no) .28f else 1f, if (calm) snap() else tween(400), label = "pick")
+    val up by animateFloatAsState(if (hovered && !no) 1f else 0f, if (calm) snap() else tween(350, easing = StoryEase), label = "up")
+    val shake = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.width(width).graphicsLayer {
+            val t = shake.value
+            // -6, 6, -3, 0 dp, a quarter of the 0.4 s each
+            val x = when { t < .25f -> -6 * t / .25f; t < .5f -> -6 + 12 * (t - .25f) / .25f; t < .75f -> 6 - 9 * (t - .5f) / .25f; else -> -3 + 3 * (t - .75f) / .25f }
+            translationX = x * density; alpha = fade
+        }.press(src, enabled = !no, role = Role.Button, tint = false, shape = shape) {
+            onPick()
+            if (!calm) scope.launch { shake.snapTo(0f); shake.animateTo(1f, tween(400, easing = LinearEasing)) }
+        },
+    ) {
+        val k = if (pressed) .97f else 1f
+        Cover(
+            o.song,
+            Modifier.size(tile).graphicsLayer { translationY = -6.dp.toPx() * up; scaleX = k; scaleY = k }
+                .shadow(22.dp * up, shape, ambientColor = Color.Black, spotColor = Color.Black),
+            shape,
         )
+        Text(o.song.title, Modifier.padding(top = 12.dp), l.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, style = plain(17, 22, FontWeight.Bold))
+        Text(cleanArtist(o.song.artist), Modifier.padding(top = 2.dp), l.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, style = plain(14, 18))
+    }
+}
+
+@Composable
+private fun Reveal(s: SpotifriedStats, top: TopSong, calm: Boolean, still: Boolean) {
+    val l = LocalLook.current
+    val accent = Palette.accent
+    val chrome = LocalChrome.current
+    val playing = chrome.playing == top.song.id
+    val grow = remember { Animatable(if (calm) 1f else 0f) }
+    LaunchedEffect(grow) { grow.animateTo(1f, tween(600, easing = StoryEase)) }
+    val shape = RoundedCornerShape(26.dp)
+    val side = u(576)
+    val preview = chrome.preview?.takeIf { !still }
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    Box(
+        Modifier.offset(u(112), u(112)).size(side)
+            .graphicsLayer { val k = (.92f + .08f * grow.value) * (if (hovered) 1.01f else 1f); scaleX = k; scaleY = k; alpha = grow.value }
+            .shadow(36.dp, shape, ambientColor = Color(0xFF2E1A26), spotColor = Color(0xFF2E1A26))
+            .then(if (preview == null) Modifier else Modifier.press(src, role = Role.Button, tint = false, shape = shape) { preview(top.song) }),
+    ) {
+        Cover(top.song, Modifier.fillMaxSize(), shape)
+        if (preview != null) {
+            if (playing && !calm) {
+                val p by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Restart))
+                Box(
+                    Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 96.dp, bottom = 48.dp).fillMaxWidth().height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = .3f)).drawBehind { drawRect(Color.White, size = Size(size.width * p, size.height)) },
+                )
+            }
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(20.dp).size(60.dp).graphicsLayer { val k = if (hovered) 1.06f else 1f; scaleX = k; scaleY = k }
+                    .background(Color.White.copy(alpha = .92f), CircleShape),
+                Alignment.Center,
+            ) {
+                Icon(if (playing) Icons.Pause else Icons.Play, if (playing) "Pause ${top.song.title}" else "Play a preview of ${top.song.title}", Modifier.size(24.dp), Color(0xFF2E1A26))
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(start = u(752), end = u(112), top = u(112)).height(side)) {
+        Headline("You couldn't leave this one alone.", color = l.ink, style = h(68f))
+        Spacer(Modifier.weight(1f))
+        Text(top.song.title, color = l.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = (34 * LocalK.current).sp, lineHeight = (34 * 1.08f * LocalK.current).sp, letterSpacing = (-.02).em))
+        Text(cleanArtist(top.song.artist), color = l.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Cap)
+        val days = (s.topSongSince?.let { ChronoUnit.DAYS.between(it, s.period.to).toInt() + 1 } ?: s.daySeconds.size).coerceAtLeast(1)
         Text(
             buildAnnotatedString {
-                append("You played “${shortTitle(day.song.title)}” ")
-                countSpan(times, SpanStyle(color = ink, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR), "${times.text} ${if (day.plays == 1) "time" else "times"}")
-                append(" in one day. We won't ask.")
+                append("${plural(top.plays, "play")} in ${plural(days, "day")}. ")
+                withStyle(SpanStyle(color = accent, fontWeight = FontWeight.Bold)) { append(pace(top.plays, days)) }
             },
-            Modifier.padding(top = 14.dp).rise(1, calm), soft(), style = Sub,
+            Modifier.padding(top = 18.dp), l.ink, style = plain(18, 25),
         )
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.BottomStart) {
-            val strip = minOf(maxHeight - 26.dp, 190.dp).coerceAtLeast(40.dp)
-            Column(Modifier.rise(2, calm)) {
-                Canvas(Modifier.fillMaxWidth().height(strip)) {
-                    val w = 4.dp.toPx()
-                    drawRect(faint, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
-                    ticks.forEachIndexed { i, h ->
-                        val tall = (.35f + .65f * (i + 1) / ticks.size) * size.height * stepAt(t.value, 500 + i * gap, 550f)
-                        drawRoundRect(accent, Offset(h / 24f * (size.width - w), size.height - tall), Size(w, tall), CornerRadius(w / 2))
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) {
-                    listOf("00", "06", "12", "18", "24").forEach { Text(it, color = soft(), style = Sub.copy(fontSize = 11.sp, lineHeight = 14.sp)) }
-                }
+    }
+}
+
+// 3 DAY: the words on the left, the cover the window's height on the right
+
+/** A title the way you'd say it: "So Easy (To Fall In Love)" is "So Easy". */
+internal fun plainTitle(t: String): String = t.replace(Regex("""\s*[(\[].*$"""), "").substringBefore(" - ").trim().ifEmpty { t }
+
+/** "You played it 16 times that day." */
+internal fun dayTimes(n: Int) = "You played it ${when (n) { 1 -> "once"; 2 -> "twice"; else -> "${count(n)} times" }} that day."
+
+/** The day's cover: a square this many units on a side, from the window's bottom right. */
+internal const val DAY_COVER = 716f
+
+@Composable
+private fun Day(day: ObsessionDay, s: SpotifriedStats, calm: Boolean, still: Boolean) {
+    val l = LocalLook.current
+    val accent = Palette.accent
+    val chrome = LocalChrome.current
+    Ink(CardId.DAY, l.ink)
+    val years = s.start.year != s.period.to.year
+    val light = if (l.dark) Color(0xFF1F2148).copy(alpha = .45f) else Color(0xFF6FB0EA).copy(alpha = .25f)
+    BoxWithConstraints(Modifier.fillMaxSize().background(l.base).drawBehind { radial(light, light.copy(alpha = 0f), .3f, .6f, .6f, .75f, .72f) }) {
+        val side = u(DAY_COVER)
+        val room = maxHeight
+        Column(Modifier.padding(start = u(112), top = u(140), bottom = u(96)).width((maxWidth - u(886)).coerceAtLeast(160.dp)).fillMaxHeight()) {
+            Headline(
+                buildAnnotatedString {
+                    append(day.date.format(DateTimeFormatter.ofPattern(if (years) "d MMMM yyyy" else "d MMMM", english)) + " was your ")
+                    withStyle(SpanStyle(color = accent)) { append(plainTitle(day.song.title)) }
+                    append(" day.")
+                },
+                Modifier.rise(0, calm), l.ink, style = h(64f), maxHeight = (room - u(140) - u(96) - 160.dp).coerceAtLeast(80.dp),
+            )
+            Text(dayTimes(day.plays), Modifier.padding(top = 14.dp).rise(1, calm), l.soft, style = plain(20, 28))
+            Spacer(Modifier.weight(1f))
+            Text(daySpan(day.startHours), Modifier.widthIn(max = 380.dp), l.ink, style = plain(18, 25))
+        }
+        val playing = chrome.playing == day.song.id
+        val preview = chrome.preview?.takeIf { !still }
+        val src = remember { MutableInteractionSource() }
+        val hovered by src.collectIsHoveredAsState()
+        val zoom by animateFloatAsState(if (hovered) 1.02f else 1f, tween(500, easing = StoryEase), label = "zoom")
+        val shape = RoundedCornerShape(topStart = 22.dp)
+        Box(
+            Modifier.align(Alignment.BottomEnd).size(side).rise(2, calm).shadow(40.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape)
+                .then(if (preview == null) Modifier else Modifier.press(src, role = Role.Button, tint = false, shape = shape) { preview(day.song) })
+                .semantics { contentDescription = if (playing) "Pause ${day.song.title}" else "Play ${day.song.title}" },
+        ) {
+            Cover(day.song, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom })
+            Box(
+                Modifier.fillMaxSize().graphicsLayer { alpha = if (hovered) .8f else 1f }
+                    .background(Brush.verticalGradient(0f to Color(0x59000000), .25f to Color.Transparent, .5f to Color.Transparent, 1f to Color(0xB3000000))),
+            )
+            if (playing && preview != null) PlayingTag(calm, Modifier.padding(start = 22.dp, top = 20.dp))
+            Row(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 26.dp), Arrangement.spacedBy(10.dp)) {
+                val big = 150 * LocalK.current
+                Text(
+                    count(day.plays), Modifier.alignByBaseline(), accent,
+                    style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = big.sp, lineHeight = (big * .86f).sp, letterSpacing = (-.05f * big).sp, fontFeatureSettings = TABULAR),
+                )
+                Text(if (day.plays == 1) "play" else "plays", Modifier.alignByBaseline(), Color.White, style = plain(18, 24, FontWeight.Bold))
             }
         }
     }
 }
+
+/** "Playing" with three dancing bars, on a cover whose song plays. */
+@Composable
+private fun PlayingTag(calm: Boolean, modifier: Modifier = Modifier) {
+    val accent = Palette.accent
+    val t = if (calm) null else rememberInfiniteTransition()
+    val beat = t?.animateFloat(1f, .35f, infiniteRepeatable(tween(1000), RepeatMode.Reverse))
+    Row(
+        modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .6f)).padding(start = 8.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+        Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.size(11.5.dp, 11.dp)) {
+            val b = beat?.value ?: 1f
+            // each bar on its own phase, as the mockup's delays do
+            listOf(.5f to 0f, 1f to .4f, .7f to .7f).forEachIndexed { i, (k, phase) ->
+                val s = if (beat == null) 1f else (b + phase).let { if (it > 1f) 2f - it else it }.coerceIn(.35f, 1f)
+                val h = size.height * k * s
+                drawRoundRect(accent, Offset(i * 4.5.dp.toPx(), size.height - h), Size(2.5.dp.toPx(), h), CornerRadius(1.dp.toPx()))
+            }
+        }
+        Text("Playing", color = Color.White, style = plain(12, 16, FontWeight.Bold))
+    }
+}
+
+// 4 HOURS: the nine most played, spread across the window at their depths
+
+/** Centre x and y on a 1200 by 470 stage, side, turn in degrees, and depth (nearer is more). */
+internal class Place(val x: Float, val y: Float, val side: Float, val turn: Float, val z: Float)
+
+internal val Places = listOf(
+    Place(600f, 250f, 250f, 0f, 60f), Place(380f, 150f, 170f, -3f, 20f), Place(830f, 160f, 170f, 3f, 0f), Place(200f, 320f, 150f, 2f, -30f),
+    Place(1010f, 320f, 150f, -2f, -60f), Place(90f, 130f, 125f, 4f, -90f), Place(1110f, 120f, 125f, -4f, -120f), Place(420f, 390f, 135f, 1f, -150f),
+    Place(790f, 395f, 135f, -1f, -180f),
+)
+
+/** "Your nine most played. Click one." */
+internal fun stackHint(n: Int) = if (n == 1) "Your most played. Click it." else "Your ${word(n)} most played. Click one."
+
+private fun playsText(n: Int) = when (n) { 1 -> "played once"; 2 -> "played twice"; else -> "${count(n)} plays" }
+
+/** How much bigger a layer at depth [z] looks to a camera 700 units away. */
+private fun nearness(z: Float) = (700f / (700f - z)).coerceIn(.3f, 3f)
+
+private val FoilColours = listOf(Color(0xFFFFD9B8), Color(0xFFB9E3FF), Color(0xFFFFE6F0), Color(0xFFD9FFE9), Color(0xFFFFD9B8))
+
+@Composable
+private fun Hours(s: SpotifriedStats, calm: Boolean, still: Boolean) {
+    val l = LocalLook.current
+    val accent = Palette.accent
+    val chrome = LocalChrome.current
+    Ink(CardId.HOURS, l.ink)
+    val songs = remember(s) { s.played.take(Places.size) }
+    var picked by remember { mutableStateOf<Int?>(null) }
+    // the page takes its colour from the top song's cover
+    val tint = rememberTint(s.topSong?.song)
+    val tone = tint?.let { if (l.dark) lerp(it, Color.Black, .45f) else lerp(it, Color.White, .55f) } ?: if (l.dark) Color(0xFF3A2622) else Color(0xFFF1DDD6)
+    val toneNow by animateColorAsState(tone, if (calm) snap() else tween(1200), label = "tone")
+    var drift by remember { mutableStateOf(Offset.Zero) }
+    if (!calm) LaunchedEffect(Unit) { while (true) withInfiniteAnimationFrameMillis { t -> drift = Offset(sin(t / 3400f), cos(t / 4300f)) } }
+    val enter = remember { Animatable(if (calm) 1f else 0f) }
+    val total = 300 + 9 * 90 + 450f
+    LaunchedEffect(enter) { enter.animateTo(1f, tween(total.toInt(), easing = LinearEasing)) }
+    Box(Modifier.fillMaxSize().background(l.base).drawBehind { radial(toneNow, toneNow.copy(alpha = 0f), .5f, .62f, .75f, .7f, .75f) }) {
+        Column(Modifier.padding(start = u(112), top = u(112))) {
+            Text("All of it, together.", Modifier.rise(0, calm), l.soft, style = Cap)
+            Text(
+                buildAnnotatedString { append(hoursLead(s.period)); withStyle(SpanStyle(color = accent)) { append("${amount(s.seconds)}.") } },
+                Modifier.padding(top = 8.dp).rise(1, calm), l.ink, style = h(72f),
+            )
+        }
+        val k = LocalK.current
+        Box(Modifier.align(Alignment.TopCenter).padding(top = u(230)).size(u(1200), u(440))) {
+            songs.forEachIndexed { i, t ->
+                key(t.song.id) {
+                    val at = Places[i]
+                    val lift = i == picked
+                    val lifted by animateFloatAsState(if (lift) 1f else 0f, if (calm) snap() else tween(450, easing = StoryEase), label = "lift")
+                    val src = remember { MutableInteractionSource() }
+                    val hovered by src.collectIsHoveredAsState()
+                    val near by animateFloatAsState(if (hovered) 0f else 1f, tween(350), label = "far")
+                    val farAlpha = (1f - maxOf(.45f, 1f + at.z / 700f)) * (1f - lifted) * near
+                    val shape = RoundedCornerShape(10.dp)
+                    val start = (8 - i) * 90 + 300
+                    Box(
+                        Modifier.offset(u(at.x - at.side / 2), u(at.y * .936f - at.side / 2)).size(u(at.side))
+                            // the lifted one on top, and the one easing back above the rest until it has landed
+                            .zIndex(at.z + 1000f * lifted + if (lift) 2000f else 0f)
+                            .graphicsLayer {
+                                val p = ((enter.value * total - start) / 450f).coerceIn(0f, 1f)
+                                val z = at.z + 70f * lifted
+                                val sc = nearness(z) * (1f + .08f * lifted)
+                                // the float moves the far covers more than the near ones, so they slide past each other
+                                translationX = (-drift.x * z * .08f * k).dp.toPx()
+                                translationY = (-drift.y * z * .05f * k).dp.toPx()
+                                scaleX = sc; scaleY = sc
+                                rotationZ = at.turn * (1f - lifted)
+                                alpha = p
+                                shadowElevation = (10.dp + 14.dp * maxOf(lifted, if (hovered) .5f else 0f)).toPx(); this.shape = shape; clip = true
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            }
+                            .then(if (lift) Modifier.border(3.dp, l.ink, shape) else Modifier)
+                            .press(src, role = Role.Button, tint = false, shape = shape) {
+                                if (picked != i) { picked = i; if (chrome.playing != t.song.id) chrome.preview?.invoke(t.song) }
+                                else chrome.preview?.invoke(t.song)
+                            }
+                            .semantics { contentDescription = t.song.title; if (lift) stateDescription = "Picked" },
+                    ) {
+                        Cover(
+                            t.song,
+                            Modifier.fillMaxSize().drawWithContent {
+                                drawContent()
+                                // the foil, as on the type card: a rainbow sheen that drifts with the float
+                                val dir = Offset(.906f, .423f)
+                                val shift = Offset(drift.x * size.width * .6f, drift.y * size.height * .6f)
+                                drawRect(Brush.linearGradient(FoilColours, start = shift, end = shift + dir * size.maxDimension * 1.2f, tileMode = TileMode.Repeated), alpha = .35f, blendMode = BlendMode.Overlay)
+                                drawRect(Color.Black, alpha = farAlpha)
+                            },
+                        )
+                        if (lift && !still && chrome.playing == t.song.id) PlayingTag(calm, Modifier.align(Alignment.BottomStart).padding(10.dp))
+                    }
+                }
+            }
+        }
+        val line = picked?.let { songs.getOrNull(it) }
+        Text(
+            if (line == null) AnnotatedString(stackHint(songs.size))
+            else buildAnnotatedString {
+                withStyle(SpanStyle(color = l.ink, fontWeight = FontWeight.Bold)) { append(line.song.title) }
+                append(" · ${cleanArtist(line.song.artist)} · ")
+                append(if (picked == 0) "${count(line.plays)} plays, ${songOfThe(s.period)}" else playsText(line.plays))
+            },
+            Modifier.align(Alignment.BottomStart).padding(start = u(112), end = 320.dp, bottom = u(84)).heightIn(min = 25.dp),
+            l.soft, maxLines = 2, overflow = TextOverflow.Ellipsis, style = plain(18, 25),
+        )
+    }
+}
+
+// 5 SUN: the sky across the window
+
+private val SkyKeys = listOf(
+    0f to (0xFF070B1E to 0xFF1C2446), 4.5f to (0xFF141A3A to 0xFF3A3358), 6f to (0xFF41456E to 0xFFF0A37A),
+    7.5f to (0xFF8FB7E3 to 0xFFF6D6B0), 11f to (0xFF6FB0EA to 0xFFD6EBF8), 14f to (0xFFE9A55A to 0xFFF8DCA6),
+    17f to (0xFFD9774F to 0xFFF5C07F), 18.5f to (0xFF7A4058 to 0xFFE58B62), 20f to (0xFF1F2148 to 0xFF4A3550),
+    22f to (0xFF0B0F28 to 0xFF1E2447), 24f to (0xFF070B1E to 0xFF1C2446),
+)
+
+/** The sky's top and bottom colour at hour [h] (0 to 24). */
+internal fun skyAt(h: Float): Pair<Color, Color> {
+    val i = SkyKeys.indexOfFirst { it.first > h }.let { if (it < 0) SkyKeys.lastIndex else it }.coerceAtLeast(1)
+    val (a, ac) = SkyKeys[i - 1]
+    val (b, bc) = SkyKeys[i]
+    val t = ((h - a) / (b - a)).coerceIn(0f, 1f)
+    return lerp(Color(ac.first), Color(bc.first), t) to lerp(Color(ac.second), Color(bc.second), t)
+}
+
+/** Dark ink in the bright hours, light ink at night. */
+internal fun skyInk(h: Float) = if (h >= 7.2f && h < 18.3f) Color(0xFF1D1813) else Color(0xFFF2F3F5)
+
+private fun isDay(h: Float) = h >= 6f && h < 18.5f
+private fun mood(h: Int) = when { h < 5 -> "the small hours"; h < 9 -> "early morning"; h < 12 -> "the morning"; h < 18 -> "the afternoon"; h < 21 -> "the evening"; else -> "late at night" }
+
+/** "25 minutes", "about an hour", "about 5 hours". */
+internal fun aboutTime(minutes: Int) = when {
+    minutes < 50 -> "${(minutes / 5f).roundToInt() * 5} minutes"
+    minutes < 90 -> "about an hour"
+    else -> "about ${(minutes / 60f).roundToInt()} hours"
+}
+
+private fun thisSpan(p: WrappedPeriod) = when { isYear(p) -> "this year"; p.label == "Last 12 months" -> "in twelve months"; else -> "in all" }
+
+/** The line under the sky with the sun at hour [hr]. */
+internal fun skyLine(s: SpotifriedStats, hr: Int, peak: Int): String {
+    val minutes = minutesOf(s.hours[hr])
+    return if (hr == peak) "${hourName(hr)} is your hour. ${aboutTime(minutes).replaceFirstChar { it.uppercase() }} of music landed right there."
+    else "${hourName(hr)}, ${mood(hr)}: ${aboutTime(minutes)} of music ${thisSpan(s.period)}."
+}
+
+/** "an afternoon", "a morning": the part of the day of the busiest hour. */
+internal fun personWord(peak: Int) = hourKind(peak).lowercase().let { (if (it[0] in "aeiou") "an" else "a") to it }
+
+/** Where the sun (or the moon, at night) is at hour [h] in a [w] by [ht] sky: across the width, from the horizon up to under the words. */
+internal fun skyArc(h: Float, w: Float, ht: Float): Offset {
+    val t = if (isDay(h)) (h - 6) / 12.5f else ((h - 18.5f + 24) % 24) / 11.5f
+    val pad = w * .07f
+    val low = ht * .76f
+    val high = ht * .45f
+    return Offset(pad + (w - 2 * pad) * t, low - (low - high) * sin(PI.toFloat() * t))
+}
+
+/** How much the clouds show at hour [h]: in after sunrise, out before sunset, as the stars do the other way. */
+internal fun cloudsAt(h: Float) = minOf((h - 6f) / 1.5f, (18.5f - h) / 1.5f).coerceIn(0f, 1f)
+
+/** The sky's sun: a warm white core fading softly into a warm bloom, with a faint wide glow; oranger near sunrise and sunset. */
+private fun DrawScope.glowSun(c: Offset, r: Float, hour: Float) {
+    val low = (abs(hour - 12f) / 6f).coerceIn(0f, 1f).pow(2)
+    val core = lerp(Color(0xFFFFFBF2), Color(0xFFFFE2B8), low)
+    val bloom = lerp(Color(0xFFFFE9C4), Color(0xFFFF9E57), low)
+    drawCircle(Brush.radialGradient(0f to bloom.copy(alpha = .22f), .5f to bloom.copy(alpha = .07f), 1f to Color.Transparent, center = c, radius = r * 7f), r * 7f, c)
+    drawCircle(Brush.radialGradient(0f to bloom.copy(alpha = .75f), .35f to bloom.copy(alpha = .35f), 1f to Color.Transparent, center = c, radius = r * 3f), r * 3f, c)
+    drawCircle(Brush.radialGradient(0f to Color.White, .55f to core, .8f to core.copy(alpha = .85f), 1f to core.copy(alpha = 0f), center = c, radius = r * 1.25f), r * 1.25f, c)
+}
+
+/** top %, left %, width and height in units, drift in units, seconds each way. */
+private val Clouds = listOf(
+    floatArrayOf(14f, 60f, 260f, 40f, -110f, 90f), floatArrayOf(31f, 50f, 180f, 30f, 80f, 75f),
+    floatArrayOf(33f, 80f, 150f, 26f, -70f, 62f), floatArrayOf(47f, 8f, 210f, 32f, 90f, 84f),
+)
+
+@Composable
+private fun Sky(s: SpotifriedStats, calm: Boolean, hour: Float?) {
+    val peak = s.hours.indices.maxByOrNull { s.hours[it] } ?: 0
+    var hf by remember { mutableFloatStateOf(hour ?: if (calm) peak.toFloat() else 9f) }
+    // an hour every 0.9 s, resting 2.6 s each time it reaches the busiest hour
+    if (!calm && hour == null) LaunchedEffect(Unit) {
+        var last = withInfiniteAnimationFrameMillis { it }
+        var pauseTill = 0L
+        while (true) withInfiniteAnimationFrameMillis { now ->
+            val dt = minOf(50L, now - last); last = now
+            if (now > pauseTill) {
+                val next = peak + 24 * (floor((hf - peak) / 24f) + 1)
+                hf += dt / 900f
+                if (hf >= next) { hf = next; pauseTill = now + 2600 }
+            }
+        }
+    }
+    val at = ((hf % 24) + 24) % 24
+    val scene = LocalChrome.current.scene
+    SideEffect { scene[CardId.SUN] = at }
+    val (top, bottom) = skyAt(at)
+    val ink = skyInk(at)
+    Ink(CardId.SUN, ink)
+    val starsOn by animateFloatAsState(if (isDay(at)) 0f else 1f, if (calm) snap() else tween(1000), label = "stars")
+    val (article, kind) = personWord(peak)
+    val k = LocalK.current
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom))).semantics { contentDescription = "The sun across your day"; stateDescription = hourName(at.toInt()) }) {
+        val density = LocalDensity.current
+        val w = with(density) { maxWidth.toPx() }
+        val ht = with(density) { maxHeight.toPx() }
+        val sun = skyArc(at, w, ht)
+        val mark = skyArc(peak.toFloat(), w, ht)
+        Canvas(Modifier.fillMaxSize()) {
+            if (starsOn > 0f) {
+                var seed = 3
+                fun rnd(): Float { seed = (seed * 9301 + 49297) % 233280; return seed / 233280f }
+                repeat(110) {
+                    val x = rnd() * size.width; val y = rnd() * 600f / 800f * size.height; val r = (rnd() * 1.3f + .3f).dp.toPx(); val a = .3f + rnd() * .6f
+                    drawCircle(Color.White, r, Offset(x, y), alpha = a * starsOn)
+                }
+            }
+        }
+        val clouds = cloudsAt(at)
+        if (clouds > 0f) Clouds.forEach { c ->
+            val dx = if (calm) 0f else rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween((c[5] * 1000).toInt(), easing = CubicBezierEasing(.42f, 0f, .58f, 1f)), RepeatMode.Reverse)).value
+            Cloud(Modifier.offset(maxWidth * (c[1] / 100f) + u(c[4] * dx), maxHeight * (c[0] / 100f)).size(u(c[2]), u(c[3])).graphicsLayer { alpha = .5f * clouds })
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(ink.copy(alpha = .2f), Offset(0f, size.height * .8f), Size(size.width, 1.dp.toPx()))
+            drawCircle(ink.copy(alpha = .55f), 4.dp.toPx(), mark, style = Stroke(2.dp.toPx()))
+            if (isDay(at)) glowSun(sun, 30 * k * this.density, at)
+            else {
+                drawCircle(Brush.radialGradient(.25f to Color(0x40DCE6FF), 1f to Color(0x00DCE6FF), center = sun, radius = 100.dp.toPx()), 100.dp.toPx(), sun)
+                val disc = Path().apply { addOval(Rect(sun, 26.dp.toPx())) }
+                val bite = Path().apply { addOval(Rect(sun + Offset(11.dp.toPx(), -7.dp.toPx()), 22.dp.toPx())) }
+                drawPath(Path.combine(PathOperation.Difference, disc, bite), Color(0xFFEEF0F6))
+            }
+        }
+        // "your hour" moves under the sun's glow while the sun is near its mark
+        val near = hypot(sun.x - mark.x, sun.y - mark.y) < with(density) { 110.dp.toPx() }
+        val below by animateDpAsState(if (near) maxOf(14.dp, with(density) { (sun.y - mark.y).toDp() } + 56.dp) else 14.dp, if (calm) snap() else tween(500, easing = StoryEase), label = "your hour")
+        Text(
+            "your hour", Modifier.offset(with(density) { mark.x.toDp() } - 60.dp, with(density) { mark.y.toDp() } + below - 5.dp).width(120.dp).graphicsLayer { alpha = .55f },
+            ink, textAlign = TextAlign.Center, maxLines = 1, style = TextStyle(fontFamily = Marker, fontSize = 16.sp, lineHeight = 20.sp),
+        )
+        Column(Modifier.padding(start = u(112), top = u(112)).width(u(820))) {
+            Text("Turns out, you've got your own rhythm.", Modifier.rise(0, calm).graphicsLayer { alpha = .75f }, ink, style = Cap)
+            Text(
+                buildAnnotatedString {
+                    append("You're $article ")
+                    withStyle(SpanStyle(fontFamily = Bodoni, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, letterSpacing = (-.02).em)) { append(kind) }
+                    append(" person.")
+                },
+                Modifier.padding(top = 8.dp).rise(1, calm), ink, style = h(72f),
+            )
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = u(112), bottom = 80.dp).width(u(720))) {
+            Text(skyLine(s, at.toInt(), peak), Modifier.heightIn(min = 28.dp), ink, style = plain(21, 28, FontWeight.Bold))
+            val night = (s.nightShare * 100).roundToInt()
+            if (night >= 1) Text(
+                "$night% of your plays started between midnight and 5 a.m. We see you.",
+                Modifier.padding(top = 6.dp).graphicsLayer { alpha = .78f }, ink, style = plain(16, 22),
+            )
+        }
+    }
+}
+
+/** A flat, soft cloud: a long base and two round tops. */
+@Composable
+private fun Cloud(modifier: Modifier) = Canvas(modifier.blur(2.dp)) {
+    val w = size.width; val h = size.height
+    drawRoundRect(Color.White, Offset(0f, h * .48f), Size(w, h * .52f), CornerRadius(h))
+    drawOval(Color.White, Offset(w * .18f, h * (1 - .25f - .75f)), Size(w * .4f, h * .75f))
+    drawOval(Color.White, Offset(w * .46f, h * (1 - .25f - .58f)), Size(w * .32f, h * .58f))
+}
+
+// 6 MONTHS: the months side by side, one open wide
 
 /** Twelve months at most: the latest twelve that still hold [change]. */
 internal fun shownMonths(m: List<MonthTop>, change: YearMonth?): List<MonthTop> {
@@ -619,239 +936,377 @@ internal fun shownMonths(m: List<MonthTop>, change: YearMonth?): List<MonthTop> 
     return m.drop(minOf(m.size - 12, i).coerceAtLeast(0)).take(12)
 }
 
-/** Card 6: each month's top song, one line each (no play counts, as in the mockup), the month the taste changed most in the accent. */
-@Composable
-internal fun MonthsCard(s: SpotifriedStats, still: Boolean = false) {
-    if (s.months.isEmpty()) return
-    val calm = still
-    key(s.period, calm) { Months(s, calm) }
-}
-
 @Composable
 private fun Months(s: SpotifriedStats, calm: Boolean) {
-    val accent = MaterialTheme.colorScheme.primary
-    val faint = MaterialTheme.colorScheme.onBackground.copy(alpha = .14f)
+    val l = LocalLook.current
+    Ink(CardId.MONTHS, l.ink)
     val rows = shownMonths(s.months, s.changeMonth)
     val years = rows.first().month.year != rows.last().month.year
-    val fmt = DateTimeFormatter.ofPattern(if (years) "MMM ''yy" else "MMM", english)
-    val year = s.period.label.length == 4 && s.period.label.all { it.isDigit() }
-    val slide = with(LocalDensity.current) { 14.dp.toPx() }
-    CardColumn {
-        Text(buildAnnotatedString { append(if (year) "Your year,\n" else "Your months,\n"); withStyle(SpanStyle(color = accent)) { append("in order.") } }, style = Headline)
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 22.dp)) {
-            // rows share the room, up to 72 dp each, so three months read big and twelve still fit
-            val rowH = minOf(maxHeight / rows.size, 72.dp)
-            val title = TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = (rowH.value * .45f).coerceIn(12f, 22f).sp, letterSpacing = (-.3).sp)
-            val small = Sub.copy(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
-            Column {
-                rows.forEachIndexed { i, m ->
-                    val turn = m.month == s.changeMonth
-                    val p = progress(calm, 200 + i * 90, 700)
-                    Row(
-                        Modifier.fillMaxWidth().height(rowH).testTag(if (turn) "change_month" else "month")
-                            .graphicsLayer { alpha = p.value; translationX = (1 - p.value) * -slide }
-                            .drawBehind { drawRect(faint, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) },
-                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                    ) {
-                        Text(m.month.format(fmt), Modifier.width(if (years) 52.dp else 32.dp), soft(), maxLines = 1, style = small)
-                        Text(m.song.title, Modifier.weight(1f), if (turn) accent else Color.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis, style = title)
-                        if (turn) Text("taste changed", color = accent, style = small.copy(fontSize = 11.sp))
-                    }
-                }
+    var open by remember { mutableIntStateOf(if (calm) rows.indexOfFirst { it.month == s.changeMonth }.coerceAtLeast(0) else 0) }
+    var auto by remember { mutableStateOf(!calm) }
+    // each month opens in turn by itself; a click opens one and stops the run
+    LaunchedEffect(auto) { while (auto && open < rows.lastIndex) { delay(2200); if (auto) open++ } }
+    val tint = rememberTint(rows[open].song)
+    val bg by animateColorAsState(
+        tint?.let { if (l.dark) lerp(it, l.base, if (l.black) .75f else .55f) else lerp(it, Color.White, .88f) } ?: l.pick(0xFF141414, 0xFF000000, 0xFFF0F0F0),
+        if (calm) snap() else tween(700), label = "month",
+    )
+    Box(Modifier.fillMaxSize().background(bg)) {
+        Column(Modifier.padding(start = u(112), top = u(112))) {
+            Text("Zooming out, you had eras.", Modifier.rise(0, calm), l.soft, style = Cap)
+            Text("Your ${storySpan(s.period)}, one month at a time.", Modifier.padding(top = 8.dp).rise(1, calm), l.ink, style = h(64f))
+        }
+        Row(Modifier.fillMaxSize().padding(start = u(112), end = u(112), top = u(240), bottom = u(100)), Arrangement.spacedBy(8.dp)) {
+            rows.forEachIndexed { i, m ->
+                val grow by animateFloatAsState(if (i == open) 5.4f else 1f, if (calm) snap() else tween(600, easing = StoryEase), label = "month")
+                MonthStrip(m, i == open, m.month == s.changeMonth, years, calm, Modifier.weight(grow)) { auto = false; open = i }
             }
         }
     }
 }
 
-/** Before "a sun.": the period in words. */
-internal fun sunLead(p: WrappedPeriod): String = when {
-    p.label.length == 4 && p.label.all { it.isDigit() } -> "This is your year as "
-    p.label == "Last 12 months" -> "This is your twelve months as "
-    p.label == "All time" -> "This is all your listening as "
-    else -> "This is your listening as "
-}
-
-/** Card 7: the person's sun, big and not turned, so the hour labels around it are true; it is drawn round from midnight like a clock hand. */
-@Composable
-internal fun SunCard(s: SpotifriedStats, still: Boolean = false) {
-    val calm = still
-    key(s.period, calm) { SunPortrait(s, calm) }
+/** Lays out its content on its side, reading upwards. */
+private fun Modifier.upward() = layout { m, _ ->
+    val p = m.measure(Constraints())
+    layout(p.height, p.width) { p.placeWithLayer((p.height - p.width) / 2, (p.width - p.height) / 2) { rotationZ = -90f } }
 }
 
 @Composable
-private fun SunPortrait(s: SpotifriedStats, calm: Boolean) {
-    val accent = MaterialTheme.colorScheme.primary
-    val scale = sunScale(minutesOf(s.seconds))
-    val motion = rememberSunMotion(s.hours, scale, calm)
-    val t = cardClock(calm, 2300f)
-    // labels can sit over long rays, so each gets a dark halo
-    val label = Sub.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, shadow = Shadow(Color.Black, blurRadius = 8f))
-    Column(Modifier.fillMaxSize().padding(top = 20.dp, bottom = 28.dp)) {
-        Column(Modifier.padding(horizontal = 26.dp)) {
-            Text(buildAnnotatedString { append(sunLead(s.period)); withStyle(SpanStyle(color = accent)) { append("a sun.") } }, Modifier.rise(0, calm), style = Headline)
-            Text(
-                "Each ray is one hour of your day. Longer means you listened more. Nobody else has this one.",
-                Modifier.padding(top = 14.dp).rise(1, calm), soft(), style = Sub,
+private fun MonthStrip(m: MonthTop, isOpen: Boolean, turn: Boolean, years: Boolean, calm: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+    val name = m.month.format(DateTimeFormatter.ofPattern(if (years) "MMMM ’yy" else "MMMM", english))
+    val shade = Color(0xFF0A080A)
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val hover = hovered && !isOpen
+    val zoom by animateFloatAsState(if (hover) 1.04f else 1f, tween(500, easing = StoryEase), label = "zoom")
+    val more by animateFloatAsState(if (isOpen) 1f else 0f, if (calm) snap() else tween(400, if (isOpen) 250 else 0), label = "more")
+    val shape = RoundedCornerShape(16.dp)
+    val k = LocalK.current
+    Box(modifier.fillMaxHeight().clip(shape).press(src, enabled = !isOpen, role = Role.Button, tint = false, shape = shape, onClick = onOpen).semantics { contentDescription = "Open $name: ${m.song.title}" }) {
+        Cover(m.song, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom })
+        Box(
+            Modifier.fillMaxSize().background(
+                if (isOpen) Brush.verticalGradient(.4f to shade.copy(alpha = 0f), 1f to shade.copy(alpha = .72f))
+                else if (hover) Brush.verticalGradient(listOf(shade.copy(alpha = .05f), shade.copy(alpha = .55f)))
+                else Brush.verticalGradient(listOf(shade.copy(alpha = .25f), shade.copy(alpha = .7f))),
+            ),
+        )
+        val month = TextStyle(fontFamily = Bodoni, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, color = Color.White)
+        if (more < 1f) Text(name, Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).upward().graphicsLayer { alpha = 1f - more }, maxLines = 1, softWrap = false, style = month.copy(fontSize = 24.sp, lineHeight = 28.sp))
+        if (more > 0f) Column(Modifier.align(Alignment.BottomStart).padding(start = 26.dp, end = 26.dp, bottom = 24.dp).graphicsLayer { alpha = more }) {
+            Text(name, maxLines = 1, softWrap = false, style = month.copy(fontSize = (52 * k).sp, lineHeight = (52 * 1.05f * k).sp))
+            Text(m.song.title, Modifier.padding(top = 6.dp), Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = (32 * k).sp, lineHeight = (32 * 1.08f * k).sp, letterSpacing = (-.02).em))
+            Text(cleanArtist(m.song.artist), Modifier.padding(top = 4.dp).graphicsLayer { alpha = .85f }, Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = plain(16, 21))
+        }
+        if (turn) {
+            val note by animateFloatAsState(if (isOpen) 1f else 0f, if (calm) snap() else tween(400, if (isOpen) 500 else 0), label = "note")
+            if (note > 0f) Text(
+                "your taste flipped here", Modifier.align(Alignment.TopEnd).padding(end = 22.dp, top = 20.dp).rotate(-4f).graphicsLayer { alpha = note }, Color.White,
+                maxLines = 1, softWrap = false, style = TextStyle(fontFamily = Marker, fontSize = 19.sp, lineHeight = 24.sp),
             )
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp), Alignment.Center) {
-            // a little wider than the screen, as in the mockup: only the longest rays at 6 a.m. or 6 p.m. reach the edges
-            val side = minOf(maxWidth * 1.08f, maxHeight)
-            // the glow fades in whole; only the rays sweep round, so the middle never shows a pie slice
-            Canvas(Modifier.requiredSize(side).graphicsLayer { alpha = stepAt(t.value, 500f, 1800f) }) {
-                drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .3f), Color.Transparent)), size.width / 2)
-            }
-            Box(
-                Modifier.requiredSize(side).testTag("sun").drawWithContent {
-                    val sweep = 360f * stepAt(t.value, 500f, 1800f)
-                    if (sweep >= 360f) drawContent()
-                    else clipPath(Path().apply { moveTo(center.x, center.y); arcTo(Rect(center, size.maxDimension), -90f, sweep, false); close() }) {
-                        this@drawWithContent.drawContent()
-                    }
-                },
-            ) { Sun(s.hours, scale, live = false, motion = motion, modifier = Modifier.fillMaxSize(), labels = false, dark = true) }
-            // a clock face, each label shown once the sweep reaches it; side labels are kept 8 dp inside the screen whatever
-            // their width, so large text never runs off it
-            val r = side * .44f
-            // top and bottom ones clear the ray tips by 8 dp where the card has the room, so they never touch them
-            val half = with(LocalDensity.current) { label.lineHeight.toDp() } / 2
-            val room = maxHeight / 2 - half
-            val up = minOf(maxOf(r, side * sunReach(s.hours, scale) + 8.dp + half), room)
-            val down = minOf(maxOf(r, side * sunReach(s.hours, scale, up = false) + 8.dp + half), room)
-            listOf(0 to (0.dp to -up), 6 to (r to 0.dp), 12 to (0.dp to down), 18 to (-r to 0.dp)).forEach { (h, at) ->
+    }
+}
+
+// 7 AGE: the cream page, the words on the left and the certificate on the right
+
+internal val Cream = Color(0xFFEFE6D6)
+internal val CreamInk = Color(0xFF1D1813)
+private val CreamSoft = Color(0xFF6D6256)
+
+/** "90s", "2000s"; the 1900s keep all four digits. */
+internal fun decadeName(d: Int) = if (d in 1910..1990) "${d % 100}s" else "${d}s"
+
+internal fun topDecade(years: List<Int>): Int? = years.groupingBy { it / 10 * 10 }.eachCount().maxByOrNull { it.value }?.key
+
+@Composable
+private fun Age(s: SpotifriedStats, checked: Int, unchecked: Int, name: String, calm: Boolean) {
+    Ink(CardId.AGE, CreamInk)
+    val a = s.age
+    val typical = a.typicalYear.takeIf { a.age != null }
+    val k = LocalK.current
+    val italic = SpanStyle(fontStyle = FontStyle.Italic)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Cream)) {
+        Column(Modifier.padding(start = u(112), top = u(112), bottom = u(96)).width(u(520)).fillMaxHeight()) {
+            Text("Last one.", Modifier.rise(0, calm), CreamSoft, style = Cap)
+            Text(
+                if (typical != null) buildAnnotatedString { append("Your music sounds like "); withStyle(italic) { append("$typical.") } }
+                else buildAnnotatedString { append("How old is "); withStyle(italic) { append("your music?") } },
+                Modifier.padding(top = 10.dp).rise(1, calm), CreamInk,
+                style = TextStyle(fontFamily = Bodoni, fontWeight = FontWeight.Bold, fontSize = (92 * k).sp, lineHeight = (92 * 1.02f * k).sp, letterSpacing = (-.02).em),
+            )
+            Spacer(Modifier.weight(1f))
+            Text("Song years from MusicBrainz", color = CreamSoft, style = plain(13, 17))
+        }
+        Box(Modifier.padding(start = u(720), top = u(96), bottom = u(70)).width(u(448)).fillMaxHeight(), Alignment.CenterStart) {
+            if (typical != null) Certificate(a.age!!, typical, a.oldestYear, topDecade(a.years), name, calm)
+            else Column(Modifier.rise(2, calm)) {
+                val done = checked.toFloat() / (checked + unchecked).coerceAtLeast(1)
                 Text(
-                    hourName(h),
-                    Modifier.offset(y = at.second).padding(horizontal = 8.dp).anchorAt(maxWidth / 2 - 8.dp + at.first)
-                        .graphicsLayer { alpha = hourLabelAlpha(stepAt(t.value, 500f, 1800f), h) },
-                    soft(), maxLines = 1, style = label,
+                    "Checking song years: ${count(checked)} of ${count(checked + unchecked)}", color = CreamInk,
+                    style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 28.sp, fontFeatureSettings = TABULAR),
                 )
+                Box(
+                    Modifier.padding(top = 14.dp).fillMaxWidth().height(4.dp).drawBehind {
+                        val r = CornerRadius(size.height / 2)
+                        drawRoundRect(CreamInk.copy(alpha = .16f), cornerRadius = r)
+                        drawRoundRect(CreamInk, size = Size(size.width * done, size.height), cornerRadius = r)
+                    },
+                )
+                Text("Needs 20 songs with a year.", Modifier.padding(top = 12.dp), CreamSoft, style = plain(15, 21))
             }
         }
     }
 }
 
-/** An hour label fades in over the three hours after the sweep ([sweep] 0 to 1 round the day) reaches hour [h]. */
-internal fun hourLabelAlpha(sweep: Float, h: Int) = ((sweep * 24 - h) / 3).coerceIn(0f, 1f)
-
-/** Where the first figure of a fact is, with its "%" or "a.m.", to set in the accent; a percentage wins over a number in a name. */
-internal fun factFigure(f: String): IntRange? =
-    (Regex("""\d+(?:[.,]\d+)*%""").find(f) ?: Regex("""\d+(?:[.,]\d+)*(?: [ap]\.m\.)?""").find(f))?.range
-
-/** The line above the type title: "You are", or "Ali, you are" with the listener's [name]. */
-internal fun typeLead(name: String) = if (name.isEmpty()) "You are" else "$name, you are"
-
-/** Card 8: who the person is as a listener, three true facts one after another, and Share ([onShare] null: no button, as in the shared picture). */
 @Composable
-internal fun TypeCard(s: SpotifriedStats, onShare: (() -> Unit)?, still: Boolean = false, working: Boolean = false, message: String? = null, name: String = "") {
-    val calm = still
-    key(s.period, calm) { Type(s, onShare, calm, working, message, name) }
+private fun Certificate(age: Int, typical: Int, oldest: Int?, decade: Int?, name: String, calm: Boolean) {
+    val shown = countUp(age, calm, 300)
+    val k = LocalK.current
+    val shape = RoundedCornerShape(6.dp)
+    val small = TextStyle(fontFamily = BodoniSmall, fontWeight = FontWeight.Bold, color = CreamInk)
+    Column(
+        Modifier.fillMaxWidth().rise(2, calm).shadow(30.dp, shape, ambientColor = Color(0x333C2814), spotColor = Color(0x333C2814))
+            .background(Color(0xFFF8F1E3), shape)
+            .drawBehind {
+                val inset = 11.dp.toPx()
+                drawRect(CreamInk.copy(alpha = .25f), Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), style = Stroke(1.5.dp.toPx()))
+            }
+            .padding(start = u(30), end = u(30), top = u(30), bottom = u(26)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("CERTIFICATE OF LISTENING AGE", maxLines = 1, softWrap = false, style = small.copy(fontSize = (16 * k).sp, letterSpacing = .14.em, textAlign = TextAlign.Center))
+        if (name.isNotEmpty()) Text(name, Modifier.padding(top = 12.dp), CreamInk, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Bodoni, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, fontSize = (40 * k).sp, lineHeight = (46 * k).sp))
+        Text("If your music were a person, it would be", Modifier.padding(top = 8.dp), CreamSoft, textAlign = TextAlign.Center, style = plain(16, 23))
+        Text(count(shown), Modifier.padding(top = 10.dp), CreamInk, style = TextStyle(fontFamily = Bodoni, fontWeight = FontWeight.ExtraBold, fontSize = (116 * k).sp, lineHeight = (116 * .9f * k).sp, fontFeatureSettings = TABULAR))
+        Text("years old.", Modifier.padding(top = 2.dp), CreamSoft, style = plain(16, 23))
+        Row(
+            Modifier.padding(top = 18.dp).fillMaxWidth().drawBehind { drawRect(CreamInk.copy(alpha = .16f), size = Size(size.width, 1.dp.toPx())) }.padding(top = 14.dp),
+            Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(oldest?.toString() to "oldest song", typical.toString() to "typical year", decade?.let(::decadeName) to "most songs").forEach { (v, label) ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(v ?: "–", style = small.copy(fontSize = (26 * k).sp, lineHeight = (30 * k).sp))
+                    Text(label, color = CreamSoft, style = plain(12, 16))
+                }
+            }
+        }
+    }
+}
+
+// 8 TYPE: the card alone in the middle, the page in the top song's colours
+
+private val Paper = Color(0xFFFBF6EE)
+private val PaperInk = Color(0xFF1D1813)
+private val PaperSoft = Color(0xFF6D6256)
+private val Signed = Color(0xFF6D3A3A)
+
+/** The card front's four colours, light to dark, from the top song's cover colour; the mockup's when there is none yet. */
+internal fun cardColours(tint: Color?): List<Color> =
+    tint?.let { listOf(lerp(it, Color.White, .62f), lerp(it, Color.White, .35f), it, lerp(it, Color.Black, .55f)) }
+        ?: listOf(Color(0xFFE2A988), Color(0xFFB8665F), Color(0xFF6E3446), Color(0xFF24121C))
+
+/** The page behind the card from the same colour: pale in light, deep in dark, darker in pure black. */
+internal fun typePage(colours: List<Color>, look: Look): Color =
+    if (!look.dark) lerp(colours[2], Color.White, .86f) else lerp(colours[2], Color.Black, if (look.black) .9f else .78f)
+
+/** The facts on the card's back, each only when it is known. */
+internal fun cardFacts(s: SpotifriedStats): List<Pair<String, String>> = listOfNotNull(
+    s.topArtist?.let { "Top artist" to it.name },
+    "Listened" to amount(s.seconds),
+    s.age.age?.let { "Listening age" to "$it" },
+    "Busiest hour" to hourName(s.hours.indices.maxByOrNull { s.hours[it] } ?: 0),
+    "Songs played" to count(s.plays),
+    "Longest run" to "${count(s.longestStreak)} ${if (s.longestStreak == 1) "day" else "days"}",
+)
+
+/** "Ali, this is you." */
+internal fun typeLead(name: String) = if (name.isEmpty()) "This is you." else "$name, this is you."
+
+@Composable
+private fun TypeCard(s: SpotifriedStats, name: String, calm: Boolean, still: Boolean, back: Boolean) {
+    val l = LocalLook.current
+    val colours = cardColours(rememberTint(s.topSong?.song))
+    val page by animateColorAsState(typePage(colours, l), if (calm) snap() else tween(600), label = "page")
+    val a1 = if (!l.dark) colours[0].copy(alpha = .9f) else colours[1].copy(alpha = if (l.black) .32f else .42f)
+    val a2 = if (!l.dark) colours[1].copy(alpha = .28f) else colours[3].copy(alpha = .5f)
+    Ink(CardId.TYPE, l.ink)
+    var flipped by remember { mutableStateOf(back) }
+    // the side it shows or is turning to, for its picture
+    val scene = LocalChrome.current.scene
+    SideEffect { scene[CardId.TYPE] = if (flipped) 1f else 0f }
+    var turnedByHand by remember { mutableStateOf(false) }
+    var tilt by remember { mutableStateOf(Offset.Zero) }
+    var over by remember { mutableStateOf(false) }
+    var foilAt by remember { mutableStateOf(Offset.Zero) }
+    var touched by remember { mutableLongStateOf(-10_000L) }
+    val turn by animateFloatAsState(if (flipped) 180f else 0f, if (calm) snap() else tween(900, easing = StoryEase), label = "turn")
+    val tx by animateFloatAsState(tilt.x, if (calm) snap() else tween(if (over) 150 else 900, easing = StoryEase), label = "tiltX")
+    val ty by animateFloatAsState(tilt.y, if (calm) snap() else tween(if (over) 150 else 900, easing = StoryEase), label = "tiltY")
+    // turns to the side not facing you now, so a click during a turn still shows a turn
+    fun flip() { turnedByHand = true; flipped = turn < 90f }
+    if (!calm) {
+        // turns over once by itself, so the summary on the back is never missed
+        LaunchedEffect(Unit) { delay(4200); if (!turnedByHand) flipped = true }
+        // with the mouse away the foil drifts slowly, so the card always looks alive
+        LaunchedEffect(Unit) {
+            while (true) withInfiniteAnimationFrameMillis { t ->
+                if (!over && System.currentTimeMillis() - touched > 1500 && !flipped) foilAt = Offset(sin(t / 2200f) * .35f, cos(t / 2900f) * .3f)
+            }
+        }
+    }
+    val bob = if (calm) null else rememberInfiniteTransition()
+    val float = bob?.animateFloat(0f, 1f, infiniteRepeatable(tween(3000, easing = { (1 - cos(PI * it).toFloat()) / 2 }), RepeatMode.Reverse))
+    val breathe = bob?.animateFloat(0f, 1f, infiniteRepeatable(tween(3500, easing = { (1 - cos(PI * it).toFloat()) / 2 }), RepeatMode.Reverse))
+    Box(Modifier.fillMaxSize().background(page)) {
+        // the aura: the card's colours glowing across the window, breathing slowly
+        Canvas(Modifier.fillMaxSize().graphicsLayer { val b = breathe?.value ?: 0f; alpha = 1f - .35f * b; scaleX = 1f - .06f * b; scaleY = 1f - .06f * b }) {
+            radial(a1, Color.Transparent, .5f, .55f, .5f, .64f, 1f, .55f to a2)
+        }
+        // the picture is the card alone
+        if (!still) Text(typeLead(name), Modifier.fillMaxWidth().padding(top = u(100)), l.soft, textAlign = TextAlign.Center, style = Cap)
+        Box(
+            Modifier.align(Alignment.TopCenter).padding(top = u(140)).size(u(384), u(600))
+                .graphicsLayer {
+                    translationY = -8.dp.toPx() * (float?.value ?: 0f)
+                    rotationY = turn + tx * 22
+                    rotationX = -ty * 16
+                    cameraDistance = 16 * density
+                }
+                .semantics { stateDescription = if (flipped) "Showing the back" else "Showing the front: ${typeTitle(s)}" }
+                .pointerInput(calm) {
+                    if (calm) return@pointerInput
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent()
+                            val at = e.changes.first().position
+                            when (e.type) {
+                                PointerEventType.Exit -> { over = false; tilt = Offset.Zero }
+                                PointerEventType.Move, PointerEventType.Enter -> {
+                                    over = true; touched = System.currentTimeMillis()
+                                    tilt = Offset((at.x / size.width - .5f).coerceIn(-.5f, .5f), (at.y / size.height - .5f).coerceIn(-.5f, .5f))
+                                    foilAt = tilt
+                                }
+                            }
+                        }
+                    }
+                }
+                .then(if (still) Modifier else Modifier.press(role = Role.Button, tint = false, shape = RoundedCornerShape(20.dp), ring = false) { flip() }),
+        ) {
+            val angle = ((turn + tx * 22) % 360 + 360) % 360
+            if (angle in 90f..270f) Back(s, Modifier.graphicsLayer { rotationY = 180f })
+            else Front(s, name, colours, foilAt, Offset(tx, ty))
+        }
+    }
 }
 
 @Composable
-private fun Type(s: SpotifriedStats, onShare: (() -> Unit)?, calm: Boolean, working: Boolean, message: String?, name: String) {
-    val accent = MaterialTheme.colorScheme.primary
-    val ink = MaterialTheme.colorScheme.onBackground
-    val title = typeTitle(s) + "."
-    val lead = typeLead(name)
-    val facts = remember(s) { typeFacts(s, listenerType(s)) }
-    val scale = sunScale(minutesOf(s.seconds))
-    val motion = rememberSunMotion(s.hours, scale, calm)
-    val up = progress(calm, 0, 1400)
-    val button = progress(calm, 1900, 800)
-    // tappable only once it has appeared: before that a tap on it goes back a card, as anywhere on the left
-    val ready by remember { derivedStateOf { button.value >= 1f } }
-    var sharedAt by remember { mutableLongStateOf(-1_000L) }
-    // where the facts end, from the card's top: the sun is lowered when its rays would come closer to them than 24 dp
-    var top by remember { mutableFloatStateOf(0f) }
-    var factsEnd by remember { mutableFloatStateOf(0f) }
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().onGloballyPositioned { top = it.boundsInRoot().top }) {
-        // the person's own sun, big and dim behind everything, its centre 60 dp above the bottom edge, as in the mockup
-        val side = maxWidth * 1.72f
-        val height = maxHeight
-        val reach = remember(s.hours, scale) { sunReach(s.hours, scale) }
-        Box(Modifier.fillMaxSize().fadeOutBottom()) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).offset(y = side / 2 - 60.dp).requiredSize(side)
-                    .graphicsLayer {
-                        alpha = .55f * up.value
-                        val rays = height.toPx() - 60.dp.toPx() - side.toPx() * reach
-                        translationY = (factsEnd - top + 24.dp.toPx() - rays).coerceAtLeast(0f)
-                    },
-            ) {
-                Canvas(Modifier.fillMaxSize()) { drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .34f), Color.Transparent), radius = size.width * .36f), size.width * .36f) }
-                Sun(s.hours, scale, live = false, motion = motion, modifier = Modifier.fillMaxSize(), labels = false, dark = true)
+private fun Front(s: SpotifriedStats, name: String, colours: List<Color>, foil: Offset, tilt: Offset) {
+    val shape = RoundedCornerShape(20.dp)
+    val k = LocalK.current
+    Box(
+        Modifier.fillMaxSize().shadow(40.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawBehind {
+                // 160 degrees, as CSS draws it: the line runs from the top a little left to the bottom a little right
+                val d = Offset(.342f, .94f)
+                val len = size.width * d.x + size.height * d.y
+                drawRect(Brush.linearGradient(0f to colours[0], .34f to colours[1], .66f to colours[2], 1f to colours[3], start = center - d * (len / 2), end = center + d * (len / 2)))
+                // a soft dark band at the top keeps the small white labels readable on a light cover
+                drawRect(Brush.verticalGradient(0f to Color(0x66000000), .2f to Color.Transparent))
+                drawRect(Brush.verticalGradient(.4f to Color(0x00140A10), 1f to Color(0x9E140A10)))
+            }
+            .drawWithContent {
+                drawContent()
+                // foil: a repeating rainbow that slides with the mouse, laid over what is under it
+                val dir = Offset(.906f, .423f)
+                val shift = Offset(foil.x * size.width * 1.2f, foil.y * size.height * 1.2f)
+                drawRect(Brush.linearGradient(FoilColours, start = shift, end = shift + dir * (size.maxDimension * .84f), tileMode = TileMode.Repeated), alpha = .5f, blendMode = BlendMode.Overlay)
+                val g = Offset(size.width * (.5f + foil.x * .9f), size.height * (.3f + foil.y * .9f))
+                val r = size.width * .7f
+                scale(1f, size.height * .5f / r, g) { drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = .35f), .6f to Color.Transparent, center = g, radius = r), r, g, blendMode = BlendMode.Softlight) }
+                val inset = 10.dp.toPx()
+                drawRoundRect(Color(0x73FFF0E1), Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), CornerRadius(13.dp.toPx()), style = Stroke(1.dp.toPx()))
+            },
+    ) {
+        val lift = Modifier.graphicsLayer { translationX = tilt.x * 24.dp.toPx(); translationY = tilt.y * 24.dp.toPx() }
+        Print(s, colours, foil, Modifier.align(Alignment.TopCenter).padding(top = u(66)).fillMaxWidth(.55f).graphicsLayer { translationX = tilt.x * 12.dp.toPx(); translationY = tilt.y * 12.dp.toPx() })
+        val label = TextStyle(fontFamily = Albert, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = .16.em, color = Color.White)
+        Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(28.dp).then(lift).graphicsLayer { alpha = .9f }, Arrangement.SpaceBetween) {
+            Text("SPOTIFRIED", style = label)
+            Text(s.period.label.uppercase(), style = label)
+        }
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(28.dp).then(lift)) {
+            Headline(
+                typeTitle(s), color = Color.White,
+                style = TextStyle(fontFamily = Bodoni, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, fontSize = (52 * k).sp, lineHeight = (52 * .98f * k).sp),
+            )
+            Row(Modifier.padding(top = 14.dp).fillMaxWidth().graphicsLayer { alpha = .85f }, Arrangement.SpaceBetween) {
+                Text(name, Modifier.weight(1f, fill = false), Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = plain(14, 18))
+                Text("1 of 1", color = Color.White, style = plain(14, 18))
             }
         }
-        CardColumn {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val measurer = rememberTextMeasurer()
-                val density = LocalDensity.current
-                val big = Headline.copy(fontSize = 56.sp, lineHeight = 55.sp, letterSpacing = (-2).sp)
-                val factWidth = minOf(constraints.maxWidth, with(density) { 280.dp.roundToPx() })
-                // the title shrinks until its longest word fits a line, so it never breaks inside a word; three words make three lines at most
-                val word = remember(title, measurer, constraints.maxWidth) {
-                    minOf(1f, constraints.maxWidth * .98f / title.split(' ').maxOf { measurer.measure(it, big).size.width }.coerceAtLeast(1))
-                }
-                fun titleStyle(k: Float) = big.copy(fontSize = big.fontSize * word * k, lineHeight = big.lineHeight * word * k, letterSpacing = big.letterSpacing * word * k)
-                fun factStyle(k: Float) = Sub.copy(fontSize = Sub.fontSize * k, lineHeight = 20.sp * k)
-                // large system text: everything shrinks in steps until the title and all three facts fit above the button; scrolling is the last resort
-                val fit = remember(title, lead, facts, measurer, constraints) {
-                    fun height(k: Float): Int = with(density) {
-                        measurer.measure(lead, Sub, maxLines = 3, constraints = Constraints(maxWidth = constraints.maxWidth)).size.height + 6.dp.roundToPx() +
-                            measurer.measure(title, titleStyle(k), maxLines = 3, constraints = Constraints(maxWidth = constraints.maxWidth)).size.height + 26.dp.roundToPx() +
-                            facts.sumOf { measurer.measure(it, factStyle(k), constraints = Constraints(maxWidth = factWidth)).size.height } + 2 * 12.dp.roundToPx() +
-                            RISE.roundToPx()
-                    }
-                    generateSequence(1f) { it - .05f }.takeWhile { it >= .5f }.firstOrNull { height(it) <= constraints.maxHeight } ?: .5f
-                }
-                // the scroll clips to its content, so room under the last fact for its rise: it is never cut while it comes in
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = RISE)) {
-                    // the title comes in with the line above it, so the card is never only a faint "you are"
-                    Text(lead, Modifier.rise(0, calm), soft(), maxLines = 3, overflow = TextOverflow.Ellipsis, style = Sub)
-                    val cut = title.lastIndexOf(' ') + 1
-                    Text(
-                        buildAnnotatedString { append(title.take(cut)); withStyle(SpanStyle(color = accent)) { append(title.drop(cut)) } },
-                        Modifier.padding(top = 6.dp).rise(0, calm), maxLines = 3, style = titleStyle(fit),
-                    )
-                    Column(Modifier.padding(top = 26.dp).widthIn(max = 280.dp).onGloballyPositioned { factsEnd = it.boundsInRoot().bottom }, Arrangement.spacedBy(12.dp)) {
-                        facts.forEachIndexed { i, f ->
-                            val fig = factFigure(f)
-                            Text(
-                                buildAnnotatedString {
-                                    if (fig == null) append(f)
-                                    else { append(f.substring(0, fig.first)); withStyle(SpanStyle(color = accent, fontWeight = FontWeight.ExtraBold)) { append(f.substring(fig)) }; append(f.substring(fig.last + 1)) }
-                                },
-                                Modifier.riseAt(1000 + i * 250, calm, 800), ink, style = factStyle(fit),
-                            )
-                        }
-                    }
-                }
-            }
-            val lift = with(LocalDensity.current) { 18.dp.toPx() }
-            val backdrop = MaterialTheme.colorScheme.background
-            if (onShare != null) Button(
-                // a second click within a second does nothing
-                { val now = System.currentTimeMillis(); if (now - sharedAt >= 1000) { sharedAt = now; onShare() } },
-                Modifier.padding(top = 12.dp).heightIn(min = 48.dp).graphicsLayer { alpha = button.value; translationY = (1 - button.value) * lift }
-                    // a soft dark pool under the button: the rays fade out round it and stay whole everywhere else. It is drawn over
-                    // what comes before the button, so it reaches no higher than the 12 dp gap and never dims the facts.
-                    .drawBehind {
-                        val r = size.width * .5f + 40.dp.toPx()
-                        scale(1f, (size.height / 2 + 12.dp.toPx()) / r, center) {
-                            drawCircle(Brush.radialGradient(0f to backdrop, .55f to backdrop.copy(alpha = .85f), 1f to Color.Transparent, center = center, radius = r), r, center)
-                        }
-                    }
-                    .then(if (ready) Modifier else Modifier.clearAndSetSemantics {}),
-                enabled = ready && !working,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent, contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = accent, disabledContentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-                contentPadding = PaddingValues(horizontal = 22.dp),
-            ) {
-                Text(if (working) "Saving the pictures…" else "Save your story", style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp))
-            }
-            if (message != null) Text(message, Modifier.padding(top = 8.dp), ink, style = Sub.copy(fontSize = 13.sp, lineHeight = 18.sp))
+    }
+}
+
+/** The top song's cover set in like a small framed print: a thin light mat, a soft shadow, and the foil passing over it. */
+@Composable
+private fun Print(s: SpotifriedStats, colours: List<Color>, foil: Offset, modifier: Modifier) {
+    val mat = RoundedCornerShape(4.dp)
+    Box(modifier.aspectRatio(1f).shadow(14.dp, mat).background(Color(0xFFF4EFE7), mat).padding(7.dp)) {
+        val art = Modifier.fillMaxSize().drawWithContent {
+            drawContent()
+            val dir = Offset(.906f, .423f)
+            val shift = Offset(foil.x * size.width * 2f, foil.y * size.height * 2f)
+            drawRect(Brush.linearGradient(FoilColours, start = shift, end = shift + dir * size.maxDimension * 1.4f, tileMode = TileMode.Repeated), alpha = .3f, blendMode = BlendMode.Overlay)
         }
+        val song = s.topSong?.song
+        if (song != null) Cover(song, art, RoundedCornerShape(2.dp))
+        else Box(art.background(Brush.linearGradient(colours.take(3))))
+    }
+}
+
+@Composable
+private fun Back(s: SpotifriedStats, modifier: Modifier) {
+    val k = LocalK.current
+    val year = isYear(s.period)
+    val label = TextStyle(fontFamily = Albert, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp, color = PaperSoft)
+    val value = TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = (23 * k).sp, lineHeight = (23 * 1.15f * k).sp, letterSpacing = (-.01).em, color = PaperInk)
+    Column(
+        modifier.fillMaxSize().shadow(40.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Paper)
+            .drawBehind {
+                val inset = 10.dp.toPx()
+                drawRoundRect(PaperInk.copy(alpha = .14f), Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), CornerRadius(13.dp.toPx()), style = Stroke(1.dp.toPx()))
+            }
+            .padding(start = 26.dp, end = 26.dp, top = u(30), bottom = 22.dp),
+    ) {
+        Text(
+            if (year) "Your year" else "Your ${storySpan(s.period)}", Modifier.fillMaxWidth().padding(top = 6.dp), PaperInk, textAlign = TextAlign.Center,
+            style = TextStyle(fontFamily = Bodoni, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, fontSize = (34 * k).sp, lineHeight = (34 * k).sp),
+        )
+        Text(typeTitle(s).uppercase(), Modifier.fillMaxWidth().padding(top = 10.dp), textAlign = TextAlign.Center, style = label.copy(fontSize = 13.sp, letterSpacing = .14.em))
+        s.topSong?.let { t ->
+            Row(Modifier.padding(top = u(38)), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Cover(t.song, Modifier.size(u(72)), RoundedCornerShape(8.dp))
+                Column {
+                    Text(if (year) "Song of the year" else "Top song", style = label)
+                    Text(t.song.title, Modifier.padding(top = 3.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = value.copy(fontSize = (19 * k).sp, lineHeight = (19 * 1.15f * k).sp))
+                }
+            }
+        }
+        Column(Modifier.padding(top = u(40)), Arrangement.spacedBy(u(36))) {
+            cardFacts(s).chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { (key, v) ->
+                        Column(Modifier.weight(1f)) {
+                            Text(key, style = label)
+                            Text(v, Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = value)
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text("Same time next year?", Modifier.fillMaxWidth(), Signed, textAlign = TextAlign.Center, style = TextStyle(fontFamily = Marker, fontSize = 19.sp, lineHeight = 24.sp))
     }
 }

@@ -68,7 +68,10 @@ fun TopBar(
     page: Page?, onTab: (Page) -> Unit, onSettings: () -> Unit,
     /** The side panel's button: shown, and whether this page can have it. */
     panelOn: Boolean, panelAllowed: Boolean, onPanel: () -> Unit,
-    update: DesktopRelease? = null, onUpdate: () -> Unit = {}, modifier: Modifier = Modifier, updateLabel: String = "Update", jumpBar: @Composable (collapsed: Boolean) -> Unit,
+    update: DesktopRelease? = null, onUpdate: () -> Unit = {}, modifier: Modifier = Modifier, updateLabel: String = "Update",
+    /** The year whose Spotifried is ready, as a small button by the gear; null for none. */
+    recapYear: Int? = null, onRecap: () -> Unit = {},
+    jumpBar: @Composable (collapsed: Boolean) -> Unit,
 ) = androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
     val collapsed = maxWidth < 1060.dp
     val icons = maxWidth < 900.dp
@@ -90,6 +93,7 @@ fun TopBar(
                 if (!collapsed) Text(updateLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
+        recapYear?.let { RecapYearButton(it, onRecap) }
         val settingsOn = page == Page.Settings
         Tip("Settings", "C ,") {
             Box(Modifier.size(40.dp).focusRing(RoundedCornerShape(12.dp)).control().press(ring = false, onClick = onSettings), contentAlignment = Alignment.Center) {

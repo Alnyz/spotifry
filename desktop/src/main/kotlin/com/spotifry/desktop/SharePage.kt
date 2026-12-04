@@ -177,7 +177,7 @@ internal suspend fun picturePng(t: ShareTarget, line: String?, story: Boolean, i
 }
 
 /** Puts a PNG on the clipboard as a picture, so it can be pasted into a chat. */
-private fun copyPicture(png: ByteArray) {
+internal fun copyPicture(png: ByteArray) {
     val image = javax.imageio.ImageIO.read(png.inputStream())
     val pick = object : java.awt.datatransfer.Transferable {
         override fun getTransferDataFlavors() = arrayOf(java.awt.datatransfer.DataFlavor.imageFlavor)
@@ -188,7 +188,7 @@ private fun copyPicture(png: ByteArray) {
 }
 
 /** "<title>.png" under Pictures/Spotifry, with " (2)" and up when the name is taken. */
-private fun pictureFile(title: String): File {
+internal fun pictureFile(title: String): File {
     val dir = File(picturesDir(), "Spotifry").apply { mkdirs() }
     val base = title.replace(Regex("[/\\\\:*?\"<>|]"), " ").trim().ifEmpty { "Spotifry" }.take(80)
     return generateSequence(1) { it + 1 }.map { n -> File(dir, if (n == 1) "$base.png" else "$base ($n).png") }.first { !it.exists() }

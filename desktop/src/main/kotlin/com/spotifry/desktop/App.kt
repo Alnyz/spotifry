@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
@@ -114,7 +115,9 @@ fun ApplyTheme(services: Services) {
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = "", restart: () -> Unit = {}, startNowPlaying: Boolean = false) {
+fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = "", restart: () -> Unit = {}, startNowPlaying: Boolean = false,
+    /** The day the Spotifried card and year button go by; null leaves them out, as tests do. */
+    today: java.time.LocalDate? = null) {
     val flow = remember(services) { BackupFlow(services.library, services.scope, restart) }
     ApplyTheme(services)
     // each visit keeps its own place in the page, until Back or a tab leaves it for good
@@ -194,12 +197,32 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
     val volume = remember { Volume(services.setVolume) }
     // Esc closes what lies over the page first: the tip, the queue, then the sound path
     fun escape(): Boolean = when {
+        route == Route.Spotifried -> false
         spaceTip -> { spaceTip = false; true }
         panelOver -> { panelOver = false; true }
         nowPlaying && soundPath -> { soundPath = false; true }
         !nowPlaying && queueOpen -> { queueOpen = false; true }
         else -> false
     }
+
+    // "your Spotifried is ready": once a year from 1 December, half a second after Home, only when the year has a story
+    val recapShown by lib.settings.recapShownYear.collectAsState()
+    val recapName by lib.settings.name.collectAsState()
+    val pureBlack by lib.settings.pureBlack.collectAsState()
+    var recapCard by remember { mutableStateOf(false) }
+    val onHome by androidx.compose.runtime.rememberUpdatedState(route == Route.Home)
+    LaunchedEffect(fresh) {
+        // the date and "shown already" first, so the log is read only when it matters
+        if (fresh != false || today == null || !com.spotifry.music.data.spotifried.recapCardDue(today, lib.settings.recapShownYear.value, hasStory = true)) return@LaunchedEffect
+        kotlinx.coroutines.delay(500)
+        if (!onHome) return@LaunchedEffect
+        val story = storyReady(lib, today.year, today)
+        if (!com.spotifry.music.data.spotifried.recapCardDue(today, lib.settings.recapShownYear.value, story) || !onHome) return@LaunchedEffect
+        recapCard = true
+        lib.settings.setRecapShownYear(today.year)
+    }
+    val recapYear = if (recapCard || today == null) null else com.spotifry.music.data.spotifried.recapButtonYear(today, recapShown)
+    val recapBlur by androidx.compose.animation.core.animateDpAsState(if (recapCard) 6.dp else 0.dp, tween(if (reduce) 0 else 350))
 
     var rootFocused by remember { mutableStateOf(false) }
     val toggle: () -> Unit = { if (last != null) services.player.playList(listOf(last), 0, "Home") else services.player.toggle() }
@@ -256,7 +279,12 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
         if (fresh == true && !welcomed) { FirstLaunch(services, flow) { welcomed = true }; BackupDialogs(flow); return@Box }
         if (fresh == null) return@Box
         androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides reduce, LocalShowKeys provides { openKeys() }) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().then(if (recapBlur > 0.dp && route != Route.Spotifried) Modifier.blur(recapBlur) else Modifier)) {
+            // the story fills the whole window: no top bar, side panel or player bar until it closes
+            if (route == Route.Spotifried) {
+                SpotifriedPage(services) { if (!nav.back()) nav.tab(Route.Home) }
+                return@BoxWithConstraints
+            }
             val compact = maxWidth < 1150.dp
             val wide = maxWidth >= 1100.dp
             LaunchedEffect(wide) { panelOver = false }
@@ -316,7 +344,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                                 Route.Radio -> RadioPage(services, pad)
                                 Route.Rotation -> RotationPage(services, { nav.go(Route.Spotifried) }, { nav.go(Route.Found(it)) }, pad)
                                 Route.Artists -> ArtistPicker(services, false, back, pad)
-                                Route.Spotifried -> SpotifriedPage(services, pad)
+                                Route.Spotifried -> {}
                                 is Route.Picture -> PicturePage(services, r.target, pad)
                             }
                             } }
@@ -347,7 +375,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 Box(Modifier.shadow(24.dp)) { PanelSurface(base, glow, panelWidth) { sidePanel() } }
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalBannerHaze provides bannerHaze) {
-                TopBar(nav.page, { nav.tab(NavStack.rootOf(it)) }, { nav.tab(Route.Settings) }, docked || panelOver, panelAllowed, { togglePanel() }, update, onUpdate, updateLabel = updateLabel) { collapsed ->
+                TopBar(nav.page, { nav.tab(NavStack.rootOf(it)) }, { nav.tab(Route.Settings) }, docked || panelOver, panelAllowed, { togglePanel() }, update, onUpdate, updateLabel = updateLabel, recapYear = recapYear, onRecap = { nav.go(Route.Spotifried) }) { collapsed ->
                     if (collapsed && !jumpOpen) JumpButton { jumpOpen = true }
                     else {
                         // a field opened from the round button folds back once it is left
@@ -378,6 +406,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                     modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(17.dp)).background(Palette.high).padding(horizontal = 16.dp, vertical = 9.dp))
             }
         }
+        if (recapCard && today != null) RecapCard(recapName, today.year, Look(Palette.dark, Palette.dark && pureBlack).base, { recapCard = false; nav.go(Route.Spotifried) }) { recapCard = false }
         }
         BackupDialogs(flow)
         ImportDialog(services) { nav.go(Route.Playlist(it)) }
