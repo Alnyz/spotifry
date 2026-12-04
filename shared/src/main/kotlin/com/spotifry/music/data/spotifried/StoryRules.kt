@@ -2,6 +2,7 @@ package com.spotifry.music.data.spotifried
 
 import com.spotifry.music.data.hourKind
 import com.spotifry.music.data.hourName
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -122,3 +123,17 @@ fun shownCards(s: SpotifriedStats): List<CardId> {
 }
 
 fun morePlaysNeeded(s: SpotifriedStats): Int = max(1, 10 - s.plays)
+
+/**
+ * The "your Spotifried is ready" card: once a year, on the first open on or after 1 December, and only when that year's story
+ * has something to show. [shownYear] is the last year it was shown for.
+ */
+fun recapCardDue(today: LocalDate, shownYear: Int, hasStory: Boolean): Boolean =
+    today.monthValue == 12 && shownYear < today.year && hasStory
+
+/** After the card, a small year button on Home leads to the story until the end of January: the year it shows, or null. */
+fun recapButtonYear(today: LocalDate, shownYear: Int): Int? = when {
+    shownYear == today.year && today.monthValue == 12 -> shownYear
+    shownYear == today.year - 1 && today.monthValue == 1 -> shownYear
+    else -> null
+}

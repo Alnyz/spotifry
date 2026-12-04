@@ -368,6 +368,24 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
         else -> null
     })
 
+    // "your Spotifried is ready": once a year from 1 December, half a second after Home, never over another first-open screen
+    val today = remember { java.time.LocalDate.now() }
+    val recapShown by c.settings.recapShownYear.collectAsStateWithLifecycle()
+    val recapName by c.settings.name.collectAsStateWithLifecycle()
+    var recapCard by remember { mutableStateOf(false) }
+    val blocked = androidx.compose.runtime.rememberUpdatedState(covered || incoming != null || route != Routes.LISTEN)
+    LaunchedEffect(Unit) {
+        // the date and "shown already" first, so the log is read only when it matters
+        if (!com.spotifry.music.data.spotifried.recapCardDue(today, c.settings.recapShownYear.value, hasStory = true)) return@LaunchedEffect
+        while (com.spotifry.music.ui.SplashTargets.active) kotlinx.coroutines.delay(100)
+        kotlinx.coroutines.delay(500)
+        if (blocked.value) return@LaunchedEffect
+        val story = com.spotifry.music.ui.spotifried.storyReady(c.db.listens().observeAll(), c.db.songYears().observeAll(), today.year, today)
+        if (!com.spotifry.music.data.spotifried.recapCardDue(today, c.settings.recapShownYear.value, story) || blocked.value) return@LaunchedEffect
+        recapCard = true
+        c.settings.setRecapShownYear(today.year)
+    }
+    val recapYear = if (recapCard) null else com.spotifry.music.data.spotifried.recapButtonYear(today, recapShown)
     CompositionLocalProvider(LocalImageClient provides c.imageClient) {
         com.spotifry.music.ui.SplashHost(splash, { splashPage }) {
             // under the first-launch screens the app is not drawn, so touches and screen readers can't reach it
@@ -391,7 +409,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                             val homePlaylists by plVm.playlists.collectAsStateWithLifecycle()
                             val homePlaylistsRead by plVm.playlistsRead.collectAsStateWithLifecycle()
                             val homeListensRead by listeningRow.anyRead.collectAsStateWithLifecycle()
-                            HomeScreen(home, openMenu, inset, onForYouMore = { menu = MenuTarget(it, forYou = true) }, player = player, onToggle = c.player::toggle, onPause = c.player::pause, onOpenPlayer = { showPlayer = true }, playlists = homePlaylists, libraryRead = homePlaylistsRead && homeListensRead, covers = plCovers, onOpenPlaylist = { nav.navigate(Routes.playlist(it)) }, onPlayPlaylist = plVm::playAll, onSearch = { home.onQueryChanged(""); goTo(Routes.SEARCH) }, onImport = {
+                            HomeScreen(home, openMenu, inset, recapYear = recapYear, onRecap = { nav.navigate(Routes.SPOTIFRIED) { launchSingleTop = true } }, onForYouMore = { menu = MenuTarget(it, forYou = true) }, player = player, onToggle = c.player::toggle, onPause = c.player::pause, onOpenPlayer = { showPlayer = true }, playlists = homePlaylists, libraryRead = homePlaylistsRead && homeListensRead, covers = plCovers, onOpenPlaylist = { nav.navigate(Routes.playlist(it)) }, onPlayPlaylist = plVm::playAll, onSearch = { home.onQueryChanged(""); goTo(Routes.SEARCH) }, onImport = {
                                 // not restored: a playlist left open on that tab would hide the sheet, which lives on the tab's first page
                                 importVm.open()
                                 nav.navigate(Routes.PLAYLISTS) { popUpTo(Routes.LISTEN) { saveState = true }; launchSingleTop = true }
@@ -481,6 +499,10 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                     }
                     // the story fills the screen on its own, with a close button of its own
                     if (route != Routes.SPOTIFRIED) bar()
+                    if (recapCard) com.spotifry.music.ui.spotifried.RecapCard(recapName, today.year, haze, {
+                        nav.navigate(Routes.SPOTIFRIED) { launchSingleTop = true }
+                        recapCard = false
+                    }) { recapCard = false }
                 }
             }
 

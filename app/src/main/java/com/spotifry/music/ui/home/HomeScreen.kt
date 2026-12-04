@@ -99,6 +99,8 @@ import java.time.LocalTime
 fun HomeScreen(
     vm: HomeViewModel, onMore: (Song) -> Unit, bottomInset: Dp,
     modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {},
+    /** The year of the Spotifried story that is ready, shown as a small button beside Settings; null for none. */
+    recapYear: Int? = null, onRecap: () -> Unit = {},
     listening: @Composable () -> Unit = {}, top: @Composable () -> Unit = {},
     artists: ArtistsHome = ArtistsHome(), onOpenArtist: (com.spotifry.music.data.PickedArtist) -> Unit = {}, onPickArtists: () -> Unit = {},
     player: PlayerUiState = PlayerUiState(), onToggle: () -> Unit = {}, onPause: () -> Unit = {}, onOpenPlayer: () -> Unit = {},
@@ -120,7 +122,7 @@ fun HomeScreen(
     HomeContent(
         recent = recent.orEmpty(), loading = recent == null || !savedRead || !libraryRead, savedIds = saved, mostPlayed = most.orEmpty(), mostRead = most != null, timeMixes = pickTimeMixes(mixes, LocalTime.now().hour),
         onPlay = vm::play, onMore = onMore, modifier = modifier, bottomInset = bottomInset,
-        onOpenSettings = onOpenSettings, listening = listening, top = top,
+        onOpenSettings = onOpenSettings, recapYear = recapYear, onRecap = onRecap, listening = listening, top = top,
         artists = artists, onOpenArtist = onOpenArtist, onPickArtists = onPickArtists,
         player = player, onToggle = onToggle, onPause = onPause, onOpenPlayer = onOpenPlayer, playlists = playlists, covers = covers,
         onOpenPlaylist = onOpenPlaylist, onPlayPlaylist = onPlayPlaylist, onSearch = onSearch, onImport = onImport, onMood = onMood,
@@ -133,7 +135,7 @@ fun HomeContent(
     recent: List<SongEntity>, savedIds: Set<String>,
     onPlay: (List<Song>, Int, String) -> Unit, onMore: (Song) -> Unit,
     modifier: Modifier = Modifier, bottomInset: Dp = 0.dp,
-    mostPlayed: List<SongEntity> = emptyList(), mostRead: Boolean = true, onOpenSettings: () -> Unit = {},
+    mostPlayed: List<SongEntity> = emptyList(), mostRead: Boolean = true, onOpenSettings: () -> Unit = {}, recapYear: Int? = null, onRecap: () -> Unit = {},
     /** The history, saved songs or playlists aren't read yet, so nothing can be said about this person. */
     loading: Boolean = false,
     /** Shown under the greeting: the update card when there is one. */
@@ -169,6 +171,7 @@ fun HomeContent(
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Greeting(Modifier.weight(1f).splashTarget("greeting"))
+                recapYear?.let { com.spotifry.music.ui.spotifried.RecapYearButton(it, onRecap) }
                 Box(
                     Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).clickable(onClickLabel = "Settings", onClick = onOpenSettings),
                     Alignment.Center,

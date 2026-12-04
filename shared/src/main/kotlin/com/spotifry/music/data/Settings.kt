@@ -248,6 +248,11 @@ class Settings(private val prefs: Prefs) {
     val pureBlack: StateFlow<Boolean> = _pureBlack
     fun setPureBlack(on: Boolean) { _pureBlack.value = on; prefs.edit().putBoolean(PURE_BLACK, on).apply() }
 
+    private val _recapShownYear = MutableStateFlow(prefs.getInt(RECAP_YEAR, 0))
+    /** The last year whose "your Spotifried is ready" card was shown; 0 for none. */
+    val recapShownYear: StateFlow<Int> = _recapShownYear
+    fun setRecapShownYear(year: Int) { _recapShownYear.value = year; prefs.edit().putInt(RECAP_YEAR, year).apply() }
+
     fun setSameLoudness(on: Boolean) { _sameLoudness.value = on; prefs.edit().putBoolean(SAME_LOUDNESS, on).apply() }
 
     fun setDataSaver(on: Boolean) { _dataSaver.value = on; prefs.edit().putBoolean(DATA_SAVER, on).apply() }
@@ -408,6 +413,7 @@ class Settings(private val prefs: Prefs) {
         val SET_PREFIX = mapOf(HEADPHONES to "set_headphones_", SPEAKER to "set_speaker_")
         const val ACCENT = "accent"
         const val PURE_BLACK = "pure_black"
+        const val RECAP_YEAR = "recap_shown_year"
         const val ACCENT_COLOR = "accent_color"
     }
 }

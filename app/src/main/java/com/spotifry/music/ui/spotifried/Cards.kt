@@ -235,7 +235,7 @@ internal fun Headline(text: String, modifier: Modifier = Modifier, color: Color 
 
 internal fun h(size: Float) = TextStyle(fontFamily = Albert, fontWeight = FontWeight.ExtraBold, fontSize = size.sp, lineHeight = (size * .98f).sp, letterSpacing = (-.035f * size).sp)
 internal val Cap = TextStyle(fontFamily = Albert, fontSize = 16.sp, lineHeight = 22.sp)
-private fun plain(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Albert, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
+internal fun plain(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Albert, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
 
 /**
  * What the story around a page needs from it: the ink for the progress bar and Share row, and whether the Share row waits

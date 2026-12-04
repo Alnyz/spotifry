@@ -170,4 +170,25 @@ class StoryRulesTest {
         }
         assertTrue(all.any { it.contains("1990") }) // a year keeps its four digits
     }
+
+    @Test fun theRecapCardShowsOnceFromTheFirstOfDecember() {
+        val dec1 = java.time.LocalDate.of(2026, 12, 1)
+        assertEquals(false, recapCardDue(java.time.LocalDate.of(2026, 11, 30), 0, true))
+        assertEquals(true, recapCardDue(dec1, 0, true))
+        assertEquals(true, recapCardDue(java.time.LocalDate.of(2026, 12, 31), 2025, true))
+        // shown this year already, or nothing to show
+        assertEquals(false, recapCardDue(dec1, 2026, true))
+        assertEquals(false, recapCardDue(dec1, 0, false))
+        // January belongs to the new year, whose story isn't ready yet
+        assertEquals(false, recapCardDue(java.time.LocalDate.of(2027, 1, 2), 2026, true))
+    }
+
+    @Test fun theYearButtonStaysUntilTheEndOfJanuary() {
+        assertEquals(2026, recapButtonYear(java.time.LocalDate.of(2026, 12, 3), 2026))
+        assertEquals(2026, recapButtonYear(java.time.LocalDate.of(2027, 1, 31), 2026))
+        assertEquals(null, recapButtonYear(java.time.LocalDate.of(2027, 2, 1), 2026))
+        // never before the card was shown
+        assertEquals(null, recapButtonYear(java.time.LocalDate.of(2026, 12, 3), 2025))
+        assertEquals(null, recapButtonYear(java.time.LocalDate.of(2026, 12, 3), 0))
+    }
 }
