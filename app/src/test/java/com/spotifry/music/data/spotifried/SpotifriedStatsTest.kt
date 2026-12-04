@@ -53,6 +53,28 @@ class SpotifriedStatsTest {
         assertEquals(420L, s.hours[12])
     }
 
+    @Test fun playedListsEverySongMostPlayedFirst() {
+        val s = stats(
+            row(at(2026, 5, 1), "a", 300), row(at(2026, 5, 2), "b", 40), row(at(2026, 5, 3), "b", 40),
+            row(at(2026, 6, 4), "b", 40), row(at(2026, 5, 5), "c", 60), row(at(2026, 5, 6), "c", 60), row(at(2026, 5, 7), "d", 10),
+        )
+        // d was heard under 30 s, so it was never played
+        assertEquals(listOf("b" to 3, "c" to 2, "a" to 1), s.played.map { it.song.id to it.plays })
+        assertEquals(s.topSong, s.played.first())
+        assertEquals(LocalDate.of(2026, 5, 2), s.topSongSince)
+    }
+
+    @Test fun playedTiesGoToMoreSeconds() {
+        val s = stats(row(at(2026, 5, 1), "a", 40), row(at(2026, 5, 2), "b", 90))
+        assertEquals(listOf("b", "a"), s.played.map { it.song.id })
+    }
+
+    @Test fun nothingPlayedLeavesPlayedEmpty() {
+        val s = stats(row(at(2026, 5, 5), "a", 29))
+        assertEquals(emptyList<Any>(), s.played)
+        assertNull(s.topSongSince)
+    }
+
     @Test fun listenDatedAfterTodayIsLeftOut() {
         val p = calendarYear(2027, LocalDate.of(2027, 3, 11))
         val s = stats(row(at(2027, 3, 11), "a", 60), row(at(2027, 3, 12), "b", 60), period = p)

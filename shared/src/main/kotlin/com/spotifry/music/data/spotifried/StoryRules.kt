@@ -102,10 +102,13 @@ fun typeFacts(s: SpotifriedStats, type: ListenerType): List<String> {
 
 enum class CardId { INTRO, TOP_SONG, HOURS, AGE, DAY, MONTHS, SUN, TYPE }
 
+/** The order the story tells its pages in; [CardId]'s own order stays put for anything keyed on it. */
+val storyOrder = listOf(CardId.INTRO, CardId.TOP_SONG, CardId.DAY, CardId.HOURS, CardId.SUN, CardId.MONTHS, CardId.AGE, CardId.TYPE)
+
 fun shownCards(s: SpotifriedStats): List<CardId> {
     val a = s.age
     val ageShown = a.songsWithYear >= 20 || (a.unchecked > 0 && a.songsWithYear + a.unchecked >= 20)
-    val shown = CardId.entries.filter {
+    val shown = storyOrder.filter {
         when (it) {
             CardId.INTRO, CardId.SUN, CardId.TYPE -> s.plays >= 1
             CardId.TOP_SONG -> s.plays >= 10 && s.topSong != null

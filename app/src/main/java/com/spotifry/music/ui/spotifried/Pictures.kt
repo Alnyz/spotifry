@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -26,12 +25,14 @@ import com.spotifry.music.R
 import com.spotifry.music.data.db.SongEntity
 import com.spotifry.music.data.spotifried.CardId
 import com.spotifry.music.ui.components.loadCover
-import com.spotifry.music.ui.share.CardBackground
-import com.spotifry.music.ui.share.cardInk
+import com.spotifry.music.data.ThemeMode
+import com.spotifry.music.ui.share.CardInk
+import com.spotifry.music.ui.theme.MusicTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.spotifry.music.ui.share.drawWatermark
 import com.spotifry.music.ui.theme.Accent
 import com.spotifry.music.ui.theme.AccentChoice
-import com.spotifry.music.ui.theme.LocalAccent
 import com.spotifry.music.ui.theme.accentFor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -47,11 +48,11 @@ private const val WIDTH = 1080
 private const val HEIGHT = 1920
 private const val EM = WIDTH / 20f
 
-/** Above the card, where the watermark goes; on screen the progress bar sits there. Its bottom is about 47 dp down. */
+/** Above the page's words, where the watermark goes; on screen the progress bar sits there. Its bottom is about 47 dp down. */
 internal val WatermarkBand = 52.dp
 
 /**
- * [id] as a 1080 x 1920 picture: the card itself, still, on the story's dark theme with the user's accent, and the
+ * [id] as a 1080 x 1920 picture: the page itself, still and in its end state, in the app's theme with the user's accent, and the
  * Spotifry watermark drawn over it afterwards. Gives up with an exception when the picture is not done within 10 s.
  * Nothing here keeps the picture: the caller recycles it.
  */
@@ -60,31 +61,39 @@ suspend fun captureStoryCard(activity: Activity, id: CardId, state: SpotifriedSt
     val accent = accentFor(AccentChoice.of(c.settings.accent.value), c.settings.accentColor.value, activity)
     // a cut-off for this path only; the shared client has none, and the player streams covers through it
     val client = c.imageClient.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
-    return captureStoryCard(activity, id, state, accent) { loadCover(client, it.thumbnailUrl, it.thumbPath, activity.contentResolver) }
+    return captureStoryCard(activity, id, state, accent, mode = c.settings.theme.value, black = c.settings.pureBlack.value) {
+        loadCover(client, it.thumbnailUrl, it.thumbPath, activity.contentResolver)
+    }
 }
 
 /** [limitMs] is the whole budget; the cover gets half of it. */
 internal suspend fun captureStoryCard(
-    activity: Activity, id: CardId, state: SpotifriedState, accent: Accent, limitMs: Long = 10_000, cover: suspend (SongEntity) -> Unit,
+    activity: Activity, id: CardId, state: SpotifriedState, accent: Accent, limitMs: Long = 10_000,
+    mode: ThemeMode = ThemeMode.DARK, black: Boolean = false, cover: suspend (SongEntity) -> Unit,
 ): Bitmap = withContext(Dispatchers.Main) { withTimeout(limitMs) {
-    // the cover goes into memory first so the card shows it at once; one that doesn't come in time leaves the placeholder.
-    // Its own scope: a download stuck in a blocking call is left behind (it only fills the cache if it ever ends).
+    // the cover goes into memory first so the page shows it (or its colours) at once; one that doesn't come in time leaves
+    // the placeholder. Its own scope: a download stuck in a blocking call is left behind (it only fills the cache if it ever ends).
     val song = state.stats.topSong?.song
-    if (id == CardId.TOP_SONG && song != null) {
+    if ((id == CardId.TOP_SONG || id == CardId.TYPE) && song != null) {
         val load = CoroutineScope(Dispatchers.IO).async { cover(song) }
         withTimeoutOrNull(limitMs / 2) { load.await() }
     }
 
     val drawn = CompletableDeferred<GraphicsLayer>()
+    val chrome = StoryChrome()
     val view = ComposeView(activity).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         setContent {
             // fontScale 1: the picture is the same whatever the phone's text size
-            CompositionLocalProvider(LocalAccent provides accent, LocalDensity provides Density(WIDTH / 360f, 1f)) {
-                val layer = rememberGraphicsLayer()
-                Box(Modifier.size(360.dp, 640.dp).drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer); drawn.complete(layer) }) {
-                    StoryTheme { Box(Modifier.padding(top = WatermarkBand)) { StoryCard(id, state, still = true, onShare = null) } }
+            CompositionLocalProvider(LocalDensity provides Density(WIDTH / 360f, 1f)) {
+                MusicTheme(mode, accent, black) {
+                    val layer = rememberGraphicsLayer()
+                    CompositionLocalProvider(LocalChrome provides chrome, LocalPageInsets provides PageInsets(WatermarkBand + 12.dp, 28.dp)) {
+                        Box(Modifier.size(360.dp, 640.dp).drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer); drawn.complete(layer) }) {
+                            StoryTheme { StoryCard(id, state, still = true) }
+                        }
+                    }
                 }
             }
         }
@@ -98,7 +107,10 @@ internal suspend fun captureStoryCard(
         val out = try { shot.copy(Bitmap.Config.ARGB_8888, true) } finally { shot.recycle() }
             ?: throw IllegalStateException("Not enough memory for the picture")
         try {
-            drawWatermark(Canvas(out), ResourcesCompat.getFont(activity, R.font.albertsans), EM, 1.6f * EM, 1.7f * EM, cardInk(CardBackground.BLACK, null, accent.dark))
+            // the page's own ink, so the mark reads on the cream and light pages too
+            val ink = chrome.ink[id] ?: Color.White
+            val bars = accent.forTheme(ink.luminance() > .5f)
+            drawWatermark(Canvas(out), ResourcesCompat.getFont(activity, R.font.albertsans), EM, 1.6f * EM, 1.7f * EM, CardInk(ink, ink, ink, ink, bars))
         } catch (e: Exception) {
             out.recycle()
             throw IllegalStateException("Couldn't draw the watermark", e)

@@ -97,7 +97,7 @@ class PicturesTest {
     }
 
     private fun capture(id: CardId, s: SpotifriedState = state(), limitMs: Long = 10_000, cover: suspend (SongEntity) -> Unit = {}) =
-        onMain { captureStoryCard(activity, id, s, accent, limitMs, cover) }
+        onMain { captureStoryCard(activity, id, s, accent, limitMs, cover = cover) }
 
     private fun Bitmap.count(color: Int, x: IntRange = 0 until width, y: IntRange = 0 until height) =
         y.sumOf { j -> x.count { i -> getPixel(i, j) == color } }
@@ -121,8 +121,8 @@ class PicturesTest {
     }
 
     @Test fun watermarkIsDrawnTopLeft() {
-        val b = capture(CardId.HOURS)
-        val bg = b.getPixel(1079, 100) // top right: the story's background, nothing drawn there
+        val b = capture(CardId.INTRO)
+        val bg = b.getPixel(1079, 100) // top right: the intro's flat background, nothing drawn there
         val marked = b.count(bg, 80 until 400, 90 until 145)
         assertTrue("watermark pixels: ${320 * 55 - marked}", 320 * 55 - marked > 1000)
         // and it stays in the band above the card

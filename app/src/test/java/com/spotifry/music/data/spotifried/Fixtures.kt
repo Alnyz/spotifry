@@ -18,9 +18,10 @@ fun stats(
     period: WrappedPeriod = calendarYear(2026, java.time.LocalDate.of(2026, 12, 31)),
     firstListenEver: java.time.LocalDate? = period.from.minusYears(1),
     obsession: ObsessionDay? = null, months: List<MonthTop> = emptyList(), topSong: com.spotifry.music.data.TopSong? = null,
+    played: List<com.spotifry.music.data.TopSong> = listOfNotNull(topSong),
 ) = SpotifriedStats(
     period, period.from, plays, seconds, songs, topSong, daySeconds, null, hours, obsession, months, null,
-    longestStreak, newSongs, replayedSongs, topArtist, earlyShare, nightShare, age, firstListenEver,
+    longestStreak, newSongs, replayedSongs, topArtist, earlyShare, nightShare, age, firstListenEver, played,
 )
 
 fun ageStats(typicalYear: Int? = null, oldestYear: Int? = null, songsWithYear: Int = 0, songsTotal: Int = 0, unchecked: Int = 0) =

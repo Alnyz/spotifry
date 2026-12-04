@@ -207,6 +207,28 @@ suspend fun sharePictures(context: Context, count: Int, draw: suspend (Int) -> B
     context.startActivity(Intent.createChooser(send, null))
 }
 
+/** Saves [bitmap] as a PNG in the phone's Pictures/Spotifry folder, where the gallery finds it; no permission needed from Android 10. */
+@androidx.annotation.RequiresApi(29)
+suspend fun savePicture(context: Context, bitmap: Bitmap, name: String) = withContext(Dispatchers.IO) {
+    val files = context.contentResolver
+    val values = android.content.ContentValues().apply {
+        put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "$name.png")
+        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_PICTURES}/Spotifry")
+        put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    val uri = files.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Couldn't save the picture")
+    try {
+        files.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: error("Couldn't save the picture")
+        files.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+    } catch (e: Exception) {
+        // a half-written file would show in the gallery as broken
+        files.delete(uri, null, null)
+        throw e
+    }
+    Unit
+}
+
 /** Deletes the pictures a past Share left in the cache. */
 fun clearSharedPictures(cacheDir: File) { File(cacheDir, "shares").listFiles()?.forEach { it.delete() } }
 

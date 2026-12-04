@@ -83,7 +83,9 @@ class StoryRulesTest {
         assertEquals(1, morePlaysNeeded(stats(plays = 50)))
     }
 
-    @Test fun richHistoryShowsAllEight() = assertEquals(CardId.entries, shownCards(rich))
+    @Test fun richHistoryShowsAllEightInStoryOrder() = assertEquals(
+        listOf(CardId.INTRO, CardId.TOP_SONG, CardId.DAY, CardId.HOURS, CardId.SUN, CardId.MONTHS, CardId.AGE, CardId.TYPE), shownCards(rich),
+    )
 
     @Test fun lowHistoryShowsNoneNotThree() =
         assertEquals(emptyList<CardId>(), shownCards(stats(plays = 5)))

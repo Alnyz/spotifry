@@ -367,13 +367,12 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
         com.spotifry.music.ui.SplashHost(splash, { splashPage }) {
             // under the first-launch screens the app is not drawn, so touches and screen readers can't reach it
             if (!covered) Scaffold(
-                // the Spotifried story is dark on either theme, up under the status bar too
-                containerColor = if (route == Routes.SPOTIFRIED) com.spotifry.music.ui.theme.StoryBlack else MaterialTheme.colorScheme.background,
+                containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = FadeBarSpec.solid(mini, navInset))) },
                 contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             ) { pad ->
                 if (route != Routes.SPOTIFRIED && !artistPage) TopGlow()
-                Box(Modifier.padding(if (artistPage) { val dir = androidx.compose.ui.platform.LocalLayoutDirection.current; androidx.compose.foundation.layout.PaddingValues(start = pad.calculateStartPadding(dir), end = pad.calculateEndPadding(dir), bottom = pad.calculateBottomPadding()) } else pad).consumeWindowInsets(pad).fillMaxSize()) {
+                Box(Modifier.padding(if (artistPage || route == Routes.SPOTIFRIED) { val dir = androidx.compose.ui.platform.LocalLayoutDirection.current; androidx.compose.foundation.layout.PaddingValues(start = pad.calculateStartPadding(dir), end = pad.calculateEndPadding(dir), bottom = pad.calculateBottomPadding()) } else pad).consumeWindowInsets(pad).fillMaxSize()) {
                     val inLists by remember { c.db.playlists().observeSongIdsInPlaylists().map { it.toSet() } }.collectAsStateWithLifecycle(emptySet())
                     CompositionLocalProvider(
                         com.spotifry.music.ui.components.LocalNowPlaying provides com.spotifry.music.ui.components.NowPlayingMark(player.current?.id, player.isPlaying) { showPlayer = true },
@@ -426,7 +425,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                         composable(Routes.SPOTIFRIED) {
                             val vm: com.spotifry.music.ui.spotifried.SpotifriedViewModel = viewModel(factory = viewModelFactory { initializer { com.spotifry.music.ui.spotifried.SpotifriedViewModel(c.db.listens().observeAll(), c.db.songYears().observeAll(), name = c.settings.name) } })
                             LaunchedEffect(Unit) { com.spotifry.music.data.spotifried.enqueueYearLookup(context) }
-                            com.spotifry.music.ui.spotifried.SpotifriedScreen(vm, { nav.popBackStack() }, inset)
+                            com.spotifry.music.ui.spotifried.SpotifriedScreen(vm, { nav.popBackStack() }, navInset, { song -> if (player.current?.id == song.id) c.player.toggle() else plVm.play(listOf(song.toSong()), 0) })
                         }
                         composable(Routes.SETTINGS) { SettingsScreen(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(it) }, updates = c.updates) }
                         composable(Routes.SETTINGS_SOUND) { com.spotifry.music.ui.settings.SoundSettings(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(Routes.EQUALIZER) }) }
@@ -475,8 +474,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                             MiniPlayer(player, position, haze, c.player::toggle, c.player::next, { showPlayer = true })
                         }
                     }
-                    // under the story the bar fades into its black, not into a light page on the light theme
-                    if (route == Routes.SPOTIFRIED) com.spotifry.music.ui.theme.AlwaysDark(com.spotifry.music.ui.theme.StoryBlack, systemBars = false) { bar() } else bar()
+                    // the story fills the screen on its own, with a close button of its own
+                    if (route != Routes.SPOTIFRIED) bar()
                 }
             }
 

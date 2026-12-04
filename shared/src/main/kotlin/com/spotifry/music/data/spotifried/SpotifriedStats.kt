@@ -66,6 +66,10 @@ data class SpotifriedStats(
     val age: AgeStats,
     /** Date of the earliest row in the whole log (null with no rows): what "new" can be judged against. */
     val firstListenEver: LocalDate? = null,
+    /** Every song played in the period, most played first, so the first is [topSong]. */
+    val played: List<TopSong> = emptyList(),
+    /** The first day in the period [topSong] was played. */
+    val topSongSince: LocalDate? = null,
 )
 
 fun spotifriedStats(
@@ -78,9 +82,10 @@ fun spotifriedStats(
     val start = all.minOfOrNull { it.date }?.let { maxOf(period.from, it) } ?: period.from
 
     val heard = lines.filter { it.row.secondsHeard >= LISTEN_SEC }
-    val topSong = heard.filter { it.row.song != null }.groupBy { it.row.songId }.values
+    val played = heard.filter { it.row.song != null }.groupBy { it.row.songId }.values
         .map { l -> TopSong(l.last().row.song!!, l.sumOf { it.row.secondsHeard.toLong() }, l.size) }
-        .maxWithOrNull(compareBy<TopSong> { it.plays }.thenBy { it.seconds })
+        .sortedWith(compareByDescending<TopSong> { it.plays }.thenByDescending { it.seconds })
+    val topSong = played.firstOrNull()
 
     val dayCount = maxOf(0, ChronoUnit.DAYS.between(start, period.to).toInt() + 1)
     val days = LongArray(dayCount)
@@ -137,6 +142,7 @@ fun spotifriedStats(
         hours.toList(),
         obsession, months, changeMonth, streak, newSongs, replayed, topArtist,
         share(heard.count { it.hour < 9 }), share(heard.count { it.hour < 5 }), ageStats,
-        all.minOfOrNull { it.date },
+        all.minOfOrNull { it.date }, played,
+        topSong?.let { t -> heard.filter { it.row.songId == t.song.id }.minOf { it.date } },
     )
 }
