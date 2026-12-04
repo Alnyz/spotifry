@@ -191,4 +191,17 @@ class StoryRulesTest {
         assertEquals(null, recapButtonYear(java.time.LocalDate.of(2026, 12, 3), 2025))
         assertEquals(null, recapButtonYear(java.time.LocalDate.of(2026, 12, 3), 0))
     }
+
+    @Test fun dayTimesInWords() {
+        assertEquals("just after 7 a.m.", timePhrase(7.1f))
+        assertEquals("just before noon", timePhrase(11.95f))
+        assertEquals("just before midnight", timePhrase(23.97f))
+        assertEquals("just after midnight", timePhrase(.05f))
+        assertEquals("around 3:30 p.m.", timePhrase(15.4f))
+        assertEquals("around half past noon", timePhrase(12.5f))
+        assertEquals("Just once, around 9:30 a.m.", daySpan(listOf(9.5f)))
+        assertEquals("First around 3:30 p.m., last just before midnight.", daySpan(listOf(23.97f, 15.4f, 18f)))
+        assertEquals("All of them, just after 8 p.m.", daySpan(listOf(20.05f, 20.1f)))
+        assertEquals("", daySpan(emptyList()))
+    }
 }

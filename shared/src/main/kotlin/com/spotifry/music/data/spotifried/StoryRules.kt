@@ -137,3 +137,29 @@ fun recapButtonYear(today: LocalDate, shownYear: Int): Int? = when {
     shownYear == today.year - 1 && today.monthValue == 1 -> shownYear
     else -> null
 }
+
+/** "just after 7 a.m.", "around 3:30 p.m.", "just before midnight": hour [h] of a day, said loosely. */
+fun timePhrase(h: Float): String {
+    val m = (h * 60).roundToInt() % 1440
+    val hh = m / 60
+    val mm = m % 60
+    fun name(x: Int) = when { x % 24 == 0 -> "midnight"; x == 12 -> "noon"; x < 12 -> "$x a.m."; else -> "${x - 12} p.m." }
+    return when {
+        mm < 10 -> "just after ${name(hh)}"
+        mm < 20 -> "a little after ${name(hh)}"
+        mm < 40 -> if (hh == 0 || hh == 12) "around half past ${name(hh)}" else "around ${if (hh % 12 == 0) 12 else hh % 12}:30 ${if (hh < 12) "a.m." else "p.m."}"
+        mm < 50 -> "a little before ${name(hh + 1)}"
+        else -> "just before ${name(hh + 1)}"
+    }
+}
+
+/** "First around 3:30 p.m., last just before midnight." from the start hours of one day's plays. */
+fun daySpan(starts: List<Float>): String {
+    if (starts.isEmpty()) return ""
+    val first = timePhrase(starts.min())
+    val last = timePhrase(starts.max())
+    // a phrase ending in "a.m." or "p.m." already has its full stop
+    fun end(t: String) = if (t.endsWith('.')) t else "$t."
+    return if (starts.size == 1 || first == last) end("${if (starts.size == 1) "Just once" else "All of them"}, $first")
+    else end("First $first, last $last")
+}

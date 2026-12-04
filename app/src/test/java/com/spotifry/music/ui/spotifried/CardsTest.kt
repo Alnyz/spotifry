@@ -121,12 +121,11 @@ class CardsTest {
 
     private val day = ObsessionDay(top.song, LocalDate.of(2026, 11, 16), 16, List(16) { 15f + it / 2f })
 
-    @Test fun dayEndsAtMidnight() {
+    @Test fun daySaysWhenItStartedAndEnded() {
         show { DayCard(stats(plays = 400, obsession = day), still = true) }
         rule.onNodeWithText("16 November was your So Easy day.").assertIsDisplayed()
         rule.onNodeWithText("You played it 16 times that day.").assertIsDisplayed()
-        rule.onNodeWithText("Midnight").assertIsDisplayed()
-        rule.onNodeWithText("Slide along the cover to see when.").assertIsDisplayed()
+        rule.onNodeWithText("First just after 3 p.m., last around 10:30 p.m.").assertIsDisplayed()
     }
 
     @Test fun theDayOpensOnItsEndEvenWithMotion() {
@@ -136,28 +135,6 @@ class CardsTest {
         assertEquals("So Easy", plainTitle("So Easy (To Fall In Love)"))
         assertEquals("Paper", plainTitle("Paper - Live"))
         assertEquals("(Untitled)", plainTitle("(Untitled)"))
-    }
-
-    @Test fun theDayLineFollowsThePlays() {
-        val t = listOf(15.4f, 16f, 21.9f, 22.4f, 22.6f, 22.8f)
-        assertEquals("A quiet morning.", dayLine(t, 9f, 0))
-        assertEquals("Nothing yet.", dayLine(t, 14f, 0))
-        assertEquals("Once, in the afternoon.", dayLine(t, 15.5f, 1))
-        assertEquals("Twice in the afternoon.", dayLine(t, 16.1f, 2))
-        assertEquals("Then nothing for six hours.", dayLine(t, 18f, 2))
-        assertEquals("From ten at night, it starts again.", dayLine(t, 22f, 3))
-        assertEquals("And again. And again.", dayLine(t, 22.9f, 6))
-        assertEquals("6 times in one day. We won’t ask.", dayLine(t, 24f, 6))
-        assertEquals("3:24 p.m.", clock12(15.4f))
-        assertEquals("12:00 a.m.", clock12(0f))
-    }
-
-    @Test fun theDaySlowsDownWhereThePlaysAre() {
-        val warp = dayWarp(listOf(22f, 22.2f, 22.4f, 23f))
-        assertEquals(0f, warp(0f), .01f)
-        assertEquals(24f, warp(1f), .01f)
-        // most of the slide is spent near the plays, so the quiet morning goes by fast
-        assertTrue(warp(.3f) > 12f)
     }
 
     @Test fun hoursSayTheTotalAndOfferTheCovers() {

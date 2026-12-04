@@ -19,7 +19,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -105,14 +104,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
@@ -145,6 +141,7 @@ import com.spotifry.music.data.spotifried.MonthTop
 import com.spotifry.music.data.spotifried.ObsessionDay
 import com.spotifry.music.data.spotifried.SpotifriedStats
 import com.spotifry.music.data.spotifried.WrappedPeriod
+import com.spotifry.music.data.spotifried.daySpan
 import com.spotifry.music.ui.Icons
 import com.spotifry.music.ui.components.CoverArt
 import com.spotifry.music.ui.components.LocalImageClient
@@ -622,103 +619,30 @@ private fun androidx.compose.foundation.layout.ColumnScope.Reveal(s: SpotifriedS
 
 // 3 DAY: the cover holds the day
 
-/** "3:24 p.m."; midnight at the end of the day says so. */
-internal fun clock12(h: Float): String {
-    if (h >= 23.999f) return "Midnight"
-    val m = (h * 60 + .01f).toInt().coerceAtMost(24 * 60 - 1)
-    val hh = m / 60
-    return "${if (hh % 12 == 0) 12 else hh % 12}:%02d ${if (hh < 12) "a.m." else "p.m."}".format(Locale.US, m % 60)
-}
-
-/**
- * The hour at [f] (0 to 1) of the slide: most of a day is quiet, so the clock hurries through the empty hours and slows down
- * where the plays are. Six-minute steps, each worth more the more plays start within 20 minutes of it.
- */
-internal fun dayWarp(ticks: List<Float>): (Float) -> Float {
-    val weights = FloatArray(240) { i -> val h = i / 10f + .05f; 1f + 8f * ticks.count { abs(it - h) <= 1 / 3f } }
-    val sums = FloatArray(241).also { for (i in 0 until 240) it[i + 1] = it[i] + weights[i] }
-    return { f ->
-        val want = f.coerceIn(0f, 1f) * sums[240]
-        val i = (0 until 240).firstOrNull { sums[it + 1] >= want } ?: 239
-        ((i + (want - sums[i]) / weights[i]) / 10f).coerceIn(0f, 24f)
-    }
-}
-
-private fun partOfDay(h: Float) = when { h < 5 -> "after midnight"; h < 12 -> "in the morning"; h < 14 -> "after lunch"; h < 18 -> "in the afternoon"; h < 22 -> "in the evening"; else -> "late at night" }
-
-/** "ten at night" */
-private fun hourWords(h: Float): String {
-    val hh = h.roundToInt() % 24
-    val part = when { hh < 12 -> "in the morning"; hh < 17 -> "in the afternoon"; hh < 21 -> "in the evening"; else -> "at night" }
-    return "${word((if (hh % 12 == 0) 12 else hh % 12).toLong())} $part"
-}
-
-/** The line under the cover at hour [h], [n] of the day's plays (at [ticks]) in. */
-internal fun dayLine(ticks: List<Float>, h: Float, n: Int): String {
-    if (h >= 23.999f) return "${count(n)} ${if (n == 1) "time" else "times"} in one day. We won’t ask."
-    if (n == 0) return if (h < 12) "A quiet morning." else "Nothing yet."
-    val last = ticks[n - 1]
-    val next = ticks.getOrNull(n)
-    // a long gap after the last play is named while the clock is in it
-    if (next != null && next - last >= 2f && h - last > .25f) {
-        val k = (next - last).roundToInt()
-        return "Then nothing for ${word(k.toLong())} ${if (k == 1) "hour" else "hours"}."
-    }
-    if (n == 1) return "Once, ${partOfDay(last)}."
-    if (n == 2) return "Twice ${partOfDay(last)}."
-    // the first plays after a long gap start a new run
-    val run = (n - 1 downTo 1).firstOrNull { ticks[it] - ticks[it - 1] >= 2f }
-    return if (run != null && n - 1 - run < 3) "From ${hourWords(ticks[run])}, it starts again." else "And again. And again."
-}
-
 /** A title the way you'd say it: "So Easy (To Fall In Love)" is "So Easy". */
 internal fun plainTitle(t: String): String = t.replace(Regex("""\s*[(\[].*$"""), "").substringBefore(" - ").trim().ifEmpty { t }
 
 /** "You played it 16 times that day." */
 internal fun dayTimes(n: Int) = "You played it ${when (n) { 1 -> "once"; 2 -> "twice"; else -> "${count(n)} times" }} that day."
 
-/** The light behind the cover through the day, as in the mockup. */
-private val DayLight = listOf(
-    0f to Color(0xFF1C2446), 5f to Color(0xFF3A3358), 7f to Color(0xFFF0A37A), 11f to Color(0xFF6FB0EA), 15f to Color(0xFFE9A55A),
-    18f to Color(0xFFD9774F), 19.5f to Color(0xFF7A4058), 21f to Color(0xFF1F2148), 24f to Color(0xFF1C2446),
-)
-
-private fun dayLight(h: Float): Color {
-    val i = DayLight.indexOfFirst { it.first > h }.let { if (it < 0) DayLight.lastIndex else it }.coerceAtLeast(1)
-    val (h0, c0) = DayLight[i - 1]
-    val (h1, c1) = DayLight[i]
-    return lerp(c0, c1, if (h1 == h0) 0f else ((h - h0) / (h1 - h0)).coerceIn(0f, 1f))
-}
-
 @Composable
 internal fun DayCard(s: SpotifriedStats, still: Boolean = false) {
     val day = s.obsession ?: return
     val calm = still || rememberNoMotion()
-    key(s.period, calm) { Day(s, day, calm) }
+    key(s.period, calm) { Day(s, day, calm, still) }
 }
 
 @Composable
-private fun Day(s: SpotifriedStats, day: ObsessionDay, calm: Boolean) {
+private fun Day(s: SpotifriedStats, day: ObsessionDay, calm: Boolean, still: Boolean) {
     val l = look()
     val accent = MaterialTheme.colorScheme.primary
     val ink = MaterialTheme.colorScheme.onBackground
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     Ink(CardId.DAY, ink)
-    val ticks = remember(day) { day.startHours.sorted() }
-    val warp = remember(ticks) { dayWarp(ticks) }
-    // it opens at the end of the day, everything counted; a finger on the cover can go back through it
-    var f by remember { mutableFloatStateOf(1f) }
-    var started by remember { mutableStateOf(false) }
-    val h = if (f >= .999f) 24f else warp(f)
-    val n = ticks.count { it <= h }
-    // the cover lights up a moment on each new play
-    val hit = remember { Animatable(0f) }
-    var seen by remember { mutableIntStateOf(n) }
-    LaunchedEffect(n) {
-        if (n > seen && !calm) { hit.snapTo(1f); hit.animateTo(0f, tween(350, easing = Ease)) }
-        seen = n
-    }
-    val light = dayLight(h)
+    val preview = LocalChrome.current.preview?.takeIf { !still }
+    val playing = LocalNowPlaying.current?.let { it.id == day.song.id && it.playing } == true
+    // the evening light behind the words, from the mockup
+    val light = if (l.dark) Color(0xFF1F2148).copy(alpha = .45f) else Color(0xFF6FB0EA).copy(alpha = .25f)
     val years = s.start.year != s.period.to.year
     val shape = RoundedCornerShape(16.dp)
     Column(
@@ -726,7 +650,7 @@ private fun Day(s: SpotifriedStats, day: ObsessionDay, calm: Boolean) {
             .drawBehind {
                 val c = Offset(size.width / 2, size.height * .62f)
                 val r = size.width * 1.1f
-                scale(1f, size.height * .6f / r, c) { drawCircle(Brush.radialGradient(0f to light.copy(alpha = .55f), .72f to Color.Transparent, center = c, radius = r), r, c) }
+                scale(1f, size.height * .6f / r, c) { drawCircle(Brush.radialGradient(0f to light, .72f to Color.Transparent, center = c, radius = r), r, c) }
             }
             .then(pagePadding()),
     ) {
@@ -742,40 +666,21 @@ private fun Day(s: SpotifriedStats, day: ObsessionDay, calm: Boolean) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp), Alignment.BottomCenter) {
             Box(
                 Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true).rise(2, calm)
-                    .shadow(30.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape)
-                    .ix().testTag("day_cover")
-                    .semantics {
-                        contentDescription = "Your plays of ${day.song.title} across the day. Slide to move through it"
-                        stateDescription = "${clock12(h)}, ${plural(n, "play")}"
-                        progressBarRangeInfo = ProgressBarRangeInfo(f, 0f..1f)
-                        setProgress { started = true; f = it.coerceIn(0f, 1f); true }
-                    }
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown()
-                            started = true
-                            f = (down.position.x / size.width).coerceIn(0f, 1f)
-                            drag(down.id) { c -> f = (c.position.x / size.width).coerceIn(0f, 1f); c.consume() }
-                        }
-                    },
+                    .shadow(30.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape).testTag("day_cover")
+                    .then(if (preview == null) Modifier else Modifier.ix().clickable(role = Role.Button, onClickLabel = if (playing) "Pause" else "Play") { preview(day.song) }),
             ) {
-                CoverArt(
-                    day.song.id, day.song.thumbnailUrl, day.song.thumbPath,
-                    Modifier.fillMaxSize().graphicsLayer { val k = 1f + .05f * hit.value; scaleX = k; scaleY = k }
-                        .drawWithContent { drawContent(); drawRect(Color.White, alpha = .18f * hit.value) },
-                )
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x73000000), .3f to Color.Transparent, .5f to Color.Transparent, 1f to Color(0xB3000000))))
-                Text(clock12(h), Modifier.padding(start = 16.dp, top = 14.dp), Color.White, style = plain(17, 22, FontWeight.ExtraBold).copy(fontFeatureSettings = TABULAR))
+                CoverArt(day.song.id, day.song.thumbnailUrl, day.song.thumbPath, Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .5f to Color.Transparent, 1f to Color(0xB3000000))))
                 Row(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
-                    Text(count(n), Modifier.alignByBaseline(), accent, style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.Black, fontSize = 104.sp, lineHeight = 94.sp, letterSpacing = (-5.2).sp, fontFeatureSettings = TABULAR))
-                    Text(if (n == 1) "play" else "plays", Modifier.alignByBaseline(), Color.White, style = plain(16, 22, FontWeight.Bold))
+                    Text(count(day.plays), Modifier.alignByBaseline(), accent, style = TextStyle(fontFamily = Albert, fontWeight = FontWeight.Black, fontSize = 104.sp, lineHeight = 94.sp, letterSpacing = (-5.2).sp, fontFeatureSettings = TABULAR))
+                    Text(if (day.plays == 1) "play" else "plays", Modifier.alignByBaseline(), Color.White, style = plain(16, 22, FontWeight.Bold))
+                }
+                if (preview != null) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).size(56.dp).background(Color.White.copy(alpha = .92f), CircleShape), Alignment.Center) {
+                    Icon(if (playing) Icons.Pause else Icons.Play, if (playing) "Pause ${day.song.title}" else "Play ${day.song.title}", Modifier.size(22.dp), Color(0xFF2E1A26))
                 }
             }
         }
-        Text(
-            if (started) dayLine(ticks, h, n) else "Slide along the cover to see when.",
-            Modifier.padding(top = 12.dp).heightIn(min = 44.dp).semantics { liveRegion = LiveRegionMode.Polite }, ink, style = plain(16, 22),
-        )
+        Text(daySpan(day.startHours), Modifier.padding(top = 12.dp).heightIn(min = 44.dp), ink, style = plain(16, 22))
     }
 }
 
