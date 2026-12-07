@@ -44,6 +44,7 @@ private fun note(source: String) = when (source) {
     Lyrics.SIMPMUSIC, Lyrics.UNISON, Lyrics.LRCLIB -> "Written by listeners"
     Lyrics.NETEASE -> "From NetEase Cloud Music"
     Lyrics.DEEZER -> "From Deezer"
+    Lyrics.LASTWAVE -> "Open lyrics collection"
     else -> ""
 }
 

@@ -60,4 +60,29 @@ class LyricsPickTest {
         assertEquals(LyricsKind.PLAIN, Lyrics.Plain(listOf("a")).kind())
         assertNotNull(word)
     }
+
+    /** Lastwave stand-in answering every lyrics request with [answer]. */
+    private fun lastwave(answer: JSONObject) = LyricsSource(OkHttpClient.Builder().addInterceptor { c ->
+        val ok = c.request().url.host == "clashgram.org"
+        Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(if (ok) 200 else 404).message("x")
+            .body((if (ok) answer.toString() else "").toResponseBody()).build()
+    }.build())
+
+    private fun lastwaveAnswer(title: String, durationMs: Long) = JSONObject().put("title", title).put("artist", "Nella Kharisma").put("durationMs", durationMs)
+        .put("syncType", "word").put("lines", org.json.JSONArray()
+            .put(JSONObject().put("start", 1000).put("end", 3000).put("text", "Konco mesra").put("isBg", false).put("words", org.json.JSONArray()
+                .put(JSONObject().put("text", "Konco ").put("start", 1000)).put(JSONObject().put("text", "mesra").put("start", 1800).put("end", 2600))))
+            .put(JSONObject().put("start", 2000).put("end", 2500).put("text", "ooh").put("isBg", true)))
+
+    @Test fun lastwaveGivesWordTimingWithoutBackgroundSinging() = runBlocking {
+        val l = lastwave(lastwaveAnswer("Konco Mesra", 301_000)).from(song, Lyrics.LASTWAVE) as Lyrics.Timed
+        assertEquals(Lyrics.LASTWAVE, l.from)
+        assertEquals(listOf("Konco mesra"), l.lines.map { it.text })
+        assertEquals(listOf(LyricWord(1000, 1800, "Konco "), LyricWord(1800, 2600, "mesra")), l.lines[0].words)
+    }
+
+    @Test fun lastwaveAnswerForAnotherSongIsAMiss() = runBlocking {
+        assertNull(lastwave(lastwaveAnswer("Konco Mesra 2", 301_000)).from(song, Lyrics.LASTWAVE))
+        assertNull(lastwave(lastwaveAnswer("Konco Mesra", 250_000)).from(song, Lyrics.LASTWAVE))
+    }
 }

@@ -126,7 +126,7 @@ The desktop app looks like the phone app. It has Your rotation, lyrics and the s
 - **A client, not a service.** It shows content that YouTube and YouTube Music already make public, much like a web browser does. With the 320 kbps or Lossless switch on, it also reads JioSaavn's or Monochrome's public servers. Everything runs on your device, and the app collects no account or personal data.
 - **No hosting.** Spotifry does not host, upload or share any music or video. Songs stream from YouTube's servers (or JioSaavn's or Monochrome's, if you turn those switches on) and belong to their copyright owners. Songs you save, and songs kept for quick replay, stay on your own device.
 - **Support the artists.** If you can, subscribe to [YouTube Music Premium](https://www.youtube.com/musicpremium) or [Spotify Premium](https://www.spotify.com/premium/), buy their music or go to their shows. Spotifry is a hobby project and doesn't replace any of that.
-- **No affiliation.** Not affiliated with, funded, authorized or endorsed by YouTube, Google LLC, Spotify AB, Apple, JioSaavn, Monochrome, BetterLyrics, SimpMusic, Deezer, NetEase, LRCLIB, SponsorBlock, or any of their affiliates. All trademarks belong to their owners.
+- **No affiliation.** Not affiliated with, funded, authorized or endorsed by YouTube, Google LLC, Spotify AB, Apple, JioSaavn, Monochrome, BetterLyrics, SimpMusic, Deezer, NetEase, LRCLIB, Lastwave Lyrics, SponsorBlock, or any of their affiliates. All trademarks belong to their owners.
 - **As is.** Spotifry comes without warranty of any kind, as the [GPL-3.0 license](LICENSE) says. You are responsible for how you use it, for following the terms of the services it connects to, and for the laws of your country.
 
 ---
@@ -146,6 +146,7 @@ Without a release key, the build is signed with your debug key. The release key 
 - [Media3 / ExoPlayer](https://github.com/androidx/media) for playback
 - [BetterLyrics](https://github.com/better-lyrics/better-lyrics) for word-timed lyrics
 - [LRCLIB](https://lrclib.net) for lyrics
+- [Lastwave Lyrics](https://clashgram.org) for word-timed lyrics
 - [SimpMusic Lyrics](https://lyrics.simpmusic.org) by [maxrave-dev](https://github.com/maxrave-dev/SimpMusic)
 - [Deezer](https://www.deezer.com) and [NetEase Cloud Music](https://music.163.com) for word-timed lyrics, only when you leave their switches on: Spotifry reads their public pages unofficially and is not affiliated with them
 - [SponsorBlock](https://sponsor.ajay.app) for the parts of music videos that aren't music

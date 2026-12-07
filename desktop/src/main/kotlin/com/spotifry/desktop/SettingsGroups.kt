@@ -279,6 +279,7 @@ internal fun LyricsGroup(settings: Settings) {
                 L.BETTER_LYRICS, L.LRC_RED -> "Word by word."
                 L.PORTATO -> "Word by word, a big catalogue."
                 L.UNISON -> "Written by listeners."
+                L.LASTWAVE -> "Word or line by line, from Lastwave Lyrics (clashgram.org)."
                 else -> "Line by line, the last choice."
             }, name !in off) { settings.setLyricsSource(name, it) }
         }

@@ -38,8 +38,9 @@ sealed interface Lyrics {
         const val NETEASE = "NetEase"
         const val DEEZER = "Deezer"
         const val KUGOU = "KuGou"
+        const val LASTWAVE = "Lastwave"
         /** Every source, best first: asked together; word-timed beats line-timed, then the earlier wins. LRCLIB is asked only when the rest miss. */
-        val SOURCES = listOf(KUGOU, BETTER_LYRICS, LRC_RED, PORTATO, SIMPMUSIC, NETEASE, DEEZER, UNISON, LRCLIB)
+        val SOURCES = listOf(KUGOU, BETTER_LYRICS, LRC_RED, PORTATO, SIMPMUSIC, NETEASE, DEEZER, LASTWAVE, UNISON, LRCLIB)
     }
 }
 
@@ -104,7 +105,7 @@ class LyricsSource(private val client: OkHttpClient, private val off: () -> Set<
     /** Every source but LRCLIB (which waits for the rest), in priority order. */
     private val asking: Map<String, (Song) -> Lyrics?> = linkedMapOf(
         Lyrics.KUGOU to ::kugou, Lyrics.BETTER_LYRICS to ::wordTimed, Lyrics.LRC_RED to ::lrcRed, Lyrics.PORTATO to ::portato,
-        Lyrics.SIMPMUSIC to ::simpMusic, Lyrics.NETEASE to ::netease, Lyrics.DEEZER to ::deezer, Lyrics.UNISON to ::unison,
+        Lyrics.SIMPMUSIC to ::simpMusic, Lyrics.NETEASE to ::netease, Lyrics.DEEZER to ::deezer, Lyrics.LASTWAVE to ::lastwave, Lyrics.UNISON to ::unison,
     )
 
     /** Word-timed beats line-timed whatever the source; within each, the better source (earlier in [Lyrics.SOURCES]) wins. */
@@ -194,6 +195,19 @@ class LyricsSource(private val client: OkHttpClient, private val off: () -> Set<
             JSONObject(it.body!!.string()).optString("lyrics")
         }
         parseQrc(raw).takeIf { it.isNotEmpty() }?.let { Lyrics.Timed(it, Lyrics.PORTATO) }
+    }.getOrNull()
+
+    /**
+     * Lastwave Lyrics (clashgram.org): free, open source, word or line timed. Its answer is its best guess, so it counts
+     * only when [sameRecording] agrees it is this song. A 404 is a miss; it never asks other sites itself.
+     */
+    private fun lastwave(song: Song): Lyrics? = runCatching {
+        val url = "https://clashgram.org/v1/lyrics".toHttpUrl().newBuilder().addQueryParameter("title", song.title)
+            .addQueryParameter("artist", song.artist).apply { if (song.durationSec > 0) addQueryParameter("duration", song.durationSec.toString()) }.build()
+        val json = JSONObject(fetch(url.toString(), System.currentTimeMillis() + 4_000) ?: return null)
+        val sec = json.optLong("durationMs").takeIf { it > 0 }?.div(1000.0)
+        if (!sameRecording(json.optString("title"), json.optString("artist"), sec, song.title, song.artist, song.durationSec)) return null
+        lastwaveLines(json.optJSONArray("lines") ?: return null).takeIf { it.isNotEmpty() }?.let { Lyrics.Timed(it, Lyrics.LASTWAVE) }
     }.getOrNull()
 
     /** Unison is listener-contributed: it answers with TTML (word timed), LRC (line timed) or plain text, which is left to LRCLIB. */
@@ -335,6 +349,21 @@ class LyricsSource(private val client: OkHttpClient, private val off: () -> Set<
         }
 
         private fun unescapeXml(s: String) = decodeEntities(s)
+
+        /**
+         * Lastwave's lines: "start", "end", "text", and "words" (each "text" keeps its space, "end" may be missing: then it
+         * ends where the next word starts). Background singing ("isBg") is left out, as from the other sources.
+         */
+        fun lastwaveLines(lines: JSONArray): List<LyricLine> = (0 until lines.length()).map { lines.getJSONObject(it) }
+            .filter { !it.optBoolean("isBg") && it.optString("text").isNotBlank() }.map { l ->
+                val ws = l.optJSONArray("words")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().filter { it.optString("text").isNotEmpty() }
+                val lineEnd = l.optLong("end", l.optLong("start"))
+                val words = ws.mapIndexed { n, w ->
+                    val at = w.optLong("start")
+                    LyricWord(at, maxOf(at, w.optLong("end", ws.getOrNull(n + 1)?.optLong("start") ?: lineEnd)), w.optString("text"))
+                }
+                LyricLine(minOf(l.optLong("start"), words.firstOrNull()?.startMs ?: Long.MAX_VALUE), l.optString("text").trim(), words)
+            }.sortedBy { it.atMs }
 
         /** The timed lines of a Unison entry, or null when it is empty or plain text. */
         fun unisonLines(text: String, format: String, syncType: String): List<LyricLine>? {
