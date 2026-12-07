@@ -4,15 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Spotifry: ad-free music player for Android, Linux, Windows and Mac</title>
-<meta name="description" content="Spotifry is a free, open-source music player for Android 7 and newer, and for Linux, Windows and Mac computers. Songs from YouTube with no ad breaks, no skip limit and no account.">
+<meta name="description" content="Spotifry is a free, open-source music player for Android, Linux, Windows and Mac. Songs from YouTube with no ad breaks and no skip limit, plus lyrics, an equalizer and offline saving.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://alnyz.github.io/spotifry/">
 <meta property="og:title" content="Spotifry: ad-free music player for Android, Linux, Windows and Mac">
-<meta property="og:description" content="A free, open-source music player for Android 7 and newer, and for Linux, Windows and Mac. Songs from YouTube with no ad breaks, no skip limit and no account.">
+<meta property="og:description" content="Spotifry is a free, open-source music player for Android, Linux, Windows and Mac. Songs from YouTube with no ad breaks and no skip limit, plus lyrics, an equalizer and offline saving.">
 <meta property="og:image" content="https://alnyz.github.io/spotifry/img/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://alnyz.github.io/spotifry/">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Spotifry",
+  "url": "https://alnyz.github.io/spotifry/",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "Android, Linux, Windows, macOS",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "downloadUrl": "https://alnyz.github.io/spotifry/download/",
+  "sameAs": ["https://github.com/Alnyz/spotifry"]
+}
+</script>
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -851,7 +865,7 @@ footer.closing .footer__legal a { color: inherit; text-decoration: underline; te
         <div class="btn-row hv__btns">
           <a class="btn btn--primary" href="download/">Download</a>
         </div>
-        <p class="hv__proof">From GitHub · Android 7 and newer · free, no account · <a href="#install">How to install</a></p>
+        <p class="hv__proof"><span data-downloads hidden></span>Android, Linux, Windows and Mac · <a href="#install">How to install</a></p>
       </div>
     </div>
     <button class="hv__pause" type="button" aria-pressed="false" aria-label="Pause the background video"><svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3h3v10H4zM9 3h3v10H9z" fill="currentColor"/></svg><svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5v11l9-5.5z" fill="currentColor"/></svg></button>
@@ -1351,7 +1365,12 @@ document.querySelectorAll('details.qa').forEach(d => {
   });
 })();
 /* the newest version from GitHub, so the page never shows an old number */
-fetch('https://api.github.com/repos/Alnyz/spotifry/releases?per_page=30').then(r => r.ok ? r.json() : null).then(list => {
+/* GitHub's answer is live but limited to 60 an hour per visitor; the copy saved at the last site deploy is the fallback */
+const json = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+json('https://api.github.com/repos/Alnyz/spotifry/releases?per_page=100').catch(() => json('download/releases.json')).then(list => {
+  /* every download of every file still on GitHub (deleted releases took their counts with them) */
+  const n = (list || []).reduce((s, r) => s + (r.assets || []).reduce((t, x) => t + (x.download_count || 0), 0), 0);
+  if (n) document.querySelectorAll('[data-downloads]').forEach(e => { e.textContent = `${n.toLocaleString('en')} downloads · `; e.hidden = false; });
   list = (list || []).filter(r => !r.draft && !r.prerelease);
   /* the newest release with the phone's APK in it; GitHub's own "latest" can be a desktop-only release */
   const j = list.find(r => (r.assets || []).some(x => x.name.endsWith('.apk')));
