@@ -61,6 +61,7 @@ jobs:
           pid=$(xcrun simctl launch booted com.spotifry.music | sed 's/.*: //')
           sleep 15
           xcrun simctl io booted screenshot app-started.png
+          kill -0 "$pid" || { ls ~/Library/Logs/DiagnosticReports/ | grep -i spotifry; cat ~/Library/Logs/DiagnosticReports/Spotifry*.ips | head -c 6000; }
           kill -0 "$pid" || { echo "the app closed by itself"; exit 1; }
 
       - uses: actions/upload-artifact@v4
