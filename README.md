@@ -160,6 +160,8 @@ The desktop app looks like the phone app. It has Your rotation, lyrics and the s
 
 Without a release key, the build is signed with your debug key. The release key is read from `~/keys/spotifry-keystore.properties` and never goes into this repository.
 
+The iPhone beta is published by starting the `ios` workflow by hand with "release" ticked. Its tag `ios-vX.Y.Z-beta` takes the Android version number, so a second run on the same version replaces the files of that pre-release; give it a new version number for a separate beta.
+
 ## Credits
 
 - [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL-3.0) for reading YouTube
