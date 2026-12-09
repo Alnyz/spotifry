@@ -88,6 +88,14 @@ main > section.dlh { padding-top: calc(var(--s-9, 96px) + 40px); padding-bottom:
 .file:active { transform: scale(.98); }
 .file small { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .file__arrow { width: 14px; height: 14px; flex: none; }
+.plat--ios { grid-column: 1 / -1; }
+.plat--ios { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); column-gap: 40px; row-gap: 6px; align-items: start; }
+.plat--ios > * { grid-column: 1; margin: 0; }
+.plat--ios .plat__need { min-height: 0; }
+.plat__how a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.plat--ios .plat__how { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+.plat--ios code { display: block; margin-top: 6px; font: 13px/1.4 ui-monospace, monospace; overflow-wrap: anywhere; color: var(--fg, #f3eee8); }
+@media (max-width: 767px) { .plat--ios { grid-template-columns: minmax(0, 1fr); } .plat--ios .plat__how { grid-column: 1; grid-row: auto; margin-top: 8px; } }
 .plat__none { color: var(--muted); font-size: 14px; margin-top: 10px; }
 
 /* ---- every version ---- */
@@ -352,7 +360,7 @@ body { background: #0c0d10; }
         <span class="dlh__meta">Version ${g.v} · ${size(f.size)} · ${date(g.date)}</span>`;
     } else {
       main.innerHTML = `<a class="btn btn--primary" href="#files">Pick your system</a>
-        <span class="dlh__meta">Version ${g.v} · ${date(g.date)}${you === null && /iphone|ipad/i.test(navigator.userAgent) ? ' · No iPhone version yet' : ''}</span>`;
+        <span class="dlh__meta">Version ${g.v} · ${date(g.date)}${you === null && /iphone|ipad/i.test(navigator.userAgent) ? (ios ? ' · iPhone beta below' : ' · No iPhone version yet') : ''}</span>`;
     }
     const note = g.notes.find(n => !n.beta) || g.notes[0];
     const body = (note.body || '').replace(/\r/g, '');
@@ -369,7 +377,19 @@ body { background: #0c0d10; }
         <p class="plat__need">${OS[os].need}</p>
         ${rows ? `<div class="plat__files">${rows}</div>` : `<p class="plat__none">Not in this version. See <a href="#versions">older versions</a>.</p>`}
       </div>`;
-    }).join('');
+    }).join('') + iosCard();
+  }
+
+  /* the iPhone beta lives in its own ios-vX.Y.Z-beta pre-release (only an .ipa); it never counts as a version of the row list above */
+  let ios = null;
+  const SOURCE = 'https://alnyz.github.io/spotifry/ios/source.json';
+  function iosCard() {
+    const f = ios && ios.f;
+    const row = f ? `<div class="plat__files"><a class="file" href="${f.browser_download_url}" aria-label="Download iPhone beta, ${size(f.size)}"><span>${esc(ios.v)} · beta</span><small>${size(f.size)}</small>${arrow}</a></div>
+      <p class="plat__need plat__how">Needs an app on the phone to install it. <a href="https://github.com/${REPO}#on-iphone-beta">How to install</a>. For updates by themselves, add this source: <code>${SOURCE}</code></p>`
+      : `<p class="plat__none">Coming soon.</p>`;
+    return `<div class="plat plat--ios"><div class="plat__name">${icon('mac')}iPhone (beta)</div>
+      <p class="plat__need">iOS 16 or newer. Not on the App Store.</p>${row}</div>`;
   }
 
   let groups = [], order = 'new';
@@ -400,6 +420,9 @@ body { background: #0c0d10; }
   const get = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
   get('releases.json').catch(() => get(`https://api.github.com/repos/${REPO}/releases?per_page=100`))
     .then(rel => {
+      const r = rel.filter(r => !r.draft && /^ios-v/.test(r.tag_name)).sort((a, b) => b.published_at.localeCompare(a.published_at))
+        .find(r => (r.assets || []).some(a => a.name.endsWith('.ipa')));
+      ios = r && { v: r.tag_name.replace(/^ios-v/, '').replace(/-beta$/, ''), f: r.assets.find(a => a.name.endsWith('.ipa')) };
       groups = group(rel);
       if (!groups.length) throw new Error('empty');
       renderLatest(groups[0]); renderList();

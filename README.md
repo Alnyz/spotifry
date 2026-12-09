@@ -108,6 +108,24 @@ On the Music bot page you can:
 
 Needs Android 7 or newer.
 
+### On iPhone (beta)
+
+Spotifry is not on the App Store yet. The beta is a file ending in `.ipa`, and you install it with a helper app. Pick one:
+
+- **AltStore** (Windows or Mac) and **SideStore** (the phone alone, after a first setup) both have a free plan.
+- **Sideloadly** (Windows or Mac) installs a file you pick.
+
+1. Install one of these helper apps and follow its own setup.
+2. In AltStore or SideStore, add the source `https://alnyz.github.io/spotifry/ios/source.json`. Spotifry then shows up in its list and updates by itself. With Sideloadly, download `Spotifry-x.y.z-beta-ios.ipa` from the iPhone (beta) release on [Releases](../../releases) and pick it in the app.
+3. Sign in with your Apple ID in the helper app. A free Apple ID is enough.
+
+What to expect with a free Apple ID:
+
+- The app stops opening after 7 days. Refresh it in the helper app (AltStore and SideStore can do it on their own while the phone is on your Wi-Fi).
+- You can have 3 apps installed this way at a time.
+
+Needs iOS 16 or newer. It is a beta, so things can break.
+
 ### Linux and Windows
 
 On [Releases](../../releases), pick the newest one named **Spotifry desktop**.
@@ -141,6 +159,8 @@ The desktop app looks like the phone app. It has Your rotation, lyrics and the s
 ```
 
 Without a release key, the build is signed with your debug key. The release key is read from `~/keys/spotifry-keystore.properties` and never goes into this repository.
+
+The iPhone beta is published by starting the `ios` workflow by hand with "release" ticked. Its tag `ios-vX.Y.Z-beta` takes the Android version number, so a second run on the same version replaces the files of that pre-release; give it a new version number for a separate beta.
 
 ## Credits
 

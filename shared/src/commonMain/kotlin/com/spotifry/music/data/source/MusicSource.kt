@@ -41,9 +41,3 @@ interface MusicSource {
     /** How many of a playlist's songs can play, going by what's quick to read, to check it's worth showing. */
     suspend fun playableSongs(link: PageLink): Int = page(link).songs.size
 }
-
-/**
- * The song exists but has no audio to play (removed, blocked, age-restricted, no audio stream). A FileNotFoundException,
- * so the player doesn't retry it (about 8 s of retries before) and moves on to the next song at once.
- */
-class NoAudioException(message: String) : java.io.FileNotFoundException(message)
