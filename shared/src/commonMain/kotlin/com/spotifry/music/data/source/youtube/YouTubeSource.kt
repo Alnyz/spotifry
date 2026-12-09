@@ -13,6 +13,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -40,6 +41,8 @@ class YouTubeSource(private val client: HttpClient, private val clients: List<Yt
                 parsePlayer(call("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", c) {
                     put("videoId", song.id); put("contentCheckOk", true); put("racyCheckOk", true)
                 }, low)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // a refused or broken client is skipped; only when all fail does the song count as having no audio
                 last = "${c.name}: ${e.message}"; null
