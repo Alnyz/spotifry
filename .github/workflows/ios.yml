@@ -28,6 +28,9 @@ jobs:
 
       - run: brew install xcodegen
 
+      # the iPhone code compiles inside Gradle's own process; the 2 GB the repo asks for runs out on it
+      - run: echo "org.gradle.jvmargs=-Xmx4g -XX:+UseParallelGC" >> ~/.gradle/gradle.properties
+
       - name: Shared tests
         run: ./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test
 
