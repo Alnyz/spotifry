@@ -51,7 +51,7 @@ fun bindLockScreen(player: Player, scope: CoroutineScope) {
             if (artFor != song.id) {
                 artFor = song.id
                 art = null
-                loadArt(song, scope) { if (artFor == song.id) { art = it; publish(s.copy(song = song), art) } }
+                loadArt(song, scope) { if (artFor == song.id) { art = it; publish(player.state.value, art) } }
             }
             publish(s, art)
         }

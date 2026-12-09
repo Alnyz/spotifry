@@ -35,6 +35,11 @@ class Services(scope: CoroutineScope) {
     val queue = SimpleQueue { source.related(it) }
     val player = Player(source, queue, scope)
 
+    init {
+        bindLockScreen(player, scope)
+        AudioSession.observeInterruptions(player)
+    }
+
     fun addToQueue(song: Song, next: Boolean) {
         if (player.state.value.song == null) player.play(song, listOf(song)) else if (next) queue.playNext(song) else queue.add(song)
     }
