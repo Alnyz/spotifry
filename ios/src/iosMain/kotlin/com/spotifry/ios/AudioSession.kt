@@ -7,6 +7,9 @@ import platform.AVFAudio.AVAudioSessionInterruptionOptionKey
 import platform.AVFAudio.AVAudioSessionInterruptionOptionShouldResume
 import platform.AVFAudio.AVAudioSessionInterruptionTypeBegan
 import platform.AVFAudio.AVAudioSessionInterruptionTypeKey
+import platform.AVFAudio.AVAudioSessionRouteChangeNotification
+import platform.AVFAudio.AVAudioSessionRouteChangeReasonKey
+import platform.AVFAudio.AVAudioSessionRouteChangeReasonOldDeviceUnavailable
 import platform.AVFAudio.setActive
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
@@ -25,8 +28,15 @@ object AudioSession {
         active = true
     }
 
-    /** A call or alarm pauses the song; when it ends and the system says so, it carries on. */
+    /**
+     * A call or alarm pauses the song; when it ends and the system says so, it carries on.
+     * Headphones or AirPods taken out pause the sound by themselves, so the player is told to show it paused too.
+     */
     fun observeInterruptions(player: Player) {
+        NSNotificationCenter.defaultCenter.addObserverForName(AVAudioSessionRouteChangeNotification, null, NSOperationQueue.mainQueue) { n ->
+            val reason = (n?.userInfo?.get(AVAudioSessionRouteChangeReasonKey) as? NSNumber)?.unsignedLongValue
+            if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable && player.state.value.playing) player.toggle()
+        }
         var wasPlaying = false
         NSNotificationCenter.defaultCenter.addObserverForName(AVAudioSessionInterruptionNotification, null, NSOperationQueue.mainQueue) { n ->
             val info = n?.userInfo ?: return@addObserverForName
