@@ -7,6 +7,11 @@ on:
     branches: [ios]
     paths: ["shared/**", "ios/**", "gradle/**", "*.kts", ".github/workflows/ios.yml"]
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Also publish the iPhone beta as a pre-release (the build must pass first)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -16,6 +21,8 @@ jobs:
   ios:
     runs-on: macos-15
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -77,3 +84,52 @@ jobs:
             ios/iosApp/app-started.png
             ios/iosApp/search.png
           if-no-files-found: warn
+
+  # Only when started by hand with "release" ticked. Makes the pre-release ios-vX.Y.Z-beta (never "latest", so the
+  # Android and desktop update checks don't see it) and updates the source file the site serves for the install apps.
+  release:
+    needs: ios
+    if: github.event_name == 'workflow_dispatch' && inputs.release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-ipa
+          path: artifact
+
+      - name: Pre-release and source file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ipa=$(find artifact -name "*.ipa" | head -1)
+          v=$(basename "$ipa" | sed -E 's/^Spotifry-(.*)-beta-ios\.ipa$/\1/')
+          tag="ios-v$v-beta"
+          mkdir -p out
+          cp "$ipa" out/
+          url="https://github.com/${{ github.repository }}/releases/download/$tag/$(basename "$ipa")"
+          sed -e "s|@VERSION@|$v|" -e "s|@DATE@|$(date -u +%Y-%m-%dT%H:%M:%S+00:00)|" -e "s|@SIZE@|$(stat -c%s "$ipa")|" -e "s|@URL@|$url|" \
+            ios/altstore-source.json.tmpl > out/source.json
+          python3 -m json.tool out/source.json > /dev/null
+          cat > out/notes.md <<EOF
+          This is a beta for iPhone. It can have bugs.
+
+          1. Install AltStore, SideStore or Sideloadly on your iPhone or computer (see the README for which one fits you).
+          2. In AltStore or SideStore, add this source address: https://alnyz.github.io/spotifry/ios/source.json (or open the .ipa file with the app).
+          3. A free Apple ID needs a refresh every 7 days, and allows 3 apps at a time.
+          EOF
+          gh release create "$tag" "out/$(basename "$ipa")" out/source.json --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Spotifry for iPhone $v (beta)" --notes-file out/notes.md
+          mkdir -p site/ios
+          cp out/source.json site/ios/source.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/ios/source.json
+          git commit -m "chore: iphone beta $v source file"
+          git push origin "HEAD:${{ github.ref_name }}"
+          # a push made with this token doesn't start the site deploy by itself
+          if [ "${{ github.ref_name }}" = main ]; then gh workflow run pages.yml --ref main; fi
