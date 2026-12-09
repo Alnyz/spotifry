@@ -5,4 +5,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral(); maven("https://jitpack.io") }
 }
 rootProject.name = "music"
-include(":app", ":shared", ":desktop")
+include(":app", ":shared", ":desktop", ":ios")

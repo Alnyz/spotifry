@@ -1,0 +1,70 @@
+name: ios
+
+# Builds the iPhone app on a Mac GitHub lends for a few minutes: runs the shared tests on a simulator, packs an unsigned
+# .ipa, then starts the app in a simulator and takes a picture. Both are kept under "Artifacts" on the run's page.
+on:
+  push:
+    branches: [ios]
+    paths: ["shared/**", "ios/**", "gradle/**", "*.kts", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: brew install xcodegen
+
+      - name: Shared tests
+        run: ./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test
+
+      - name: Xcode project
+        run: cd ios/iosApp && xcodegen
+
+      - name: Unsigned ipa
+        working-directory: ios/iosApp
+        run: |
+          v=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' ../../app/build.gradle.kts | head -1)
+          xcodebuild -project Spotifry.xcodeproj -scheme Spotifry -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=$v archive -archivePath build/Spotifry.xcarchive
+          mkdir -p Payload out
+          cp -R build/Spotifry.xcarchive/Products/Applications/Spotifry.app Payload/
+          zip -qry "out/Spotifry-$v-beta-ios.ipa" Payload
+          unzip -l "out/Spotifry-$v-beta-ios.ipa" | grep -E "Info.plist|Spotifry$"
+
+      - name: Start the app in a simulator and take a picture
+        working-directory: ios/iosApp
+        run: |
+          xcodebuild -project Spotifry.xcodeproj -scheme Spotifry -configuration Debug -sdk iphonesimulator -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO build
+          app=build-sim/Build/Products/Debug-iphonesimulator/Spotifry.app
+          dev=$(xcrun simctl list devices available | grep -m1 "iPhone" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          xcrun simctl boot "$dev"
+          xcrun simctl bootstatus "$dev" -b
+          xcrun simctl install booted "$app"
+          xcrun simctl launch booted com.spotifry.music
+          sleep 15
+          xcrun simctl io booted screenshot app-started.png
+          xcrun simctl spawn booted launchctl list | grep -i spotifry || { echo "the app closed by itself"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-ipa
+          path: |
+            ios/iosApp/out/*.ipa
+            ios/iosApp/app-started.png
+          if-no-files-found: warn
