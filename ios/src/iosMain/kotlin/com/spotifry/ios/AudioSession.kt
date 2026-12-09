@@ -11,6 +11,7 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
 
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 object AudioSession {
     private var active = false
 
@@ -18,8 +19,8 @@ object AudioSession {
     fun activate() {
         if (active) return
         val s = AVAudioSession.sharedInstance()
-        s.setCategory(AVAudioSessionCategoryPlayback, error = null)
-        s.setActive(true, error = null)
+        s.setCategory(AVAudioSessionCategoryPlayback, null)
+        s.setActive(true, null)
         active = true
     }
 
