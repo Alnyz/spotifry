@@ -61,7 +61,15 @@ jobs:
           pid=$(xcrun simctl launch booted com.spotifry.music | sed 's/.*: //')
           sleep 15
           xcrun simctl io booted screenshot app-started.png
-          kill -0 "$pid" || { ls ~/Library/Logs/DiagnosticReports/ | grep -i spotifry; cat ~/Library/Logs/DiagnosticReports/Spotifry*.ips | head -c 6000; }
+          kill -0 "$pid" || { python3 -c "
+import json,glob
+f=sorted(glob.glob('$HOME/Library/Logs/DiagnosticReports/Spotifry*.ips'))[-1]
+d=json.loads(open(f).read().split('\\n',1)[1])
+for t in d['threads']:
+    if t.get('triggered') or t['id']==d['threads'][d['faultingThread']]['id']:
+        for fr in t['frames'][:30]: print(fr.get('symbol'), fr.get('sourceFile'), fr.get('sourceLine'))
+print(d.get('lastExceptionBacktrace','')[:1] and [fr.get('symbol') for fr in d['lastExceptionBacktrace'][:30]])
+"; }
           kill -0 "$pid" || { echo "the app closed by itself"; exit 1; }
 
       - uses: actions/upload-artifact@v4
