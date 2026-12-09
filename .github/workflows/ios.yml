@@ -62,7 +62,7 @@ jobs:
           sleep 15
           xcrun simctl io booted screenshot app-started.png
           xcrun simctl terminate booted com.spotifry.music
-          xcrun simctl launch booted com.spotifry.music -search "get lucky"
+          pid=$(xcrun simctl launch booted com.spotifry.music -search "get lucky" | sed 's/.*: //')
           sleep 20
           xcrun simctl io booted screenshot search.png
           kill -0 "$pid" || python3 ../crash-report.py
