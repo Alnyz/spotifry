@@ -16,6 +16,7 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -35,6 +36,13 @@ class YouTubeSource(private val client: HttpClient, private val clients: List<Yt
         }).filter { it.id != song.id }
 
     override suspend fun resolve(song: Song, low: Boolean): ResolvedStream {
+        if (visitor == null) try {
+            call("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false", clients.first()) {}
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // without a visitor id the player call still works, YouTube just bot-checks more often
+        }
         var last = "no client answered"
         for (c in clients) {
             val stream = try {
@@ -49,6 +57,7 @@ class YouTubeSource(private val client: HttpClient, private val clients: List<Yt
             }
             if (stream != null) return stream
         }
+        if ("LOGIN_REQUIRED" in last) visitor = null // a flagged id stays flagged; the next song asks for a fresh one
         throw NoAudioException("no audio for ${song.id} ($last)")
     }
 
@@ -57,11 +66,13 @@ class YouTubeSource(private val client: HttpClient, private val clients: List<Yt
             header(HttpHeaders.UserAgent, c.userAgent)
             header("X-YouTube-Client-Name", c.id.toString())
             header("X-YouTube-Client-Version", c.version)
+            visitor?.let { header("X-Goog-Visitor-Id", it) }
             contentType(ContentType.Application.Json)
             setBody(buildJsonObject {
                 put("context", buildJsonObject {
                     put("client", buildJsonObject {
                         put("clientName", c.name); put("clientVersion", c.version); put("hl", "en"); put("gl", "US")
+                        visitor?.let { put("visitorData", it) }
                         // numbers stay numbers (androidSdkVersion), the rest is text
                         c.extra.forEach { (k, v) -> put(k, v.toIntOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(v)) }
                     })
@@ -70,8 +81,13 @@ class YouTubeSource(private val client: HttpClient, private val clients: List<Yt
             }.toString())
         }
         if (!res.status.isSuccess()) throw IllegalStateException("YouTube answered ${res.status.value}")
-        return Json.parseToJsonElement(res.bodyAsText())
+        return Json.parseToJsonElement(res.bodyAsText()).also { r ->
+            // YouTube hands out a visitor id in every answer; sending it back (header and body) is what a real app does
+            if (visitor == null) visitor = ((r as? JsonObject)?.get("responseContext") as? JsonObject)?.get("visitorData")?.let { (it as? JsonPrimitive)?.content }
+        }
     }
+
+    private var visitor: String? = null
 
     private companion object {
         const val SONGS_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"

@@ -77,7 +77,7 @@ class YouTubeSourceTest {
     @Test fun allClientsFail_throwsNoAudio() = runTest {
         val (src, seen) = source { PLAYER_REFUSED_JSON }
         assertFailsWith<NoAudioException> { src.resolve(song) }
-        assertEquals(YT_CLIENTS.size, seen.size)
+        assertEquals(YT_CLIENTS.size, seen.count { it.url.encodedPath.endsWith("/player") })
     }
 
     @Test fun resolve_realFixture() = runTest {
@@ -103,5 +103,13 @@ class YouTubeSourceTest {
     @Test fun search_networkError_throws() = runTest {
         val src = YouTubeSource(HttpClient(MockEngine { throw IllegalStateException("offline") }))
         assertFailsWith<IllegalStateException> { src.search("x") }
+    }
+    @Test fun resolve_sendsVisitorIdBack() = runTest {
+        val ok = player(listOf(fmt("audio/mp4", 128000)))
+        val (src, seen) = source { req -> if (req.url.encodedPath.endsWith("/visitor_id")) """{"responseContext":{"visitorData":"VID1"}}""" else ok }
+        src.resolve(song)
+        src.resolve(song)
+        assertEquals(1, seen.count { it.url.encodedPath.endsWith("/visitor_id") })
+        assertTrue(seen.filter { it.url.encodedPath.endsWith("/player") }.all { it.headers["X-Goog-Visitor-Id"] == "VID1" })
     }
 }
