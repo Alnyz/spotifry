@@ -61,9 +61,13 @@ internal fun parseNext(root: JsonElement): List<Song> {
 
 private val EXPIRE = Regex("[?&/]expire[=/](\\d+)")
 
-/** The best stream a player response offers, or null when it refuses or has no usable audio (a format counts only with a `url`). */
+/**
+ * The best stream a player response offers, or null when it has no usable audio (a format counts only with a `url`).
+ * A refusal throws with YouTube's reason, so the "no audio" error says why (a bot check, for example).
+ */
 internal fun parsePlayer(root: JsonElement, low: Boolean): ResolvedStream? {
-    if (root["playabilityStatus"]["status"].text != "OK") return null
+    val status = root["playabilityStatus"]
+    if (status["status"].text != "OK") throw IllegalStateException("${status["status"].text}: ${status["reason"].text}")
     val data = root["streamingData"]
     val m4a = data["adaptiveFormats"].list.mapNotNull { f ->
         val url = f["url"].text ?: return@mapNotNull null
