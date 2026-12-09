@@ -54,6 +54,12 @@ main > section.dlh { padding-top: calc(var(--s-9, 96px) + 40px); padding-bottom:
 .dlh__h { font-size: clamp(40px, 5.4vw, 72px); line-height: 1.02; letter-spacing: -0.04em; }
 .dlh__lead { margin-top: var(--s-4, 20px); max-width: 30ch; }
 .dlh__main { margin-top: var(--s-6, 40px); display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+#main-dl { display: contents; }
+.dlh__main .dlh__meta { order: 1; flex-basis: 100%; }
+.dlh__store { border-radius: 12px; transition: transform .15s, box-shadow .15s; }
+.dlh__store img { display: block; height: 56px; width: auto; border-radius: 12px; }
+.dlh__store:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0,0,0,.45); }
+.dlh__store:focus-visible { outline: 2px solid #ff8a3d; outline-offset: 3px; }
 .dlh__main .btn { min-height: 56px; padding-inline: 28px; font-size: 17px; gap: 10px; }
 .dlh__main .btn .os { width: 20px; height: 20px; }
 .dlh__meta { color: var(--muted); font-size: 15px; }
@@ -223,9 +229,12 @@ body { background: #0c0d10; }
         <div>
           <h1 id="dl-h" class="dlh__h">Download Spotifry</h1>
           <p class="t-lead muted dlh__lead">Free, no account. For your phone and your computer.</p>
-          <div class="dlh__main" id="main-dl">
-            <a class="btn btn--primary" href="https://github.com/Alnyz/spotifry/releases/latest">Download</a>
-            <span class="dlh__meta">Loading the newest version…</span>
+          <div class="dlh__main">
+            <div id="main-dl">
+              <a class="btn btn--primary" href="https://github.com/Alnyz/spotifry/releases/latest">Download</a>
+              <span class="dlh__meta">Loading the newest version…</span>
+            </div>
+            <a class="dlh__store" href="https://www.appsapk.com/spotifry/?utm_source=dev_share&utm_medium=referral&utm_campaign=222967&ref=p160"><img src="https://developers.appsapk.com/badge/222967.svg" alt="Get it on AppsApk" width="180" height="54" loading="lazy"></a>
           </div>
         </div>
         <aside class="new" id="new" aria-labelledby="new-h">
