@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
@@ -56,7 +57,12 @@ class Player(
         scope.launch {
             while (true) {
                 delay(500)
-                if (_state.value.playing) _state.value = _state.value.copy(positionMs = out.positionMs)
+                if (_state.value.playing) {
+                    val pos = out.positionMs
+                    // only sound that really plays ends a run of failures; a link that resolves can still be refused
+                    if (pos > 0) failsInARow = 0
+                    _state.value = _state.value.copy(positionMs = pos)
+                }
             }
         }
     }
@@ -70,6 +76,7 @@ class Player(
     fun toggle() {
         val s = _state.value
         val song = s.song ?: return
+        if (s.loading) return
         if (s.playing) {
             _state.value = s.copy(positionMs = out.positionMs, playing = false)
             out.pause()
@@ -94,6 +101,10 @@ class Player(
         queue.previous()?.let { failsInARow = 0; start(it, 0) }
     }
 
+    fun jumpTo(at: Int) {
+        queue.jumpTo(at)?.let { failsInARow = 0; start(it, 0) }
+    }
+
     fun seekTo(ms: Long) {
         out.seek(ms)
         _state.value = _state.value.copy(positionMs = ms)
@@ -112,6 +123,7 @@ class Player(
     private fun start(song: Song, startMs: Long, retry: Boolean = false) {
         job?.cancel()
         retried = retry
+        stream = null
         _state.value = PlayState(song, playing = false, positionMs = startMs, durationMs = song.durationSec * 1000, loading = true)
         job = scope.launch {
             try {
@@ -119,11 +131,12 @@ class Player(
                 stream = link
                 out.load(link.url, startMs)
                 out.play()
-                failsInARow = 0
                 _state.value = _state.value.copy(playing = true, loading = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // a source that turns the cancel of a replaced lookup into an error must not skip the song tapped since
+                if (!isActive) return@launch
                 skip(e.message ?: "Can't play this song")
             }
         }

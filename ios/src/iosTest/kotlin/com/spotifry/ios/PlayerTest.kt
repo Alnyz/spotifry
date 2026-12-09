@@ -5,7 +5,10 @@ import com.spotifry.music.data.source.MusicSource
 import com.spotifry.music.data.source.ResolvedStream
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.player.SimpleQueue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -37,8 +40,45 @@ private class FakeSource(val bad: Set<String> = emptySet(), val expiresAtMs: Lon
     override suspend fun related(song: Song) = emptyList<Song>()
 }
 
+/** Song "a" takes a second to look up, and a cancelled lookup comes back as "no audio", as a careless source would. */
+private class SlowSource : MusicSource {
+    override suspend fun search(query: String) = emptyList<Song>()
+    override suspend fun resolve(song: Song, low: Boolean): ResolvedStream {
+        if (song.id == "a") try { delay(1_000) } catch (e: CancellationException) { throw NoAudioException("gave up") }
+        return ResolvedStream("url-${song.id}", "audio/mp4", 128, 0)
+    }
+    override suspend fun related(song: Song) = emptyList<Song>()
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerTest {
+    @Test fun secondTapWhileFirstLoads_playsSecond() = runTest {
+        val out = FakeOut()
+        val list = listOf(song("a"), song("b"), song("c"))
+        val p = Player(SlowSource(), SimpleQueue { emptyList() }, backgroundScope, out)
+        p.play(song("a"), list)
+        runCurrent()
+        p.play(song("b"), list)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals("b", p.state.value.song?.id)
+        assertEquals("load url-b 0", out.calls.last { it.startsWith("load") })
+        assertTrue(p.state.value.playing)
+    }
+
+    @Test fun streamsThatNeverPlay_stopAfterFiveSongs() = runTest {
+        val out = FakeOut()
+        val list = ('a'..'j').map { song(it.toString()) }
+        val p = Player(FakeSource(), SimpleQueue { emptyList() }, backgroundScope, out)
+        p.play(list[0], list)
+        runCurrent()
+        // each song resolves, then the sound engine refuses it: once at first, once more after the retry
+        repeat(40) { if (p.state.value.playing) { out.onFailed("403"); runCurrent() } }
+        assertEquals(false, p.state.value.playing)
+        assertEquals("403", p.state.value.error)
+        assertEquals(12, out.calls.count { it.startsWith("load") })
+    }
+
     @Test fun play_resolvesAndStarts() = runTest {
         val out = FakeOut()
         val p = Player(FakeSource(), SimpleQueue { emptyList() }, backgroundScope, out)

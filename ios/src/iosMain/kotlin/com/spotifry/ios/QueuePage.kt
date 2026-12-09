@@ -42,12 +42,13 @@ fun QueuePage(services: Services, onBack: () -> Unit, modifier: Modifier = Modif
         LazyColumn(Modifier.fillMaxSize()) {
             itemsIndexed(songs, key = { i, s -> "$i-${s.id}" }) { i, s ->
                 val now = i == index
+                // the queue moves on while this row stays, so ask it which song plays at the moment of the swipe
                 val box = rememberSwipeToDismissBoxState(confirmValueChange = {
-                    if (it == SwipeToDismissBoxValue.EndToStart && !now) { services.queue.remove(i); true } else false
+                    if (it == SwipeToDismissBoxValue.EndToStart && i != services.queue.index.value) { services.queue.remove(i); true } else false
                 })
                 SwipeToDismissBox(box, backgroundContent = { Box(Modifier.fillMaxSize().background(Palette.danger)) }, enableDismissFromStartToEnd = false) {
                     Row(
-                        Modifier.fillMaxWidth().background(Palette.bg).heightIn(min = 64.dp).clickable { services.player.play(s, songs) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().background(Palette.bg).heightIn(min = 64.dp).clickable { services.player.jumpTo(i) }.padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Cover(s, 48.dp)
