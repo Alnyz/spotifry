@@ -100,6 +100,8 @@ On the Music bot page you can:
 
 ### Android
 
+<a href="https://www.appsapk.com/spotifry/?utm_source=dev_share&utm_medium=referral&utm_campaign=222967&ref=p160"><img src="https://developers.appsapk.com/badge/222967.svg" alt="Get it on AppsApk" width="180" height="54"></a>
+
 1. On your phone, open [Releases](../../releases) and download the newest `spotifry-x.y.z.apk`.
 2. Open the file. Android asks whether your browser or file manager may install apps. Allow it once.
 3. After that the app tells you when an update is out and installs it. Your songs and playlists stay.
