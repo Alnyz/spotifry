@@ -28,6 +28,8 @@ import com.spotifry.music.data.source.youtube.YouTubeSource
 import com.spotifry.music.player.SimpleQueue
 import io.ktor.http.Url
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import platform.Foundation.NSLog
 
 /** Everything the pages share. */
 class Services(scope: CoroutineScope) {
@@ -69,6 +71,17 @@ fun App() = SpotifryTheme {
         val a = platform.Foundation.NSProcessInfo.processInfo.arguments
         val at = a.indexOf("-search")
         if (at >= 0) (a.getOrNull(at + 1) as? String)?.let { submitted = it; run++ }
+        // the CI play check starts the app with `-play <videoId>` and reads the position from the log
+        val p = a.indexOf("-play")
+        if (p >= 0) (a.getOrNull(p + 1) as? String)?.let { id ->
+            val song = Song(id, id, "", 0, null)
+            services.player.play(song, listOf(song))
+            while (true) {
+                delay(2_000)
+                val s = services.player.state.value
+                NSLog("spotifry play at ${s.positionMs} ms, playing ${s.playing}, error ${s.error}".replace("%", "%%"))
+            }
+        }
     }
     LaunchedEffect(linkRun) { linkSearch?.let { submitted = it; run++; pages = emptyList() } }
     Box(Modifier.fillMaxSize().background(Palette.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {

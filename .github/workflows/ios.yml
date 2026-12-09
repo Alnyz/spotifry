@@ -1,10 +1,11 @@
 name: ios
 
 # Builds the iPhone app on a Mac GitHub lends for a few minutes: runs the shared tests on a simulator, packs an unsigned
-# .ipa, then starts the app in a simulator and takes a picture. Both are kept under "Artifacts" on the run's page.
+# .ipa, then starts the app in a simulator, takes pictures and checks that a song plays. All are kept under "Artifacts"
+# on the run's page.
 on:
   push:
-    branches: [ios]
+    branches: [main, ios]
     paths: ["shared/**", "ios/**", "gradle/**", "*.kts", ".github/workflows/ios.yml"]
   workflow_dispatch:
     inputs:
@@ -75,6 +76,22 @@ jobs:
           kill -0 "$pid" || python3 ../crash-report.py
           kill -0 "$pid" || { echo "the app closed by itself"; exit 1; }
 
+      # the app logs the position every 2 s while `-play` is given; past 5 s means YouTube's link really plays in AVPlayer
+      - name: Play a song in the simulator
+        working-directory: ios/iosApp
+        run: |
+          xcrun simctl terminate booted com.spotifry.music
+          pid=$(xcrun simctl launch --stderr="$PWD/play-stderr.log" booted com.spotifry.music -play 4D7u5KF7SP8 | sed 's/.*: //')
+          sleep 25
+          xcrun simctl io booted screenshot play.png
+          xcrun simctl spawn booted log show --last 2m --style compact --predicate 'eventMessage CONTAINS "spotifry play at"' > play.log || true
+          cat play-stderr.log >> play.log 2>/dev/null || true
+          grep "spotifry play at" play.log | tail -5
+          ms=$(grep -o 'spotifry play at [0-9]*' play.log | grep -o '[0-9]*$' | sort -n | tail -1)
+          echo "position: ${ms:-none} ms"
+          kill -0 "$pid" || python3 ../crash-report.py
+          [ "${ms:-0}" -gt 5000 ] || { echo "the song did not play past 5 s"; exit 1; }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -83,6 +100,8 @@ jobs:
             ios/iosApp/out/*.ipa
             ios/iosApp/app-started.png
             ios/iosApp/search.png
+            ios/iosApp/play.png
+            ios/iosApp/play.log
           if-no-files-found: warn
 
   # Only when started by hand with "release" ticked. Makes the pre-release ios-vX.Y.Z-beta (never "latest", so the
@@ -96,6 +115,9 @@ jobs:
       actions: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          # the source file commit is put on top of whatever reached the branch during the build
+          fetch-depth: 0
 
       - uses: actions/download-artifact@v4
         with:
@@ -122,14 +144,20 @@ jobs:
           2. In AltStore or SideStore, add this source address: https://alnyz.github.io/spotifry/ios/source.json (or open the .ipa file with the app).
           3. A free Apple ID needs a refresh every 7 days, and allows 3 apps at a time.
           EOF
-          gh release create "$tag" "out/$(basename "$ipa")" out/source.json --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Spotifry for iPhone $v (beta)" --notes-file out/notes.md
+          # a run that failed after this step can be run again: the files of the existing pre-release are replaced
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "out/$(basename "$ipa")" out/source.json --clobber
+          else
+            gh release create "$tag" "out/$(basename "$ipa")" out/source.json --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Spotifry for iPhone $v (beta)" --notes-file out/notes.md
+          fi
           mkdir -p site/ios
           cp out/source.json site/ios/source.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add site/ios/source.json
           git commit -m "chore: iphone beta $v source file"
+          git pull --rebase origin "${{ github.ref_name }}"
           git push origin "HEAD:${{ github.ref_name }}"
           # a push made with this token doesn't start the site deploy by itself
           if [ "${{ github.ref_name }}" = main ]; then gh workflow run pages.yml --ref main; fi
