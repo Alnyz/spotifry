@@ -61,6 +61,9 @@ jobs:
           pid=$(xcrun simctl launch booted com.spotifry.music | sed 's/.*: //')
           sleep 15
           xcrun simctl io booted screenshot app-started.png
+          xcrun simctl openurl booted "spotifry://search?q=get%20lucky"
+          sleep 20
+          xcrun simctl io booted screenshot search.png
           kill -0 "$pid" || python3 ../crash-report.py
           kill -0 "$pid" || { echo "the app closed by itself"; exit 1; }
 
@@ -71,4 +74,5 @@ jobs:
           path: |
             ios/iosApp/out/*.ipa
             ios/iosApp/app-started.png
+            ios/iosApp/search.png
           if-no-files-found: warn
