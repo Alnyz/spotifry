@@ -51,7 +51,7 @@ jobs:
       - name: Tests
         # one test now and then fails because an earlier test leaves an error behind; a second run tells that apart
         # from a real failure, which fails both times
-        run: ./gradlew :shared:test :app:testDebugUnitTest --continue || ./gradlew :shared:test :app:testDebugUnitTest --continue
+        run: ./gradlew :shared:jvmTest :app:testDebugUnitTest --continue || ./gradlew :shared:jvmTest :app:testDebugUnitTest --continue
 
       # NewApi and the other lint errors fail the build, so a call Android 7 doesn't have is caught here
       - name: Lint

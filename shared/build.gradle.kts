@@ -1,29 +1,40 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// Code both the Android app and the desktop app use. Plain Kotlin, no Android.
+// Code the Android app, the desktop app and the iPhone app share.
 // the Kotlin plugin is already on the build classpath (buildSrc), so it is applied without a version
 plugins {
-    id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlin.multiplatform")
     alias(libs.plugins.ksp)
 }
 
-java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
+kotlin {
+    jvm { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
+    iosArm64()
+    iosSimulatorArm64()
 
-dependencies {
-    api(libs.newpipe)
-    api(libs.okhttp)
-    api(libs.coroutines.core)
-    api(libs.room.runtime)
-    ksp(libs.room.compiler)
-    // org.json is built into Android, so it must not ship in the app; the desktop app adds it to its own run
-    compileOnly("org.json:json:20240303")
-
-    testImplementation(libs.junit)
-    testImplementation(libs.coroutines.test)
-    testImplementation(libs.okhttp.mockwebserver)
-    testImplementation("androidx.sqlite:sqlite-bundled:2.5.2")
-    testImplementation("org.json:json:20240303")
+    sourceSets {
+        commonMain.dependencies {
+            api(libs.coroutines.core)
+        }
+        jvmMain.dependencies {
+            api(libs.newpipe)
+            api(libs.okhttp)
+            api(libs.room.runtime)
+            // org.json is built into Android, so it must not ship in the app; the desktop app adds it to its own run
+            compileOnly("org.json:json:20240303")
+        }
+        jvmTest.dependencies {
+            implementation(libs.junit)
+            implementation(libs.coroutines.test)
+            implementation(libs.okhttp.mockwebserver)
+            implementation("androidx.sqlite:sqlite-bundled:2.5.2")
+            implementation("org.json:json:20240303")
+        }
+    }
 }
+
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+
+dependencies { add("kspJvm", libs.room.compiler) }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }

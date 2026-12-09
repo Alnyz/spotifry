@@ -46,7 +46,7 @@ jobs:
           env -i "$out/mpv" --version | head -1
 
       - name: Tests
-        run: ./gradlew :shared:test :desktop:test --continue
+        run: ./gradlew :shared:jvmTest :desktop:test --continue
 
       - name: Disk image
         run: ./gradlew :desktop:packageDmg :desktop:createDistributable
