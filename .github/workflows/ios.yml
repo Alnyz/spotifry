@@ -48,9 +48,9 @@ jobs:
       - name: Start the app in a simulator and take a picture
         working-directory: ios/iosApp
         run: |
-          xcodebuild -project Spotifry.xcodeproj -scheme Spotifry -configuration Debug -sdk iphonesimulator -derivedDataPath build-sim \
+          xcodebuild -project Spotifry.xcodeproj -scheme Spotifry -configuration Release -sdk iphonesimulator -derivedDataPath build-sim \
             CODE_SIGNING_ALLOWED=NO build
-          app=build-sim/Build/Products/Debug-iphonesimulator/Spotifry.app
+          app=build-sim/Build/Products/Release-iphonesimulator/Spotifry.app
           dev=$(xcrun simctl list devices available | grep -m1 "iPhone" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
           xcrun simctl boot "$dev"
           xcrun simctl bootstatus "$dev" -b
