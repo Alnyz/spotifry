@@ -58,10 +58,10 @@ jobs:
           xcrun simctl boot "$dev"
           xcrun simctl bootstatus "$dev" -b
           xcrun simctl install booted "$app"
-          xcrun simctl launch booted com.spotifry.music
+          pid=$(xcrun simctl launch booted com.spotifry.music | sed 's/.*: //')
           sleep 15
           xcrun simctl io booted screenshot app-started.png
-          xcrun simctl spawn booted launchctl list | grep -i spotifry || { echo "the app closed by itself"; exit 1; }
+          kill -0 "$pid" || { echo "the app closed by itself"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         if: always()
