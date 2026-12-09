@@ -59,6 +59,12 @@ fun App() = SpotifryTheme {
     var submitted by remember { mutableStateOf("") }
     var run by remember { mutableIntStateOf(0) }
     var pages by remember { mutableStateOf(listOf<Page>()) }
+    // the test picture starts the app with `-search <words>`: the simulator asks before it opens a link, which would cover the page
+    LaunchedEffect(Unit) {
+        val a = platform.Foundation.NSProcessInfo.processInfo.arguments
+        val at = a.indexOf("-search")
+        if (at >= 0) (a.getOrNull(at + 1) as? String)?.let { submitted = it; run++ }
+    }
     LaunchedEffect(linkRun) { linkSearch?.let { submitted = it; run++; pages = emptyList() } }
     Box(Modifier.fillMaxSize().background(Palette.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(Modifier.fillMaxSize()) {
