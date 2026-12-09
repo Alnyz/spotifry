@@ -1,0 +1,42 @@
+package com.spotifry.ios
+
+import platform.AVFoundation.AVAudioSession
+import platform.AVFoundation.AVAudioSessionCategoryPlayback
+import platform.AVFoundation.AVAudioSessionInterruptionNotification
+import platform.AVFoundation.AVAudioSessionInterruptionOptionKey
+import platform.AVFoundation.AVAudioSessionInterruptionOptionShouldResume
+import platform.AVFoundation.AVAudioSessionInterruptionTypeBegan
+import platform.AVFoundation.AVAudioSessionInterruptionTypeKey
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSNumber
+import platform.Foundation.NSOperationQueue
+
+object AudioSession {
+    private var active = false
+
+    /** Plays through the silent switch and with the screen off; asked for before the first play. */
+    fun activate() {
+        if (active) return
+        val s = AVAudioSession.sharedInstance()
+        s.setCategory(AVAudioSessionCategoryPlayback, error = null)
+        s.setActive(true, error = null)
+        active = true
+    }
+
+    /** A call or alarm pauses the song; when it ends and the system says so, it carries on. */
+    fun observeInterruptions(player: Player) {
+        var wasPlaying = false
+        NSNotificationCenter.defaultCenter.addObserverForName(AVAudioSessionInterruptionNotification, null, NSOperationQueue.mainQueue) { n ->
+            val info = n?.userInfo ?: return@addObserverForName
+            val type = (info[AVAudioSessionInterruptionTypeKey] as? NSNumber)?.unsignedLongValue
+            if (type == AVAudioSessionInterruptionTypeBegan) {
+                wasPlaying = player.state.value.playing
+                if (wasPlaying) player.toggle()
+            } else {
+                val opts = (info[AVAudioSessionInterruptionOptionKey] as? NSNumber)?.unsignedLongValue ?: 0uL
+                if (wasPlaying && opts and AVAudioSessionInterruptionOptionShouldResume != 0uL && !player.state.value.playing) player.toggle()
+                wasPlaying = false
+            }
+        }
+    }
+}

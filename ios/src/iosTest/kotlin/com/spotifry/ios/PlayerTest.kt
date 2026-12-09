@@ -1,0 +1,106 @@
+package com.spotifry.ios
+
+import com.spotifry.music.data.source.NoAudioException
+import com.spotifry.music.data.source.MusicSource
+import com.spotifry.music.data.source.ResolvedStream
+import com.spotifry.music.data.source.Song
+import com.spotifry.music.player.SimpleQueue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private fun song(id: String) = Song(id, "t$id", "a", 200, null)
+
+private class FakeOut : AudioOut {
+    val calls = mutableListOf<String>()
+    override var positionMs = 0L
+    override var onEnded: () -> Unit = {}
+    override var onFailed: (String) -> Unit = {}
+    override fun load(url: String, startMs: Long) { calls += "load $url $startMs" }
+    override fun play() { calls += "play" }
+    override fun pause() { calls += "pause" }
+    override fun seek(ms: Long) { calls += "seek $ms" }
+}
+
+private class FakeSource(val bad: Set<String> = emptySet(), val expiresAtMs: Long = 0) : MusicSource {
+    var resolves = 0
+    override suspend fun search(query: String) = emptyList<Song>()
+    override suspend fun resolve(song: Song, low: Boolean): ResolvedStream {
+        if (song.id in bad) throw NoAudioException("no audio")
+        resolves++
+        return ResolvedStream("url-${song.id}-$resolves", "audio/mp4", 128, expiresAtMs)
+    }
+    override suspend fun related(song: Song) = emptyList<Song>()
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlayerTest {
+    @Test fun play_resolvesAndStarts() = runTest {
+        val out = FakeOut()
+        val p = Player(FakeSource(), SimpleQueue { emptyList() }, backgroundScope, out)
+        p.play(song("a"), listOf(song("a")))
+        runCurrent()
+        assertEquals(listOf("load url-a-1 0", "play"), out.calls)
+        assertTrue(p.state.value.playing)
+    }
+
+    @Test fun songEnds_playsNext() = runTest {
+        val out = FakeOut()
+        val p = Player(FakeSource(), SimpleQueue { emptyList() }, backgroundScope, out)
+        p.play(song("a"), listOf(song("a"), song("b")))
+        runCurrent()
+        out.onEnded()
+        runCurrent()
+        assertEquals("load url-b-2 0", out.calls.last { it.startsWith("load") })
+        assertEquals("b", p.state.value.song?.id)
+    }
+
+    @Test fun failedSong_skipsToNext() = runTest {
+        val out = FakeOut()
+        val p = Player(FakeSource(bad = setOf("a")), SimpleQueue { emptyList() }, backgroundScope, out)
+        p.play(song("a"), listOf(song("a"), song("b")))
+        runCurrent()
+        assertEquals(listOf("load url-b-1 0", "play"), out.calls)
+        assertNull(p.state.value.error)
+        assertTrue(p.state.value.playing)
+    }
+
+    @Test fun expiredLink_resolvesAgainAtSamePosition() = runTest {
+        val out = FakeOut()
+        val p = Player(FakeSource(expiresAtMs = 1_000), SimpleQueue { emptyList() }, backgroundScope, out, now = { 5_000 })
+        p.play(song("a"), listOf(song("a")))
+        runCurrent()
+        p.toggle()
+        out.positionMs = 90_000
+        p.toggle()
+        runCurrent()
+        assertEquals("load url-a-2 90000", out.calls.last { it.startsWith("load") })
+    }
+
+    @Test fun unknownExpiry_resumesWithoutResolving() = runTest {
+        val out = FakeOut()
+        val src = FakeSource(expiresAtMs = 0)
+        val p = Player(src, SimpleQueue { emptyList() }, backgroundScope, out, now = { 5_000 })
+        p.play(song("a"), listOf(song("a")))
+        runCurrent()
+        p.toggle(); p.toggle()
+        runCurrent()
+        assertEquals(1, src.resolves)
+    }
+
+    @Test fun previous_after3s_restartsSong() = runTest {
+        val out = FakeOut()
+        val p = Player(FakeSource(), SimpleQueue { emptyList() }, backgroundScope, out)
+        p.play(song("b"), listOf(song("a"), song("b")))
+        runCurrent()
+        out.positionMs = 4_000
+        p.previous()
+        runCurrent()
+        assertEquals("seek 0", out.calls.last())
+        assertEquals("b", p.state.value.song?.id)
+    }
+}

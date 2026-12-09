@@ -32,7 +32,7 @@ jobs:
       - run: echo "org.gradle.jvmargs=-Xmx4g -XX:+UseParallelGC" >> ~/.gradle/gradle.properties
 
       - name: Shared tests
-        run: ./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test
+        run: ./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test :ios:iosSimulatorArm64Test
 
       - name: Xcode project
         run: cd ios/iosApp && xcodegen

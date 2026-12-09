@@ -17,5 +17,9 @@ kotlin {
             implementation(compose.material3)
             implementation(libs.ktor.client.darwin)
         }
+        iosTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.coroutines.test)
+        }
     }
 }
