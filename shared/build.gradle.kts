@@ -15,10 +15,19 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(libs.coroutines.core)
+            api(libs.ktor.client.core)
+            implementation(libs.serialization.json)
         }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.ktor.client.mock)
+            implementation(libs.coroutines.test)
+        }
+        iosMain.dependencies { implementation(libs.ktor.client.darwin) }
         jvmMain.dependencies {
             api(libs.newpipe)
             api(libs.okhttp)
+            implementation(libs.ktor.client.cio)
             api(libs.room.runtime)
             // org.json is built into Android, so it must not ship in the app; the desktop app adds it to its own run
             compileOnly("org.json:json:20240303")
