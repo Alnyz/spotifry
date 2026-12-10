@@ -160,6 +160,26 @@ class DownloadRepositoryTest {
         job.cancel()
     }
 
+    @Test fun quietSaveFailsWithoutItsOwnMessage() = runBlocking<Unit> {
+        repeat(4) { server.enqueue(body().setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)) }
+        val seen = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val job = launch(Dispatchers.Unconfined) { repo.failures.collect { seen.add(it.id) } }
+        repo.save(testSong, quiet = true)
+        job.cancel()
+        assertEquals(listOf(testSong.id), repo.failed.value.map { it.id })
+        assertEquals(emptyList<String>(), seen.toList())
+    }
+
+    @Test fun leftoverCancelMarkDoesNotDropTheNextSave() = runBlocking<Unit> {
+        // a cancel that lands just after the last save ended leaves its mark behind
+        @Suppress("UNCHECKED_CAST")
+        (DownloadRepository::class.java.getDeclaredField("userCancelled").apply { isAccessible = true }.get(repo) as MutableSet<String>).add(testSong.id)
+        server.enqueue(body())
+        repo.save(testSong)
+        assertEquals(DownloadState.Saved, repo.state(testSong.id).value)
+        assertNotNull(db.songs().get(testSong.id)!!.filePath)
+    }
+
     /** First request gets [cut] bytes of a longer promise and then the line drops; later ones go to [then]. */
     private fun dropsAfter(cut: Int, then: (RecordedRequest) -> MockResponse) {
         var first = true
@@ -208,7 +228,8 @@ class DownloadRepositoryTest {
         val list = songsNamed(5)
         repeat(5) { server.enqueue(slowBody()) }
         val saves = list.map { s -> launch(Dispatchers.Default) { repo.save(s) } }
-        until { server.requestCount >= 3 }
+        // saves 4 and 5 may not have reached the line yet when the third request lands
+        until { server.requestCount >= 3 && list.count { repo.state(it.id).value == DownloadState.Waiting } == 2 }
         assertEquals(3, server.requestCount)
         assertEquals(2, list.count { repo.state(it.id).value == DownloadState.Waiting })
         withTimeout(10_000) { saves.forEach { it.join() } }

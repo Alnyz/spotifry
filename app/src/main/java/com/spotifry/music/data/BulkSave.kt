@@ -10,8 +10,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 
 /** About how much room the songs take, in MB, rounded to ten (never under ten). Lossless is about 7.5 MB a minute, normal about 1.2. */
 fun estimateMb(songs: List<Song>, lossless: Boolean): Int {
@@ -39,18 +43,23 @@ suspend fun exportSong(context: Context, songs: SongDao, song: Song): String? = 
     }
 }
 
+/** The one message when a bulk save ends. [retry]: the songs "Try again" saves again (empty: no button). */
+data class BatchDone(val text: String, val retry: List<Song> = emptyList())
+
 /**
  * Saves (and optionally copies to the Music folder) many songs at once. [save] returns when a save ends,
- * [savedAfterWait] waits until the song's save (maybe started by someone else) ends, then tells if it ended saved, [exporter] copies one saved song (null = failed).
+ * [endState] waits until the song's save (maybe started by someone else) ends and gives how it ended, [exporter] copies one saved song (null = failed).
  */
 class BulkSave(
     private val scope: CoroutineScope,
     private val save: suspend (Song, Boolean) -> Unit,
-    private val savedAfterWait: suspend (String) -> Boolean,
+    private val endState: suspend (String) -> DownloadState,
     private val exporter: suspend (Song) -> String?,
 ) {
-    private val _exportDone = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val exportDone: SharedFlow<String> = _exportDone
+    private val _batchDone = MutableSharedFlow<BatchDone>(extraBufferCapacity = 4)
+    val batchDone: SharedFlow<BatchDone> = _batchDone
+    // one copy at a time: each reads and writes a whole file
+    private val copying = Mutex()
 
     /** Starts at once, in the background. Returns the message to show now. */
     fun start(songs: List<Song>, savedIds: Set<String>, export: Boolean, normalQuality: Boolean): String {
@@ -59,17 +68,26 @@ class BulkSave(
         val m = p.alreadySaved
         val saved = songs.filter { !it.isLocal && it.id in savedIds }
         scope.launch {
-            val jobs = p.toSave.map { s -> async { save(s, normalQuality); if (export && savedAfterWait(s.id)) s else null } }
-            if (!export) return@launch
-            val ready = saved + jobs.awaitAll().filterNotNull()
-            // one at a time: each copy reads and writes a whole file
-            val done = ready.count { exporter(it) != null }
-            val failed = (n + m) - done
-            if (n + m == 0) return@launch
-            _exportDone.emit(if (failed > 0) "Couldn't copy $failed ${noun(failed)}" else "Copied $done ${noun(done)} to Music folder")
+            val copied = AtomicInteger()
+            val notCopied = AtomicInteger()
+            suspend fun copy(s: Song) = (if (copying.withLock { exporter(s) } != null) copied else notCopied).incrementAndGet()
+            val oldCopies = if (export) saved.map { launch { copy(it) } } else emptyList()
+            // each song is copied as soon as its own save ends, not after the whole batch
+            val ends = p.toSave.map { s -> async { save(s, normalQuality); s to endState(s.id).also { if (export && it == DownloadState.Saved) copy(s) } } }.awaitAll()
+            oldCopies.joinAll()
+            val failed = ends.filter { it.second is DownloadState.Failed }.map { it.first }
+            val savedNow = ends.count { it.second == DownloadState.Saved }
+            when {
+                failed.isNotEmpty() -> BatchDone("${failed.size} ${noun(failed.size)} didn’t save", failed)
+                export && copied.get() > 0 -> BatchDone("${copied.get()} ${noun(copied.get())} copied to your Music folder")
+                // not in the mockup: it has no copy-failure case, but a silent failed export would look like it worked
+                export && notCopied.get() > 0 -> BatchDone("Couldn't copy ${notCopied.get()} ${noun(notCopied.get())} to your Music folder")
+                !export && savedNow > 0 -> BatchDone("$savedNow ${noun(savedNow)} saved")
+                else -> null // all cancelled, or nothing to do
+            }?.let { _batchDone.emit(it) }
         }
         return when {
-            n == 0 -> if (export) "Copying to Music folder" else "$m already saved."
+            n == 0 -> "$m already saved."
             m == 0 -> "Saving $n ${noun(n)}."
             else -> "Saving $n ${noun(n)}. $m ${if (m == 1) "was" else "were"} already saved."
         }

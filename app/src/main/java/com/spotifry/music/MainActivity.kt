@@ -332,7 +332,13 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     var selecting by remember { mutableStateOf(false) }
     // a bulk save waiting on the Lossless question: the songs, whether they're exported too, and what to do once it starts
     var bulkAsk by remember { mutableStateOf<Triple<List<Song>, Boolean, () -> Unit>?>(null) }
-    LaunchedEffect(Unit) { c.bulkSave.exportDone.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        c.bulkSave.batchDone.collect { d ->
+            val r = snackbar.showSnackbar(d.text, if (d.retry.isEmpty()) null else "Try again", duration = androidx.compose.material3.SnackbarDuration.Long)
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed)
+                d.retry.filter { s -> c.downloads.failed.value.any { it.id == s.id } }.forEach { c.downloads.retry(it) }
+        }
+    }
     fun startBulk(songs: List<Song>, export: Boolean, normalQuality: Boolean, onStarted: () -> Unit) {
         onStarted()
         val ids = home.savedIds.value

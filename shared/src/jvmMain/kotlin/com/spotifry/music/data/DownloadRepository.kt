@@ -60,6 +60,8 @@ class DownloadRepository(
     private val userCancelled = ConcurrentHashMap.newKeySet<String>()
     // songs last saved at normal quality, so Try again asks for the same quality
     private val normalIds = ConcurrentHashMap.newKeySet<String>()
+    // saves whose failure is told by whoever started them (a bulk save), not by its own message
+    private val quietIds = ConcurrentHashMap.newKeySet<String>()
     private val semaphore = Semaphore(MAX_PARALLEL)
     private val _pending = MutableStateFlow<List<Song>>(emptyList())
     private val _failed = MutableStateFlow<List<Song>>(emptyList())
@@ -84,12 +86,17 @@ class DownloadRepository(
     fun state(songId: String): StateFlow<DownloadState> = flowFor(songId)
     private fun flowFor(id: String) = states.getOrPut(id) { MutableStateFlow(DownloadState.Idle) }
 
-    /** Returns when the save ends. [normalQuality]: from the normal source ([normalOrigin]) instead of the best one. */
-    suspend fun save(song: Song, normalQuality: Boolean = false) {
+    /**
+     * Returns when the save ends. [normalQuality]: from the normal source ([normalOrigin]) instead of the best one.
+     * [quiet]: a failure is not sent to [failures].
+     */
+    suspend fun save(song: Song, normalQuality: Boolean = false, quiet: Boolean = false) {
         if (song.isLocal) return // already a file on the phone
         var started: Job? = null
         // already saving: a second tap must not start a second writer
         jobs.computeIfAbsent(song.id) {
+            userCancelled.remove(song.id) // a cancel that came as the last save ended must not drop this one
+            if (quiet) quietIds.add(song.id) else quietIds.remove(song.id)
             _failed.update { list -> list.filter { it.id != song.id } }
             if (normalQuality) normalIds.add(song.id) else normalIds.remove(song.id)
             // shown as saved right away; the file arrives in the background
@@ -209,7 +216,7 @@ class DownloadRepository(
             part.delete()
             flow.value = DownloadState.Failed(e.message ?: "download failed")
             _failed.update { list -> list.filter { it.id != song.id } + song }
-            failures.tryEmit(song)
+            if (song.id !in quietIds) failures.tryEmit(song)
         } finally {
             calls.remove(song.id)
         }

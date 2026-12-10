@@ -136,7 +136,8 @@ class AppContainer(private val context: Context) {
     val downloads = DownloadRepository(context.filesDir, client, resolver, db.songs(), lowQuality = { settings.saveLow.value }, normalOrigin = { if (settings.jioSaavn.value) "saavn" else "youtube" })
     val bulkSave = com.spotifry.music.data.BulkSave(
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
-        downloads::save, { id -> downloads.state(id).first { it !is com.spotifry.music.data.DownloadState.Waiting && it !is com.spotifry.music.data.DownloadState.Downloading } == com.spotifry.music.data.DownloadState.Saved },
+        { s, normal -> downloads.save(s, normal, quiet = true) }, // the batch sends one message for all its failures
+        { id -> downloads.state(id).first { it !is com.spotifry.music.data.DownloadState.Waiting && it !is com.spotifry.music.data.DownloadState.Downloading } },
         { com.spotifry.music.data.exportSong(context.applicationContext, db.songs(), it) },
     )
     private val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
