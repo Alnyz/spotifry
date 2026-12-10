@@ -9,7 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,8 +38,8 @@ fun LosslessWarning(count: Int, losslessMb: Int, normalMb: Int, onLossless: () -
         },
         confirmButton = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onLossless, Modifier.fillMaxWidth()) { Text("Save in Lossless") }
-                Button(onNormal, Modifier.fillMaxWidth()) { Text("Save in normal quality") }
+                Button(onLossless, Modifier.fillMaxWidth()) { Text("Save in Lossless") }
+                FilledTonalButton(onNormal, Modifier.fillMaxWidth()) { Text("Save in normal quality") }
                 TextButton(onCancel, Modifier.fillMaxWidth()) { Text("Cancel") }
             }
         },
