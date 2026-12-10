@@ -34,7 +34,7 @@ class MonochromeSource(
     private val client = client.newBuilder().readTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build()
 
     /** What was found (or not) for a song, so a tap, the lookups ahead and the upgrade check do not each ask the server again. */
-    private class Seen(val at: Long, val stream: ResolvedStream?)
+    private class Seen(val at: Long, val stream: ResolvedStream?, val pass: String? = null)
     private val seen = ConcurrentHashMap<String, Seen>()
     private val locks = ConcurrentHashMap<String, Mutex>()
     /** The server refuses when asked too much at once, so only a couple of lookups run together. */
@@ -53,7 +53,9 @@ class MonochromeSource(
 
     private fun recall(song: Song): Seen? = seen[song.id]?.takeIf {
         val s = it.stream
-        if (s != null) s.expiresAtMs - LINK_SPARE_MS > now() else now() - it.at < NOT_FOUND_MS
+        // a link carries its pass: once that pass is replaced or dropped, the link would 401
+        if (s != null) s.expiresAtMs - LINK_SPARE_MS > now() && (it.pass == null || it.pass == session?.current())
+        else now() - it.at < NOT_FOUND_MS
     }
 
     private suspend fun lookup(song: Song): ResolvedStream? {
@@ -65,7 +67,9 @@ class MonochromeSource(
             val body = try { searchWith(pass) } catch (_: Refused) {
                 // the pass was refused: renewed once and asked once more; a second refusal is a plain miss, no pause
                 pass = renewed(pass)
-                try { if (pass == null) null else searchWith(pass) } catch (_: Refused) { null }
+                // no new pass to be had: every song would be refused, so the server is left alone for a while
+                if (pass == null) return null.also { downUntil = now() + refusedMs(); log("${song.id}: the search was refused and no new pass came, server left alone") }
+                try { searchWith(pass) } catch (_: Refused) { null }
                     ?: return null.also { log("${song.id}: the search was refused, asked again next time") }
             }
             val results = parseMonochromeResults(body)
@@ -84,17 +88,21 @@ class MonochromeSource(
                 if (r.body!!.source().readUtf8(4) == "fLaC") r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: 0L else -1L
             }
             var checked = check(pass)
+            var fresh = false
             if (code == 401 && pass != null) {
                 // the pass was refused: renewed once, and the check asked once more with the new one
-                renewed(pass)?.let { pass = it; checked = check(it) }
+                renewed(pass)?.let { pass = it; fresh = true; checked = check(it) }
             }
             val total = checked ?: return null.also {
                 if (code == 429) downUntil = now() + RATE_LIMITED_MS
+                if (code == 401 && !fresh) downUntil = now() + refusedMs()
                 log("${song.id}: the file check got answer $code, asked again next time")
             }
             if (total < 0) return null.also { seen[song.id] = Seen(now(), null); log("${song.id}: the found copy isn't FLAC") }
             val kbps = if (total > 0 && hit.durationMs > 0) (total * 8 / hit.durationMs).toInt() else 0
-            return ResolvedStream(track.withPass(pass), "audio/flac", kbps, now() + LINK_LIFE_MS, fromMonochrome = true).also { seen[song.id] = Seen(now(), it) }
+            // the link dies with its pass, so neither this cache nor StreamResolver's keeps it longer
+            val expires = if (pass != null && session != null) minOf(now() + LINK_LIFE_MS, session.expiresAtMs()) else now() + LINK_LIFE_MS
+            return ResolvedStream(track.withPass(pass), "audio/flac", kbps, expires, fromMonochrome = true).also { seen[song.id] = Seen(now(), it, pass) }
         } catch (e: IOException) {
             // asked too often (429): a short pause. Any other failure: the server is left alone for a few minutes
             downUntil = now() + if (e.message?.contains("429") == true) RATE_LIMITED_MS else DOWN_MS
@@ -118,6 +126,9 @@ class MonochromeSource(
         return session.get()?.takeIf { it != pass }
     }
 
+    /** Desktop never gets a pass, so its pause is long; on the phone a check may bring one soon. */
+    private fun refusedMs() = if (session == null) DOWN_MS else RATE_LIMITED_MS
+
     private class Refused : IOException("HTTP 401")
 
     private fun HttpUrl.withPass(pass: String?) = (if (pass == null) this else newBuilder().setQueryParameter("s", pass).build()).toString()
@@ -125,7 +136,6 @@ class MonochromeSource(
     private fun request(url: String) = Request.Builder().url(url).header("User-Agent", OkHttpDownloader.USER_AGENT)
 
     private companion object {
-        // shortcut: the link carries the pass, so one kept longer than the pass lasts would 401 on play; fine while passes last hours
         const val LINK_LIFE_MS = 60 * 60 * 1000L
         const val DOWN_MS = 5 * 60 * 1000L
         const val RATE_LIMITED_MS = 60 * 1000L

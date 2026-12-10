@@ -187,6 +187,33 @@ class MonochromeTest {
         server.shutdown(); issuer.shutdown()
     }
 
+    @Test fun aLinkDiesWithItsPass() = runBlocking {
+        val server = MockWebServer().apply { repeat(2) { enqueue(MockResponse().setBody(answer(track("9", "Creep", 238640)))); enqueue(file()) }; start() }
+        val passEnds = System.currentTimeMillis() / 1000 + 600
+        val prefs = MemoryPrefs().also { it.edit().putString("session", "p1").putLong("expires", passEnds).apply() }
+        val s = withPass(server, PlaybackSession(OkHttpClient(), prefs, { null }, "http://127.0.0.1:1/session"))
+        val first = s.find(creep)!!
+        assertTrue("capped at the pass's end", first.expiresAtMs <= passEnds * 1000)
+        prefs.edit().putString("session", "p2").putLong("expires", passEnds + 7200).apply()
+        val second = s.find(creep)!!
+        assertTrue("the old link is not reused with a new pass", second.url.contains("s=p2"))
+        assertEquals(4, server.requestCount)
+        server.shutdown()
+    }
+
+    @Test fun aRefusedSearchWithNoPassToBeHadLeavesTheServerAlone() = runBlocking {
+        var now = 1_000L
+        val server = MockWebServer().apply { enqueue(MockResponse().setResponseCode(401)); start() }
+        val s = source(server) { now }
+        assertNull(s.find(creep))
+        assertNull(s.find(creep))
+        assertEquals("asked once, then left alone", 1, server.requestCount)
+        now += 6 * 60_000L
+        server.enqueue(MockResponse().setBody(answer(track("9", "Creep", 238640)))); server.enqueue(file())
+        assertTrue(s.find(creep) != null)
+        server.shutdown()
+    }
+
     @Test fun aDeadServerIsLeftAloneForAFewMinutes() = runBlocking {
         var now = 1_000L
         val server = MockWebServer().apply { repeat(2) { enqueue(MockResponse().setResponseCode(502)) }; start() }
@@ -258,6 +285,12 @@ class ChoosingLosslessTest {
         var waited = false
         val src = ChoosingSource(yt, { null }, { true }, { flac }, { true }, losslessReady = { waited = true; delay(6_000) })
         src.resolve(song)
+        assertFalse(waited)
+    }
+    @Test fun aTapOnASongWithKeptLosslessBytesDoesNotWait() = runBlocking {
+        var waited = false
+        val src = ChoosingSource(yt, { null }, { true }, { flac }, { true }, losslessReady = { waited = true; delay(6_000) })
+        assertEquals(flac, src.resolve(song, false, false, "monochrome"))
         assertFalse(waited)
     }
     @Test fun aSongLookedUpAheadWaitsForTheBestAnswer() = runBlocking {

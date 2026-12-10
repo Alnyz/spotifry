@@ -45,7 +45,7 @@ class ChoosingSource(
         val llOn = losslessEnabled()
         val jioOn = enabled()
         if (low || song.isLocal || (!llOn && !jioOn) || prefer == "youtube") return youtube.resolve(song, low)
-        if (prefer != null) return carryOn(song, prefer, llOn, jioOn)
+        if (prefer != null) return carryOn(song, prefer, llOn, jioOn, patient)
         if (patient && llOn) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
         val r = races.computeIfAbsent(song.id) { start(song, low, llOn, jioOn) }
         if (patient) {
@@ -99,9 +99,10 @@ class ChoosingSource(
     }
 
     /** Bytes of [prefer] are already kept: ask that one first, then the ones below it, the rest being YouTube. */
-    private suspend fun carryOn(song: Song, prefer: String, llOn: Boolean, jioOn: Boolean): ResolvedStream {
+    private suspend fun carryOn(song: Song, prefer: String, llOn: Boolean, jioOn: Boolean, patient: Boolean): ResolvedStream {
         if (prefer == "monochrome" && llOn) {
-            withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
+            // a tap plays from ExoPlayer's loading thread: only a save waits for the check
+            if (patient) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
             ask(lossless, song)?.let { return it }
         }
         if (prefer != "youtube" && jioOn) ask(saavn, song)?.let { return it }

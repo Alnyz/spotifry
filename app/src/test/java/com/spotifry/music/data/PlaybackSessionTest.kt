@@ -99,7 +99,10 @@ class PlaybackSessionTest {
         val s = session(MockWebServer(), prefs("abc", 7200)) { null }
         s.drop("old")
         assertTrue(s.isFresh())
+        assertEquals("abc", s.current())
+        assertEquals((now / 1000 + 7200) * 1000, s.expiresAtMs())
         s.drop("abc")
         assertFalse(s.isFresh())
+        assertNull(s.current())
     }
 }

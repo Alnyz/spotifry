@@ -2,7 +2,10 @@ package com.spotifry.music.ui
 
 import android.annotation.SuppressLint
 import android.graphics.Color as AColor
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +52,7 @@ import kotlinx.coroutines.launch
 
 private const val CHECK_URL = "https://monochrome.st/challenge"
 private val ORIGINS = setOf("https://monochrome.st")
+private val CHECK_HOSTS = setOf("monochrome.st", "challenges.cloudflare.com")
 
 /**
  * Wraps the check page's Turnstile render once Turnstile loads (the page calls window.onTurnstile), as Monochrome's own
@@ -160,6 +164,15 @@ fun LosslessCheckHost(check: LosslessCheck, session: PlaybackSession, losslessOn
                         setBackgroundColor(AColor.TRANSPARENT)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        webViewClient = object : WebViewClient() {
+                            // the check page and Cloudflare stay in here; anything else is not opened, not even in the browser
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                                request.url.scheme != "https" || request.url.host !in CHECK_HOSTS
+                            // a crashed check page must not take the app with it
+                            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                check.onError(); return true
+                            }
+                        }
                         WebViewCompat.addWebMessageListener(this, "SpotifryCheck", ORIGINS) { _, message, _, isMainFrame, _ ->
                             if (!isMainFrame) return@addWebMessageListener
                             val m = message.data ?: return@addWebMessageListener

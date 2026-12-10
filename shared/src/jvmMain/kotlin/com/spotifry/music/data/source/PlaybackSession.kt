@@ -41,6 +41,12 @@ class PlaybackSession(
         return prefs.getString(KEY, null)?.ifEmpty { null }
     }
 
+    /** The stored pass without starting a check, or null. */
+    fun current(): String? = prefs.getString(KEY, null)?.ifEmpty { null }
+
+    /** When the stored pass runs out, in ms; 0 when none is stored. */
+    fun expiresAtMs(): Long = prefs.getLong(EXPIRES, 0) * 1000
+
     /** True when a stored pass has more than 30 min left. */
     fun isFresh(): Boolean = prefs.getLong(EXPIRES, 0) - RENEW_MARGIN_S > now() / 1000
 
@@ -52,7 +58,7 @@ class PlaybackSession(
     /** The person asked to try again: lift the pause after a failed check. */
     fun retry() { failedAt = Long.MIN_VALUE / 2 }
 
-    private fun paused() =now() - failedAt < PAUSE_MS
+    private fun paused() = now() - failedAt < PAUSE_MS
 
     private suspend fun renew() {
         val t = withTimeoutOrNull(TOKEN_WAIT_MS) { token() }
