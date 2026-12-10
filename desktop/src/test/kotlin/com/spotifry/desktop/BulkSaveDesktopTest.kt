@@ -54,4 +54,17 @@ class BulkSaveDesktopTest {
         assertEquals(listOf("b", "c"), saved.sorted())
         assertEquals(listOf("a", "b", "c"), exported.sorted())
     }
+
+    @Test fun toCopyHoldsTheBatchWhileItRunsAndIsEmptyAfter() = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val bulk = bulkSaveOf(this, { _, _ -> gate.await() }, { kotlinx.coroutines.flow.flowOf(com.spotifry.music.data.DownloadState.Saved) }, { "x" })
+        val done = async { bulk.batchDone.first() }
+        kotlinx.coroutines.yield()
+        bulk.start(listOf(song("a"), song("b")), setOf("a"), export = true, normalQuality = false)
+        assertEquals(setOf("a", "b"), bulk.toCopy.value)
+        gate.complete(Unit); done.await()
+        assertEquals(emptySet<String>(), bulk.toCopy.value)
+        bulk.start(listOf(song("c")), emptySet(), export = false, normalQuality = false)
+        assertEquals(emptySet<String>(), bulk.toCopy.value)
+    }
 }

@@ -59,4 +59,9 @@ class SavingPageTest {
         s.value = Triple(0, 0, 0); waitForIdle()
         onNodeWithText("1 didn’t save").assertDoesNotExist()
     }
+
+    @Test fun rowsInACopyBatchSayTheyGetCopied() = runDesktopComposeUiTest(1100, 900) {
+        setContent { SpotifryTheme { SavingContent(saving, emptyList(), 0, {}, {}, {}, {}, copy = setOf("Now")) } }
+        onAllNodesWithText("Then copied to Music folder").assertCountEquals(1)
+    }
 }

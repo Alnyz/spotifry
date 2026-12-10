@@ -9,7 +9,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -49,6 +52,9 @@ class BulkSave(
 ) {
     private val _batchDone = MutableSharedFlow<BatchDone>(extraBufferCapacity = 4)
     val batchDone: SharedFlow<BatchDone> = _batchDone
+    private val _toCopy = MutableStateFlow<Set<String>>(emptySet())
+    /** Ids of songs in a running copy batch that still wait to be saved and copied. */
+    val toCopy: StateFlow<Set<String>> = _toCopy
     // one copy at a time: each reads and writes a whole file
     private val copying = Mutex()
 
@@ -58,14 +64,17 @@ class BulkSave(
         val n = p.toSave.size
         val m = p.alreadySaved
         val saved = songs.filter { !it.isLocal && it.id in savedIds }
+        val ids = if (export) (p.toSave + saved).map { it.id }.toSet() else emptySet()
+        _toCopy.update { it + ids }
         scope.launch {
             val copied = AtomicInteger()
             val notCopied = AtomicInteger()
-            suspend fun copy(s: Song) = (if (copying.withLock { exporter(s) } != null) copied else notCopied).incrementAndGet()
+            suspend fun copy(s: Song) = (if (copying.withLock { exporter(s) } != null) copied else notCopied).incrementAndGet().also { _toCopy.update { set -> set - s.id } }
             val oldCopies = if (export) saved.map { launch { copy(it) } } else emptyList()
             // each song is copied as soon as its own save ends, not after the whole batch
             val ends = p.toSave.map { s -> async { save(s, normalQuality); s to endState(s.id).also { if (export && it == DownloadState.Saved) copy(s) } } }.awaitAll()
             oldCopies.joinAll()
+            _toCopy.update { it - ids }
             val failed = ends.filter { it.second is DownloadState.Failed }.map { it.first }
             val savedNow = ends.count { it.second == DownloadState.Saved }
             when {

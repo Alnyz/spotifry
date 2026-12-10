@@ -54,15 +54,16 @@ fun SavingPage(services: Services, modifier: Modifier = Modifier) {
     val pending by d.pending.collectAsState()
     val failed by d.failed.collectAsState()
     val done by d.doneSinceIdle.collectAsState()
+    val copy by services.library.bulkSave.toCopy.collectAsState()
     val saving = pending.map { s -> key(s.id) { s to d.state(s.id).collectAsState().value } }
     val bad = failed.map { s -> key(s.id) { s to shortReason((d.state(s.id).collectAsState().value as? DownloadState.Failed)?.reason.orEmpty()) } }
-    SavingContent(saving, bad, done, d::cancel, d::cancelAll, d::retry, d::dismissFailed, modifier)
+    SavingContent(saving, bad, done, d::cancel, d::cancelAll, d::retry, d::dismissFailed, modifier, copy)
 }
 
 @Composable
 fun SavingContent(
     saving: List<Pair<Song, DownloadState>>, failed: List<Pair<Song, String>>, done: Int,
-    onCancel: (String) -> Unit, onCancelAll: () -> Unit, onRetry: (Song) -> Unit, onDismiss: (String) -> Unit, modifier: Modifier = Modifier,
+    onCancel: (String) -> Unit, onCancelAll: () -> Unit, onRetry: (Song) -> Unit, onDismiss: (String) -> Unit, modifier: Modifier = Modifier, copy: Set<String> = emptySet(),
 ) {
     var asking by remember { mutableStateOf(false) }
     // a song that just finished can still be listed for a moment: it belongs to neither section
@@ -83,16 +84,16 @@ fun SavingContent(
         if (failed.isNotEmpty()) {
             item { SectionTitle("Couldn’t save · ${failed.size}") }
             items(failed, key = { "f" + it.first.id }) { (song, reason) ->
-                QueueRow(song, reason, true, null, "Remove ${song.title} from the list", { onDismiss(song.id) }) { Pill("Try again") { onRetry(song) } }
+                QueueRow(song, reason, true, null, false, "Remove ${song.title} from the list", { onDismiss(song.id) }) { Pill("Try again") { onRetry(song) } }
             }
         }
         if (now.isNotEmpty()) {
             item { SectionTitle("Saving now · 3 at a time") }
-            items(now, key = { "s" + it.first.id }) { (song, st) -> QueueRow(song, song.artist, false, st, "Cancel saving ${song.title}", { onCancel(song.id) }) }
+            items(now, key = { "s" + it.first.id }) { (song, st) -> QueueRow(song, song.artist, false, st, song.id in copy, "Cancel saving ${song.title}", { onCancel(song.id) }) }
         }
         if (waiting.isNotEmpty()) {
             item { SectionTitle("Waiting · ${waiting.size}") }
-            items(waiting, key = { "w" + it.first.id }) { (song, st) -> QueueRow(song, song.artist, false, st, "Cancel saving ${song.title}", { onCancel(song.id) }) }
+            items(waiting, key = { "w" + it.first.id }) { (song, st) -> QueueRow(song, song.artist, false, st, song.id in copy, "Cancel saving ${song.title}", { onCancel(song.id) }) }
         }
         item { Spacer(Modifier.height(24.dp + LocalBottomInset.current)) }
     }
@@ -118,12 +119,19 @@ private fun cancelBody(done: Int, left: Int): String {
 
 /** A song with its bar (or reason), an optional button, and × at the end. */
 @Composable
-private fun QueueRow(song: Song, line: String, bad: Boolean, state: DownloadState?, closeLabel: String, onClose: () -> Unit, extra: @Composable () -> Unit = {}) {
+private fun QueueRow(song: Song, line: String, bad: Boolean, state: DownloadState?, copied: Boolean, closeLabel: String, onClose: () -> Unit, extra: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(62.dp).padding(start = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Cover(song.thumbnailUrl ?: song.localThumbPath, 44.dp, RoundedCornerShape(6.dp))
         Column(Modifier.weight(1f)) {
             Text(song.title, fontFamily = Display, fontSize = 18.sp, maxLines = 1, color = Palette.ink)
-            Text(line, color = if (bad) Palette.danger else Palette.ink2, fontSize = 13.sp, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(line, color = if (bad) Palette.danger else Palette.ink2, fontSize = 13.sp, maxLines = 1)
+                if (copied) {
+                    Text(" · ", color = Palette.ink2, fontSize = 13.sp)
+                    Icon(Icons.Folder, null, Modifier.size(14.dp), tint = Palette.ink2)
+                    Text("Then copied to Music folder", color = Palette.ink2, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
+                }
+            }
         }
         when (state) {
             is DownloadState.Downloading -> {
