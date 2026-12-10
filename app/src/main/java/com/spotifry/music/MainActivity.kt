@@ -330,10 +330,11 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     val canPickOutput = remember { hasOutputPicker(context) }
     // an album or playlist page in select mode: its own buttons take the mini player's and tabs' place
     var selecting by remember { mutableStateOf(false) }
-    // a bulk save waiting on the Lossless question: the songs, and whether they're exported too
-    var bulkAsk by remember { mutableStateOf<Pair<List<Song>, Boolean>?>(null) }
+    // a bulk save waiting on the Lossless question: the songs, whether they're exported too, and what to do once it starts
+    var bulkAsk by remember { mutableStateOf<Triple<List<Song>, Boolean, () -> Unit>?>(null) }
     LaunchedEffect(Unit) { c.bulkSave.exportDone.collect { snackbar.showSnackbar(it) } }
-    fun startBulk(songs: List<Song>, export: Boolean, normalQuality: Boolean) {
+    fun startBulk(songs: List<Song>, export: Boolean, normalQuality: Boolean, onStarted: () -> Unit) {
+        onStarted()
         val ids = home.savedIds.value
         val saving = com.spotifry.music.data.plan(songs, ids).toSave.isNotEmpty()
         val text = c.bulkSave.start(songs, ids, export, normalQuality)
@@ -357,10 +358,10 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                 }
             },
             share = { com.spotifry.music.ui.share.sendText(context, "${it.name}\n${it.url}") },
-            saveMany = { songs, export ->
+            saveMany = { songs, export, onStarted ->
                 // single-song saves never ask; a bulk one asks first while Lossless is on
                 val toSave = com.spotifry.music.data.plan(songs, home.savedIds.value).toSave.size
-                if (com.spotifry.music.ui.shouldWarn(c.settings.monochrome.value, toSave)) bulkAsk = songs to export else startBulk(songs, export, normalQuality = false)
+                if (com.spotifry.music.ui.shouldWarn(c.settings.monochrome.value, toSave)) bulkAsk = Triple(songs, export, onStarted) else startBulk(songs, export, normalQuality = false, onStarted)
             },
             saving = { c.downloads.state(it) },
             onSelecting = { selecting = it },
@@ -669,12 +670,12 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                 }
             }, { newFor = song }) { addTo = null }
         }
-        bulkAsk?.let { (songs, export) ->
+        bulkAsk?.let { (songs, export, onStarted) ->
             val toSave = com.spotifry.music.data.plan(songs, home.savedIds.value).toSave
             com.spotifry.music.ui.LosslessWarning(
                 toSave.size, com.spotifry.music.data.estimateMb(toSave, lossless = true), com.spotifry.music.data.estimateMb(toSave, lossless = false),
-                onLossless = { bulkAsk = null; startBulk(songs, export, normalQuality = false) },
-                onNormal = { bulkAsk = null; startBulk(songs, export, normalQuality = true) },
+                onLossless = { bulkAsk = null; startBulk(songs, export, normalQuality = false, onStarted) },
+                onNormal = { bulkAsk = null; startBulk(songs, export, normalQuality = true, onStarted) },
                 onCancel = { bulkAsk = null },
             )
         }

@@ -27,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,8 +75,8 @@ class PageActions(
     val open: (PageLink) -> Unit = {},
     val save: (PageLink, List<Song>?) -> Unit = { _, _ -> },
     val share: (PageLink) -> Unit = {},
-    /** Saves these songs on the phone, and with export copies them to the Music folder too. */
-    val saveMany: (songs: List<Song>, export: Boolean) -> Unit = { _, _ -> },
+    /** Saves these songs on the phone, and with export copies them to the Music folder too; [onStarted] runs once the save starts (not when the Lossless question is cancelled). */
+    val saveMany: (songs: List<Song>, export: Boolean, onStarted: () -> Unit) -> Unit = { _, _, _ -> },
     /** A song's save progress, for its row; null shows none. */
     val saving: (String) -> StateFlow<DownloadState>? = { null },
     /** Select mode started or ended: the app hides the mini player and tabs meanwhile. */
@@ -136,8 +135,8 @@ fun PageScreen(
     }
     val album = link.type == SearchType.ALBUMS
     var menu by remember { mutableStateOf(false) }
-    // the ticked song ids; null = not picking. Leaving the page ends it.
-    var picked by rememberSaveable { mutableStateOf<Set<String>?>(null) }
+    // the ticked song ids; null = not picking. Not saveable: coming back to the page must not bring old ticks back
+    var picked by remember { mutableStateOf<Set<String>?>(null) }
     val pick = picked
     SelectMode(pick != null, actions.onSelecting) { picked = null }
     val songs = p?.songs.orEmpty()
@@ -212,13 +211,13 @@ internal fun SelectMode(on: Boolean, onSelecting: (Boolean) -> Unit, onEnd: () -
     }
 }
 
-/** Select mode's buttons for the [picked] songs; [onDone] ends select mode once a save starts. */
+/** Select mode's buttons for the [picked] songs; [onDone] ends select mode once a save starts, so cancelling the Lossless question keeps the picks. */
 @Composable
 internal fun SelectActions(picked: List<Song>, savedIds: Set<String>, actions: PageActions, modifier: Modifier = Modifier, onDone: () -> Unit) {
     val bulk = plan(picked, savedIds)
     SelectBottomBar(
         picked.size, picked.isNotEmpty() && bulk.toSave.isEmpty(), skipLine(bulk.alreadySaved), actions.canExport,
-        { actions.saveMany(picked, false); onDone() }, { actions.saveMany(picked, true); onDone() }, modifier,
+        { actions.saveMany(picked, false, onDone) }, { actions.saveMany(picked, true, onDone) }, modifier,
     )
 }
 
@@ -229,11 +228,11 @@ fun BulkMenuItems(songs: List<Song>, savedIds: Set<String>, actions: PageActions
     DropdownMenuItem(
         text = { Text("Save all") }, leadingIcon = { Icon(Icons.Download, null) }, enabled = left > 0,
         trailingIcon = { Text(if (left > 0) "$left to save" else "All saved", style = MaterialTheme.typography.bodySmall) },
-        onClick = { onDismiss(); actions.saveMany(songs, false) },
+        onClick = { onDismiss(); actions.saveMany(songs, false) {} },
     )
     if (actions.canExport) DropdownMenuItem(
         text = { Text("Export all to Music folder") }, leadingIcon = { Icon(Icons.Folder, null) },
-        onClick = { onDismiss(); actions.saveMany(songs, true) },
+        onClick = { onDismiss(); actions.saveMany(songs, true) {} },
     )
     DropdownMenuItem(text = { Text("Select songs") }, leadingIcon = { Icon(Icons.SelectList, null) }, onClick = { onDismiss(); onSelect() })
     HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)

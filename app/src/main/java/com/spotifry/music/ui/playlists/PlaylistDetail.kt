@@ -74,7 +74,6 @@ import com.spotifry.music.ui.home.toggled
 import com.spotifry.music.ui.components.SelectTopBar
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -128,8 +127,8 @@ fun PlaylistDetailScreen(
     var query by remember(id) { mutableStateOf("") }
     var editing by remember(id) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    // the ticked song ids; null = not picking
-    var picked by rememberSaveable(id) { mutableStateOf<Set<String>?>(null) }
+    // the ticked song ids; null = not picking. Not saveable: coming back to the page must not bring old ticks back
+    var picked by remember(id) { mutableStateOf<Set<String>?>(null) }
     var pencil by remember { mutableStateOf(false) }
     var coverSheet by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }

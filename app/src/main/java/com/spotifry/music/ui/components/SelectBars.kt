@@ -31,8 +31,8 @@ import com.spotifry.music.ui.Icons
 /** The line over the select buttons when some picked songs are saved already; null when none are. */
 fun skipLine(alreadySaved: Int): String? = when (alreadySaved) {
     0 -> null
-    1 -> "1 of these is already saved. It won't be saved again."
-    else -> "$alreadySaved of these are already saved. They won't be saved again."
+    1 -> "1 of these is already saved. It won’t be saved again."
+    else -> "$alreadySaved of these are already saved. They won’t be saved again."
 }
 
 /** Select mode's top bar: × leaves, the count, and Select all (Select none once every song is ticked). */
