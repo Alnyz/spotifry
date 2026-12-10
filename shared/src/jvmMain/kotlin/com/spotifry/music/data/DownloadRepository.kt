@@ -74,7 +74,7 @@ class DownloadRepository(
     val failed: StateFlow<List<Song>> = _failed
 
     private val _done = MutableStateFlow(0)
-    /** Saves that ended saved since the line was last empty: the "2 of 8 done" of the batch. */
+    /** Saves that ended saved since nothing was saving or failed: the "2 of 8 done" of the batch. */
     val doneSinceIdle: StateFlow<Int> = _done
     // downloads belong to the app, not to the screen that started them, so leaving a screen does not kill them
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -119,8 +119,11 @@ class DownloadRepository(
 
     private fun dropPending(songId: String) {
         _pending.update { list -> list.filter { it.id != songId } }
-        if (_pending.value.isEmpty()) _done.value = 0 // the batch is over: the next save starts a new count
+        resetDoneIfIdle()
     }
+
+    // the batch is over only when nothing saves and no failure is left: the next save starts a new count
+    private fun resetDoneIfIdle() { if (_pending.value.isEmpty() && _failed.value.isEmpty()) _done.value = 0 }
 
     fun cancelAll() = pending.value.forEach { cancel(it.id) }
 
@@ -129,7 +132,10 @@ class DownloadRepository(
         scope.launch { save(song, song.id in normalIds) }
     }
 
-    fun dismissFailed(songId: String) = _failed.update { list -> list.filter { it.id != songId } }
+    fun dismissFailed(songId: String) {
+        _failed.update { list -> list.filter { it.id != songId } }
+        resetDoneIfIdle()
+    }
 
     private suspend fun download(song: Song, prefer: String?) {
         val flow = flowFor(song.id)

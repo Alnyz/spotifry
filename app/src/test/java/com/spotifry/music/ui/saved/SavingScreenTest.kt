@@ -47,8 +47,10 @@ class SavingScreenTest {
         showAll()
         compose.onNodeWithText("2 of 5 done").assertIsDisplayed()
         compose.onNodeWithText("3 at a time").assertIsDisplayed()
-        compose.onNodeWithText("Saving · 60%").assertIsDisplayed()
-        compose.onAllNodesWithText("Waiting").assertCountEquals(2) // the section and the row's line
+        compose.onNodeWithText("60% · Mara Vell").assertIsDisplayed()
+        compose.onNodeWithText("Waiting · Mara Vell").assertIsDisplayed()
+        compose.onNodeWithText("Saving · 60%").assertDoesNotExist() // the album-row form
+        compose.onAllNodesWithText("Waiting").assertCountEquals(1) // the section only
         compose.onNodeWithText("No connection").assertIsDisplayed()
         val order = listOf(top("Saving now"), top("Night Ferry"), top("Lantern Season"), top("Couldn’t save"), top("Copper Kettle Blues"))
         assertEquals(order.sorted(), order)

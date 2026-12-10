@@ -132,7 +132,7 @@ private fun Section(name: String, note: String) {
 @Composable
 private fun QueueRow(song: Song, state: DownloadState?, failure: String?, closeLabel: String, onClose: () -> Unit, extra: @Composable () -> Unit = {}) {
     Row(Modifier.padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        SongRow(song, saved = false, onClick = {}, onMore = null, modifier = Modifier.weight(1f), saving = state, failure = failure)
+        SongRow(song, saved = false, onClick = {}, onMore = null, modifier = Modifier.weight(1f), saving = state, failure = failure, savingWithArtist = true)
         extra()
         IconButton(onClose, Modifier.size(48.dp)) { Icon(Icons.Close, closeLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }

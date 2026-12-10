@@ -254,6 +254,20 @@ class DownloadRepositoryTest {
         assertEquals(0, repo.doneSinceIdle.value)
     }
 
+    @Test fun doneSurvivesAFailureUntilItIsDismissed() = runBlocking<Unit> {
+        val (a, b) = songsNamed(2)
+        server.enqueue(slowBody())
+        repeat(4) { server.enqueue(MockResponse().setResponseCode(500)) } // b: the first try and three retries
+        val first = launch(Dispatchers.Default) { repo.save(a) }
+        until { server.requestCount >= 1 }
+        repo.save(b)
+        withTimeout(10_000) { first.join() }
+        assertEquals(listOf(b.id), repo.failed.value.map { it.id })
+        assertEquals(1, repo.doneSinceIdle.value) // nothing saving, but a failure is left: the batch still counts
+        repo.dismissFailed(b.id)
+        assertEquals(0, repo.doneSinceIdle.value)
+    }
+
     @Test fun failedSaveGoesToFailedListAndRetryClearsIt() = runBlocking<Unit> {
         repeat(4) { server.enqueue(MockResponse().setResponseCode(500)) } // the first try and three retries
         repo.save(testSong)

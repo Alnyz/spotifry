@@ -63,6 +63,8 @@ fun SongRow(
     saving: DownloadState? = null,
     /** Why a save failed: shown in red in place of the artist. */
     failure: String? = null,
+    /** The Saving page's form: "60% · artist" or "Waiting · artist", so the artist stays in the line. */
+    savingWithArtist: Boolean = false,
 ) {
     val mark = MaterialTheme.colorScheme.primary.copy(alpha = .22f)
     val now = LocalNowPlaying.current
@@ -84,7 +86,18 @@ fun SongRow(
                     // saved, it counts as one of yours
                     if (song.suggested && !saved) Icon(Icons.Sparkle, "Suggested for you", Modifier.size(13.dp), tint = savedMarkColor())
                     val progress = (saving as? DownloadState.Downloading)?.progress
-                    if (busy) Text(
+                    if (busy && savingWithArtist) Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            if (progress != null) {
+                                pushStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium))
+                                append("${(progress * 100).toInt()}%")
+                                pop()
+                            } else append("Waiting")
+                            if (song.artist.isNotBlank()) append(" · ${song.artist}")
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    ) else if (busy) Text(
                         if (progress != null) "Saving · ${(progress * 100).toInt()}%" else "Waiting",
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.primary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
