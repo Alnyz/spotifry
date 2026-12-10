@@ -5,9 +5,9 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "spotifry-lists"
-database_id = "TO_FILL"
+database_id = "763bc94a-0510-4041-b171-a4baac6b7e59"
 
 [vars]
-ANDROID_CERT_SHA256 = "TO_FILL"
+ANDROID_CERT_SHA256 = "31:39:97:7F:4D:72:2E:FC:1E:33:41:AC:D7:1E:E0:28:D7:E9:C3:3F:16:EF:D7:B8:0D:F6:96:E2:44:BC:75:FE"
 
 # secret salt for the per-day IP hash: npx wrangler secret put IP_SALT
