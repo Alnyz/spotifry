@@ -5,6 +5,8 @@ import com.spotifry.music.data.db.SongEntity
 import com.spotifry.music.data.source.MusicSource
 import com.spotifry.music.data.source.ResolvedStream
 import com.spotifry.music.data.source.Song
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -36,5 +38,20 @@ class BulkSaveDesktopTest {
         lib.db.close()
         dir.deleteRecursively()
         Unit
+    }
+
+    private fun song(id: String) = Song(id, "T$id", "A", 100, null)
+
+    @Test fun withCopyEverySongIsExportedIncludingOneSavedBefore() = runBlocking {
+        val saved = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val exported = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val bulk = bulkSaveOf(this, { s, _ -> saved += s.id }, { kotlinx.coroutines.flow.flowOf(com.spotifry.music.data.DownloadState.Saved) }, { exported += it.id; "x" })
+        val done = async { bulk.batchDone.first() }
+        kotlinx.coroutines.yield()
+        val text = bulk.start(listOf(song("a"), song("b"), song("c")), setOf("a"), export = true, normalQuality = false)
+        assertEquals("Saving 2 songs. 1 was already saved.", text)
+        assertEquals("3 songs copied to your Music folder", done.await().text)
+        assertEquals(listOf("b", "c"), saved.sorted())
+        assertEquals(listOf("a", "b", "c"), exported.sorted())
     }
 }

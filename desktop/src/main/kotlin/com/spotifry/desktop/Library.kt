@@ -29,6 +29,12 @@ const val APP_VERSION = "desktop-1.6.0"
 /** The same version as gradle/libs.versions.toml, for the About line. */
 const val NEWPIPE_VERSION = "v0.26.5"
 
+/** A [com.spotifry.music.data.BulkSave] that waits for a song's save to end through [stateOf]. */
+fun bulkSaveOf(
+    scope: kotlinx.coroutines.CoroutineScope, save: suspend (com.spotifry.music.data.source.Song, Boolean) -> Unit,
+    stateOf: (String) -> kotlinx.coroutines.flow.Flow<com.spotifry.music.data.DownloadState>, exporter: suspend (com.spotifry.music.data.source.Song) -> String?,
+) = com.spotifry.music.data.BulkSave(scope, save, { id -> stateOf(id).first { it !is com.spotifry.music.data.DownloadState.Waiting && it !is com.spotifry.music.data.DownloadState.Downloading } }, exporter)
+
 /** Everything the desktop app keeps: the database, the settings, the saved songs and the backup tools. */
 class Library(
     val db: AppDatabase, val prefs: Prefs, trimPrefs: Prefs, restorePrefs: Prefs, val dir: File, val client: OkHttpClient, resolver: StreamResolver,
@@ -55,11 +61,10 @@ class Library(
             ?.also { musicFolder.refresh() }
     }
     /** Saves (and copies) many songs at once; see [com.spotifry.desktop.saveMany]. */
-    val bulkSave = com.spotifry.music.data.BulkSave(
+    val bulkSave = bulkSaveOf(
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO),
         { s, normal -> downloads.save(s, normal, quiet = true) }, // the batch sends one message for all its failures
-        { id -> downloads.state(id).first { it !is com.spotifry.music.data.DownloadState.Waiting && it !is com.spotifry.music.data.DownloadState.Downloading } },
-        ::exportSaved,
+        downloads::state, ::exportSaved,
     )
     val lyrics = com.spotifry.music.data.LyricsSource(client) { settings.lyricsOff.value }
     val history = HistoryRecorder(db.history(), db.songs())
