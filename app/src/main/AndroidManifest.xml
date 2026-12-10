@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <!-- keeps saves going while another app is open (the "Saving N songs" notification) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- "Nearby devices": lets the Audio pipeline sheet read which Bluetooth codec the headphones use -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
@@ -64,6 +66,7 @@
                 <action android:name="androidx.media3.session.MediaSessionService"/>
             </intent-filter>
         </service>
+        <service android:name=".data.SavingService" android:exported="false" android:foregroundServiceType="dataSync"/>
         <!-- the widget's buttons press media keys; this hands them to the player, starting it if the app was closed -->
         <receiver android:name="androidx.media3.session.MediaButtonReceiver" android:exported="true">
             <intent-filter>

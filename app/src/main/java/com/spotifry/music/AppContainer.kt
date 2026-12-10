@@ -141,6 +141,11 @@ class AppContainer(private val context: Context) {
     val updates = com.spotifry.music.data.Updates(context.applicationContext, client, prefs, BuildConfig.VERSION_NAME)
     val localMusic = com.spotifry.music.data.LocalMusic(context.applicationContext, settings.hideNonMusic)
     val downloads = DownloadRepository(context.filesDir, client, resolver, db.songs(), lowQuality = { settings.saveLow.value }, normalOrigin = { if (settings.jioSaavn.value) "saavn" else "youtube" })
+        .also { d ->
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main).launch {
+                d.pending.collect { com.spotifry.music.data.SavingService.update(context.applicationContext, it.size) }
+            }
+        }
     val bulkSave = com.spotifry.music.data.BulkSave(
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
         { s, normal -> downloads.save(s, normal, quiet = true) }, // the batch sends one message for all its failures
