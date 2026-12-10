@@ -81,6 +81,8 @@ sealed interface Route {
     /** Live stations and nonstop mixes, opened from Home. */
     data object Radio : Route { override val page = Page.Home }
     data object Spotifried : Route { override val page = Page.Home }
+    /** The songs saving now, opened from the top right button or the start message. */
+    data object Saving : Route { override val page = Page.Library }
     /** Pick the artists Home is made from. */
     data object Artists : Route { override val page = Page.Home }
     /** An album, artist or playlist found in Search, a mood or Home; it lights the tab it was opened from. */
@@ -126,6 +128,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
     val density = androidx.compose.ui.platform.LocalDensity.current
     val nav = remember { NavStack(if (startNowPlaying) Route.NowPlaying else startOn) { kept.removeState(it) } }
     val route = nav.current
+    services.openSaving = { nav.go(Route.Saving) }
     val nowPlaying = route == Route.NowPlaying
     var query by remember { mutableStateOf(initialQuery) }
     var queueOpen by remember { mutableStateOf(false) }
@@ -346,6 +349,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                                 Route.Radio -> RadioPage(services, pad)
                                 Route.Rotation -> RotationPage(services, { nav.go(Route.Spotifried) }, { nav.go(Route.Found(it)) }, pad)
                                 Route.Artists -> ArtistPicker(services, false, back, pad)
+                                Route.Saving -> SavingPage(services, pad)
                                 Route.Spotifried -> {}
                                 is Route.Picture -> PicturePage(services, r.target, pad)
                             }
@@ -377,7 +381,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 Box(Modifier.shadow(24.dp)) { PanelSurface(base, glow, panelWidth) { sidePanel() } }
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalBannerHaze provides bannerHaze) {
-                TopBar(nav.page, { nav.tab(NavStack.rootOf(it)) }, { nav.tab(Route.Settings) }, docked || panelOver, panelAllowed, { togglePanel() }, update, onUpdate, updateLabel = updateLabel, recapYear = recapYear, onRecap = { nav.go(Route.Spotifried) }) { collapsed ->
+                TopBar(nav.page, { nav.tab(NavStack.rootOf(it)) }, { nav.tab(Route.Settings) }, docked || panelOver, panelAllowed, { togglePanel() }, update, onUpdate, updateLabel = updateLabel, recapYear = recapYear, onRecap = { nav.go(Route.Spotifried) }, saving = { SavingButton(services) { nav.go(Route.Saving) } }) { collapsed ->
                     if (collapsed && !jumpOpen) JumpButton { jumpOpen = true }
                     else {
                         // a field opened from the round button folds back once it is left
@@ -472,6 +476,7 @@ private fun backTitle(services: Services, r: Route): String = when (r) {
     Route.Rotation -> "Your rotation"
     Route.Radio -> "Radio"
     Route.Spotifried -> "Spotifried"
+    Route.Saving -> "Saving"
     Route.Artists -> "Your artists"
     is Route.Picture -> "Picture"
     is Route.MoodList -> r.mood.name

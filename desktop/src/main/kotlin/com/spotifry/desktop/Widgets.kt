@@ -52,6 +52,7 @@ import com.spotifry.music.player.canEndAt
 import com.spotifry.music.player.canStartAt
 import com.spotifry.music.player.clipText
 import com.spotifry.music.player.clockText
+import com.spotifry.music.data.DownloadState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -218,7 +219,15 @@ fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved:
                 Text(s.title, fontFamily = Display, fontSize = 18.sp, maxLines = 1, color = if (playing) Palette.accent else Palette.ink, modifier = Modifier.weight(1f, fill = false))
                 if (saved) Icon(Icons.Saved, "Saved", Modifier.size(15.dp), tint = Palette.accent)
             }
-            Text(s.artist, color = Palette.ink2, fontSize = 13.sp, maxLines = 1)
+            // a song being saved shows how far it is where the artist goes
+            val dl by services.library.downloads.state(s.id).collectAsState()
+            when (val d = dl) {
+                is DownloadState.Downloading -> if (d.progress > 0f) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SaveRing(d.progress, 12.dp); Text("Saving · ${(d.progress * 100).toInt()}%", color = Palette.accent, fontSize = 13.sp, maxLines = 1)
+                } else SavingLine("Waiting")
+                DownloadState.Waiting -> SavingLine("Waiting")
+                else -> Text(s.artist, color = Palette.ink2, fontSize = 13.sp, maxLines = 1)
+            }
         }
         // [copyMark]: a list that says which songs have no copy in the Music folder keeps a place for the mark on every row
         if (uncopied) Tip("Not in your Music folder yet") {
@@ -231,6 +240,11 @@ fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved:
             if (menu) SongMenu(services, s, { menu = false }, extra)
         }
     }
+}
+
+@Composable
+private fun SavingLine(text: String) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    SaveRing(0f, 12.dp); Text(text, color = Palette.ink2, fontSize = 13.sp, maxLines = 1)
 }
 
 /** Copies a saved song into the Music folder (see [exportToMusic]); true when the copy is there. */

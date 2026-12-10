@@ -87,6 +87,8 @@ class Services(
 
     /** A message over the player bar, with an optional button ("View", "Try again"); set by [showToast]. */
     var toast by androidx.compose.runtime.mutableStateOf<Toast?>(null)
+    /** Set by the window: opens the Saving page (the "View" on the start message). */
+    var openSaving: () -> Unit = {}
     /** The song picks of the open page while picking; Esc leaves them. */
     var picks by androidx.compose.runtime.mutableStateOf<Picks?>(null)
     /** A bulk save waiting on the Lossless question. */

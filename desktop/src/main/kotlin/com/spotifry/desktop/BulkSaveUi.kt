@@ -51,7 +51,7 @@ fun Services.saveMany(songs: List<Song>, export: Boolean, done: () -> Unit = {})
 }
 
 private suspend fun Services.startBulk(songs: List<Song>, export: Boolean, normalQuality: Boolean) {
-    showToast(library.bulkSave.start(songs, library.db.songs().savedSongs().map { it.id }.toSet(), export, normalQuality))
+    showToast(library.bulkSave.start(songs, library.db.songs().savedSongs().map { it.id }.toSet(), export, normalQuality), "View" to { openSaving() })
 }
 
 /** One message when a batch ends; "Try again" saves the failed ones again. Runs for the life of the window. */

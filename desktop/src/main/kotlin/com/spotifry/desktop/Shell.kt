@@ -71,6 +71,8 @@ fun TopBar(
     update: DesktopRelease? = null, onUpdate: () -> Unit = {}, modifier: Modifier = Modifier, updateLabel: String = "Update",
     /** The year whose Spotifried is ready, as a small button by the gear; null for none. */
     recapYear: Int? = null, onRecap: () -> Unit = {},
+    /** Left of the update pill: the Saving button while songs save. */
+    saving: @Composable () -> Unit = {},
     jumpBar: @Composable (collapsed: Boolean) -> Unit,
 ) = androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
     val collapsed = maxWidth < 1060.dp
@@ -83,6 +85,7 @@ fun TopBar(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         PanelButton(panelOn, panelAllowed, onPanel)
         jumpBar(collapsed)
+        saving()
         // a newer version out: a small accent pill by the gear, which downloads and installs it (or opens its page where it can't)
         if (update != null) Tip("Spotifry ${update.version} is out.") {
             Row(
