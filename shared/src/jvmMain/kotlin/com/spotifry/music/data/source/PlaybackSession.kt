@@ -1,9 +1,11 @@
 package com.spotifry.music.data.source
 
 import com.spotifry.music.data.Prefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -24,16 +26,18 @@ class PlaybackSession(
     private val token: suspend () -> String?,
     private val endpoint: String = "https://apiv2.monochrome.st/session",
     private val now: () -> Long = System::currentTimeMillis,
+    /** The check runs here, so it outlives a caller that gives up waiting (a Cloudflare tap can take a while). */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
-    private val lock = Mutex()
+    private var renewing: Deferred<Unit>? = null
     @Volatile private var failedAt = Long.MIN_VALUE / 2
 
     /** The pass to send, or null (none, not enforced, or no check possible). Runs at most one check at a time. */
     suspend fun get(): String? {
-        if (!isFresh() && !paused()) lock.withLock {
-            // another caller may have renewed while this one waited
-            if (!isFresh() && !paused()) renew()
+        val check = synchronized(this) {
+            if (isFresh() || paused()) null else renewing?.takeIf { it.isActive } ?: scope.async { renew() }.also { renewing = it }
         }
+        check?.await()
         return prefs.getString(KEY, null)?.ifEmpty { null }
     }
 
@@ -60,8 +64,8 @@ class PlaybackSession(
                 if (!r.isSuccessful) return@read false
                 val o = JSONObject(r.body!!.string())
                 val s = o.optString("session")
-                // not enforced: an empty pass is kept as long as a real one would be, so nobody asks again at once
-                val expires = if (s.isEmpty()) now() / 1000 + RENEW_MARGIN_S + 600 else o.optLong("expires")
+                // not enforced: an empty pass is kept for hours like a real one, so nobody asks again at once
+                val expires = if (s.isEmpty()) now() / 1000 + NOT_ENFORCED_S else o.optLong("expires")
                 synchronized(this@PlaybackSession) { prefs.edit().putString(KEY, s).putLong(EXPIRES, expires).apply() }
                 true
             }
@@ -72,6 +76,7 @@ class PlaybackSession(
         const val KEY = "session"
         const val EXPIRES = "expires"
         const val RENEW_MARGIN_S = 30 * 60L
+        const val NOT_ENFORCED_S = 3 * 60 * 60L
         const val PAUSE_MS = 15_000L
         const val TOKEN_WAIT_MS = 90_000L
     }

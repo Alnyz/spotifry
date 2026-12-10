@@ -25,7 +25,7 @@ class PlaybackSessionTest {
         if (session != null) it.edit().putString("session", session).putLong("expires", now / 1000 + expiresIn).apply()
     }
     private fun session(server: MockWebServer, prefs: Prefs, token: suspend () -> String?) =
-        PlaybackSession(OkHttpClient(), prefs, token, server.url("/session").toString()) { now }
+        PlaybackSession(OkHttpClient(), prefs, token, server.url("/session").toString(), now = { now })
     private fun reply(session: String, expiresIn: Long = 10_800) =
         MockResponse().setBody("""{"session":"$session","expires":${now / 1000 + expiresIn}}""")
 
@@ -57,6 +57,20 @@ class PlaybackSessionTest {
         delay(200)
         gate.complete("t")
         assertEquals(listOf("new", "new"), listOf(a.await(), b.await()))
+        assertEquals(1, asked)
+        server.shutdown()
+    }
+
+    @Test fun theCheckOutlivesACallerThatGivesUp() = runBlocking {
+        val server = MockWebServer().apply { enqueue(reply("new")); start() }
+        val gate = CompletableDeferred<String?>()
+        var asked = 0
+        val s = session(server, prefs()) { asked++; gate.await() }
+        val first = async { s.get() }
+        delay(200)
+        first.cancel()
+        gate.complete("t")
+        assertEquals("new", s.get())
         assertEquals(1, asked)
         server.shutdown()
     }

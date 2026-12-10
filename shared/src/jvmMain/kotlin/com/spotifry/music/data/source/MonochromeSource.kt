@@ -60,8 +60,14 @@ class MonochromeSource(
         try {
             var pass = session?.get()
             val search = base.toHttpUrl().newBuilder().addPathSegments("search/tracks")
-                .addQueryParameter("q", "${searchTitle(song)} ${song.artist.removeSuffix(" - Topic")}").addQueryParameter("limit", "8").build().withPass(pass)
-            val body = searchOnce(search) ?: searchOnce(search, last = true)!!
+                .addQueryParameter("q", "${searchTitle(song)} ${song.artist.removeSuffix(" - Topic")}").addQueryParameter("limit", "8").build()
+            suspend fun searchWith(p: String?) = searchOnce(search.withPass(p)) ?: searchOnce(search.withPass(p), last = true)!!
+            val body = try { searchWith(pass) } catch (_: Refused) {
+                // the pass was refused: renewed once and asked once more; a second refusal is a plain miss, no pause
+                pass = renewed(pass)
+                try { if (pass == null) null else searchWith(pass) } catch (_: Refused) { null }
+                    ?: return null.also { log("${song.id}: the search was refused, asked again next time") }
+            }
             val results = parseMonochromeResults(body)
             val hit = results.firstOrNull { it.playable && isSameRecording(song, it.title, it.artists, "", it.durationMs / 1000) }
                 ?: return null.also {
@@ -80,9 +86,7 @@ class MonochromeSource(
             var checked = check(pass)
             if (code == 401 && pass != null) {
                 // the pass was refused: renewed once, and the check asked once more with the new one
-                session!!.drop(pass)
-                val fresh = session.get()
-                if (fresh != null && fresh != pass) { pass = fresh; checked = check(pass) }
+                renewed(pass)?.let { pass = it; checked = check(it) }
             }
             val total = checked ?: return null.also {
                 if (code == 429) downUntil = now() + RATE_LIMITED_MS
@@ -101,11 +105,20 @@ class MonochromeSource(
 
     /** One search; a slow or failed answer is null so it is asked once more, except a refusal for asking too often and the [last] try. */
     private suspend fun searchOnce(url: String, last: Boolean = false): String? = try {
-        client.newCall(request(url).build()).read { r -> if (r.isSuccessful) r.body!!.string() else throw IOException("HTTP ${r.code}") }
+        client.newCall(request(url).build()).read { r -> if (r.isSuccessful) r.body!!.string() else throw if (r.code == 401) Refused() else IOException("HTTP ${r.code}") }
     } catch (e: IOException) {
-        if (last || e.message?.contains("429") == true) throw e
+        if (last || e is Refused || e.message?.contains("429") == true) throw e
         log("search failed ($e), asking once more"); null
     }
+
+    /** Forgets the refused [pass] and gives a different one, or null. */
+    private suspend fun renewed(pass: String?): String? {
+        if (pass == null || session == null) return null
+        session.drop(pass)
+        return session.get()?.takeIf { it != pass }
+    }
+
+    private class Refused : IOException("HTTP 401")
 
     private fun HttpUrl.withPass(pass: String?) = (if (pass == null) this else newBuilder().setQueryParameter("s", pass).build()).toString()
 
