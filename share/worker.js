@@ -1,5 +1,6 @@
 const MAX_BODY = 512 * 1024;
 const DAILY_LIMIT = 50;
+const GLOBAL_DAILY_LIMIT = 5000;
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const CORS = { 'access-control-allow-origin': '*' };
 
@@ -20,6 +21,18 @@ export function validate(body) {
 
 export function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+// ipv6 users get a whole /64 each, so one address per request must not dodge the limit
+export function quotaIp(ip) {
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (v4) return v4[1];
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail === undefined ? [] : tail ? tail.split(':') : [];
+  const all = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return all.slice(0, 4).map((x) => parseInt(x || '0', 16).toString(16)).join(':');
 }
 
 export function newCode() {
@@ -45,7 +58,7 @@ export function page(list, code, base, android = false) {
   const count = `${n} song${n === 1 ? '' : 's'}`;
   const title = escapeHtml(`${list.name} · ${count}`);
   const link = `${base}/${code}`;
-  const open = android ? `intent://${new URL(base).host}/${code}#Intent;scheme=https;package=com.spotifry.music;end` : link;
+  const open = android ? `intent://${new URL(base).host}/${code}#Intent;scheme=https;package=com.spotifry.music;S.browser_fallback_url=${encodeURIComponent('https://alnyz.github.io/spotifry/')};end` : link;
   const rows = list.songs
     .map(
       (s) =>
@@ -103,9 +116,11 @@ async function create(request, env) {
 
   const day = new Date().toISOString().slice(0, 10);
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-  const key = `${day}:${await sha256(`${env.IP_SALT}|${day}|${ip}`)}`;
+  const key = `${day}:${await sha256(`${env.IP_SALT}|${day}|${quotaIp(ip)}`)}`;
   const row = await env.DB.prepare('INSERT INTO quota (key, n) VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET n = n + 1 RETURNING n').bind(key).first();
   if (row.n > DAILY_LIMIT) return json({ error: 'daily limit reached' }, 429);
+  const all = await env.DB.prepare('INSERT INTO quota (key, n) VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET n = n + 1 RETURNING n').bind(`${day}:all`).first();
+  if (all.n > GLOBAL_DAILY_LIMIT) return json({ error: 'daily limit reached' }, 429);
 
   for (let i = 0; i < 5; i++) {
     const code = newCode();

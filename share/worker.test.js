@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { validate, escapeHtml, newCode, page } from './worker.js';
+import worker, { validate, escapeHtml, newCode, page, quotaIp } from './worker.js';
 
 const ID = 'abcdefghijk';
 const song = (i = 0, extra = {}) => ({ id: ID, title: 't' + i, artist: 'a' + i, ...extra });
@@ -135,8 +135,9 @@ test('page has og:title and og:image of the first song', () => {
   assert.ok(!html.includes('intent://'));
   assert.ok(html.includes('href="https://x.dev/abcdefg"'));
   const droid = page({ name: 'chill', songs: [song(0)] }, 'abcdefg', 'https://x.dev', true);
-  assert.ok(droid.includes('intent://x.dev/abcdefg#Intent;scheme=https;package=com.spotifry.music;end'));
+  assert.ok(droid.includes('intent://x.dev/abcdefg#Intent;scheme=https;package=com.spotifry.music;'));
   assert.ok(html.includes('https://alnyz.github.io/spotifry/download/'));
+  assert.ok(droid.includes(`;S.browser_fallback_url=${encodeURIComponent('https://alnyz.github.io/spotifry/')};end`));
 });
 
 test('assetlinks.json names the package and the fingerprint', async () => {
@@ -162,7 +163,7 @@ test('quota key does not contain the plain ip hash (salted)', async () => {
   let ka, kb;
   for (const [e, set] of [[a, (k) => (ka = k)], [b, (k) => (kb = k)]]) {
     const orig = e.DB.prepare.bind(e.DB);
-    e.DB.prepare = (sql) => { const p = orig(sql); const bind = p.bind; p.bind = (...x) => { if (sql.includes('quota')) set(x[0]); return bind(...x); }; return p; };
+    e.DB.prepare = (sql) => { const p = orig(sql); const bind = p.bind; p.bind = (...x) => { if (sql.includes('quota') && !x[0].endsWith(':all')) set(x[0]); return bind(...x); }; return p; };
     await post(e, list(1));
   }
   assert.ok(ka && kb && ka !== kb);
@@ -179,4 +180,28 @@ test('chunked upload over 512 KB gets 413 without content-length', async () => {
 test('declared content-length over 512 KB gets 413', async () => {
   const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', headers: { 'content-length': String(512 * 1024 + 1) }, body: '{}' }), env());
   assert.equal(r.status, 413);
+});
+
+test('quotaIp buckets ipv6 by /64 and leaves ipv4 alone', () => {
+  assert.equal(quotaIp('1.2.3.4'), '1.2.3.4');
+  assert.equal(quotaIp('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), quotaIp('2001:0db8:0001:0002::1'));
+  assert.notEqual(quotaIp('2001:db8:1:2::1'), quotaIp('2001:db8:1:3::1'));
+  assert.equal(quotaIp('2001:db8::5'), quotaIp('2001:db8:0:0:9::'));
+  assert.equal(quotaIp('::1'), quotaIp('0:0:0:0:5:5:5:5'));
+  assert.equal(quotaIp('::ffff:1.2.3.4'), '1.2.3.4');
+});
+
+test('one ipv6 /64 shares one daily limit', async () => {
+  const e = env();
+  let last;
+  for (let i = 0; i < 51; i++) last = await post(e, list(1, 'n' + i), `2001:db8:1:2:${i}::1`);
+  assert.equal(last.status, 429);
+});
+
+test('global daily cap of 5000 new lists, dedupe hits do not count', async () => {
+  const e = env();
+  const ip = (i) => `10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`;
+  for (let i = 0; i < 5000; i++) assert.equal((await post(e, list(1, 'g' + i), ip(i))).status, 201);
+  assert.equal((await post(e, list(1, 'g0'), ip(9000))).status, 200); // dedupe, not counted
+  assert.equal((await post(e, list(1, 'over'), ip(9001))).status, 429);
 });
