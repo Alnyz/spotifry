@@ -13,10 +13,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** About how much room the songs take, in MB, rounded to ten (never under ten). Lossless is about 7.5 MB a minute, normal about 1.1. */
+/** About how much room the songs take, in MB, rounded to ten (never under ten). Lossless is about 7.5 MB a minute, normal about 1.2. */
 fun estimateMb(songs: List<Song>, lossless: Boolean): Int {
     val minutes = songs.sumOf { it.durationSec } / 60.0
-    val mb = minutes * (if (lossless) 7.5 else 1.1)
+    val mb = minutes * (if (lossless) 7.5 else 1.2)
     return (Math.round(mb / 10.0) * 10).toInt().coerceAtLeast(10)
 }
 
@@ -41,12 +41,12 @@ suspend fun exportSong(context: Context, songs: SongDao, song: Song): String? = 
 
 /**
  * Saves (and optionally copies to the Music folder) many songs at once. [save] returns when a save ends,
- * [isSaved] tells if it ended saved, [exporter] copies one saved song (null = failed).
+ * [savedAfterWait] waits until the song's save (maybe started by someone else) ends, then tells if it ended saved, [exporter] copies one saved song (null = failed).
  */
 class BulkSave(
     private val scope: CoroutineScope,
     private val save: suspend (Song, Boolean) -> Unit,
-    private val isSaved: (String) -> Boolean,
+    private val savedAfterWait: suspend (String) -> Boolean,
     private val exporter: suspend (Song) -> String?,
 ) {
     private val _exportDone = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -59,7 +59,7 @@ class BulkSave(
         val m = p.alreadySaved
         val saved = songs.filter { !it.isLocal && it.id in savedIds }
         scope.launch {
-            val jobs = p.toSave.map { s -> async { save(s, normalQuality); if (export && isSaved(s.id)) s else null } }
+            val jobs = p.toSave.map { s -> async { save(s, normalQuality); if (export && savedAfterWait(s.id)) s else null } }
             if (!export) return@launch
             val ready = saved + jobs.awaitAll().filterNotNull()
             // one at a time: each copy reads and writes a whole file

@@ -13,10 +13,11 @@ import java.util.concurrent.CopyOnWriteArrayList
 class BulkSaveTest {
     private fun song(id: String, sec: Long = 60) = Song(id, "t$id", "a", sec, null)
     private val saves = CopyOnWriteArrayList<String>()
+    private val waited = CopyOnWriteArrayList<String>()
     private val exports = CopyOnWriteArrayList<String>()
     private fun bulk() = BulkSave(
         CoroutineScope(Job() + Dispatchers.Default),
-        { s, _ -> saves.add(s.id) }, { true }, { exports.add(it.id); "Copied" },
+        { s, _ -> saves.add(s.id) }, { waited.add(it); true }, { exports.add(it.id); "Copied" },
     )
 
     @Test fun estimateRoundsToTenMb() {
@@ -45,5 +46,12 @@ class BulkSaveTest {
     @Test fun summaryMessage() {
         val msg = bulk().start(listOf(song("1"), song("2"), song("3")), setOf("3"), export = false, normalQuality = false)
         assertEquals("Saving 2 songs. 1 was already saved.", msg)
+    }
+
+    @Test fun exportWaitsForTheSaveToEnd() {
+        exports.clear()
+        bulk().start(listOf(song("x")), emptySet(), export = true, normalQuality = false)
+        runBlocking { withTimeout(5000) { while (exports.isEmpty()) kotlinx.coroutines.delay(10) } }
+        assertEquals(listOf("x"), waited.toList())
     }
 }
