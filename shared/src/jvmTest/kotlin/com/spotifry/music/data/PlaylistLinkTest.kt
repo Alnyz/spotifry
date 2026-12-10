@@ -3,6 +3,8 @@ package com.spotifry.music.data
 import com.spotifry.music.data.source.Song
 import java.io.IOException
 import java.net.InetAddress
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -11,7 +13,6 @@ import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -57,7 +58,7 @@ class PlaylistLinkTest {
             PlaylistLink.make(client, "c", listOf(song("aaaaaaaaaaa")), base)
             fail()
         } catch (e: IOException) {
-            assertTrue(true)
+            assertEquals("The share server answered 500.", e.message)
         }
     }
 
@@ -75,6 +76,14 @@ class PlaylistLinkTest {
         assertNull(PlaylistLink.open(client, "x7Kq2ab", base))
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
         assertNull(PlaylistLink.open(client, "x7Kq2ab", base))
+    }
+
+    @Test fun openKeepsCancellation() = runBlocking {
+        server.enqueue(MockResponse().setBody("{}").setBodyDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+        val job = async(kotlinx.coroutines.Dispatchers.IO) { PlaylistLink.open(client, "x7Kq2ab", base) }
+        server.takeRequest()
+        job.cancel()
+        try { job.await(); fail() } catch (_: CancellationException) { }
     }
 
     @Test fun codeInFindsTheCodeInsideAMessage() {

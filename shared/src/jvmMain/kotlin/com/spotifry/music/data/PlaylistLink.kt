@@ -3,6 +3,7 @@ package com.spotifry.music.data
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.data.source.isLocal
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -59,6 +60,7 @@ object PlaylistLink {
                 ShareText.Shared(json["name"]!!.jsonPrimitive.content, songs, 0)
             }
         }
+    } catch (e: CancellationException) { throw e
     } catch (e: Exception) { null } // any failure (network, bad body) reads as "no such playlist"
 
     fun message(name: String, count: Int, made: Made) = buildString {
