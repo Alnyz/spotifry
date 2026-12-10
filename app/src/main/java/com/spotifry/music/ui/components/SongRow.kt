@@ -65,7 +65,7 @@ fun SongRow(
     val mark = MaterialTheme.colorScheme.primary.copy(alpha = .22f)
     val now = LocalNowPlaying.current
     val current = now != null && now.id == song.id
-    Column(modifier.fillMaxWidth().clickable(onClick = if (current) now!!.open else onClick)) {
+    Column(modifier.fillMaxWidth().clickable(onClick = if (current && selected == null) now!!.open else onClick)) {
         Row(
             Modifier.fillMaxWidth().defaultMinSize(minHeight = 70.dp).padding(vertical = 9.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,

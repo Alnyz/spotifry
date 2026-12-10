@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNode
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import com.spotifry.music.data.DownloadState
@@ -48,5 +49,17 @@ class SongRowSelectTest {
     @Test fun waitingShowsWaiting() {
         compose.setContent { SongRow(song, saved = false, onClick = {}, onMore = {}, saving = DownloadState.Waiting) }
         compose.onNodeWithText("Waiting").assertExists()
+    }
+
+    @Test fun tappingThePlayingRowInSelectModeCallsOnClickNotOpen() {
+        var clicks = 0; var opens = 0
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalNowPlaying provides NowPlayingMark("a", true) { opens++ }) {
+                SongRow(song, saved = false, onClick = { clicks++ }, onMore = null, selected = false)
+            }
+        }
+        compose.onNodeWithText("Night Ferry").performClick()
+        org.junit.Assert.assertEquals(1, clicks)
+        org.junit.Assert.assertEquals(0, opens)
     }
 }
