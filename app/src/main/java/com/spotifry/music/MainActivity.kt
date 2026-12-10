@@ -572,13 +572,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                 if (!target.song.isLocal) add(if (isSaved) MenuAction("Remove from saved", Icons.Trash) { savedVm.remove(target.song.id) } else MenuAction("Save on this phone", Icons.Download) { savedVm.save(target.song) })
                 // copies a saved song out to the Music folder; a song already there is left alone, not copied twice
                 suspend fun copyOut(song: com.spotifry.music.data.source.Song) {
-                    val where = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        c.db.songs().get(song.id)?.filePath?.let {
-                            if (com.spotifry.music.data.isExported(appContext, it, song.title, song.artist)) "Already in your Music folder"
-                            else com.spotifry.music.data.exportToMusic(appContext, it, song.title, song.artist)?.let { f -> "Copied to $f" }
-                        }
-                    }
-                    snackbar.showSnackbar(where ?: "Couldn't copy ${song.title}")
+                    snackbar.showSnackbar(com.spotifry.music.data.exportSong(appContext, c.db.songs(), song) ?: "Couldn't copy ${song.title}")
                 }
                 if (isSaved && !target.song.isLocal && com.spotifry.music.data.canExport) add(MenuAction("Export to Music folder", Icons.Download) { scope.launch { copyOut(target.song) } })
                 // both steps at once: saved first, and when the file has arrived it is copied
