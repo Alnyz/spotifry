@@ -92,7 +92,9 @@ private val loaded = object : LinkedHashMap<Any, Any?>(16, .75f, true) {
 @androidx.compose.runtime.Composable
 fun <T> rememberLoaded(key: Any, retry: Int = 0, load: suspend () -> T): Result<T>? =
     androidx.compose.runtime.produceState(synchronized(loaded) { loaded[key] } as Result<T>?, key, retry) {
-        if (value?.isSuccess == true) return@produceState
+        // look up the new key, not value: after a key change value still holds the old key's result
+        val kept = synchronized(loaded) { loaded[key] } as Result<T>?
+        if (kept?.isSuccess == true) { value = kept; return@produceState }
         value = null
         value = runCatching { load() }.also { r -> if (r.isSuccess) synchronized(loaded) { loaded[key] = r } }
     }.value

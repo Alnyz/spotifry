@@ -106,6 +106,17 @@ class ShellTest {
         } finally { searchType = com.spotifry.music.data.source.SearchType.SONGS }
     }
 
+    /** Clicking the Albums chip after a song search shows albums, not the songs again. */
+    @Test fun searchChipSwitchesKind() = runDesktopComposeUiTest(1280, 800) {
+        try {
+            setContent { SpotifryTheme { App(services(), startOn = Route.Search, initialQuery = "kala") } }
+            mainClock.advanceTimeBy(2_000); waitForIdle()
+            onNodeWithText("Albums").performClick()
+            mainClock.advanceTimeBy(2_000); waitForIdle()
+            onNodeWithText("Album 1").assertExists()
+        } finally { searchType = com.spotifry.music.data.source.SearchType.SONGS }
+    }
+
     @Test fun searchStartsWithRadio() = window(1280, Route.Search) {
         val radio = onNodeWithTag("tile:Radio").fetchSemanticsNode().positionInRoot
         val first = onNodeWithText(MOODS.first().name).fetchSemanticsNode().positionInRoot
