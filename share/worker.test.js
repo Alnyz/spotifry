@@ -1,0 +1,151 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { validate, escapeHtml, newCode, page } from './worker.js';
+
+const ID = 'abcdefghijk';
+const song = (i = 0, extra = {}) => ({ id: ID, title: 't' + i, artist: 'a' + i, ...extra });
+const list = (n = 1, name = 'chill') => ({ name, songs: Array.from({ length: n }, (_, i) => song(i)) });
+
+function fakeDb() {
+  const lists = new Map(); // code -> row
+  const quota = new Map();
+  return {
+    lists,
+    prepare(sql) {
+      const verb = sql.trim().split(/\s+/)[0].toUpperCase();
+      return {
+        bind(...a) {
+          return {
+            async first() {
+              if (verb === 'INSERT' && sql.includes('quota')) {
+                const n = (quota.get(a[0]) ?? 0) + 1;
+                quota.set(a[0], n);
+                return { n };
+              }
+              if (verb === 'SELECT' && sql.includes('hash')) {
+                const r = [...lists.values()].find((x) => x.hash === a[0]);
+                return r ? { code: r.code } : null;
+              }
+              if (verb === 'SELECT') return lists.get(a[0]) ?? null;
+              throw new Error('unhandled ' + sql);
+            },
+            async run() {
+              if (verb === 'INSERT' && sql.includes('lists')) {
+                const [code, hash, body, created] = a;
+                if (lists.has(code) || [...lists.values()].some((x) => x.hash === hash)) throw new Error('UNIQUE');
+                lists.set(code, { code, hash, body, created });
+                return {};
+              }
+              throw new Error('unhandled ' + sql);
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+const env = () => ({ DB: fakeDb(), ANDROID_CERT_SHA256: 'AA:BB' });
+const post = (e, body, ip = '1.1.1.1', raw) =>
+  worker.fetch(
+    new Request('https://x.dev/api/lists', {
+      method: 'POST',
+      headers: { 'CF-Connecting-IP': ip },
+      body: raw ?? JSON.stringify(body),
+    }),
+    e,
+  );
+const get = (e, path) => worker.fetch(new Request('https://x.dev' + path), e);
+
+test('validate rejects bad lists', () => {
+  assert.equal(typeof validate(list(0)), 'string');
+  assert.equal(typeof validate(list(2001)), 'string');
+  assert.equal(typeof validate({ name: 'x', songs: [song(0, { id: 'short12345' })] }), 'string');
+  assert.equal(typeof validate(list(1, 'x'.repeat(101))), 'string');
+  assert.equal(typeof validate({ name: 'x', songs: [song(0, { title: 't'.repeat(201) })] }), 'string');
+  assert.equal(typeof validate({ name: 'x', songs: [song(0, { artist: 'a'.repeat(201) })] }), 'string');
+  assert.equal(typeof validate({ name: '   ', songs: [song()] }), 'string');
+  assert.equal(typeof validate(null), 'string');
+});
+
+test('validate trims the name and keeps title/artist', () => {
+  const v = validate({ name: '  chill  ', songs: [{ id: ID, title: 'T', artist: 'A', junk: 1 }] });
+  assert.deepEqual(v, { name: 'chill', songs: [{ id: ID, title: 'T', artist: 'A' }] });
+});
+
+test('POST then GET round-trips name and songs', async () => {
+  const e = env();
+  const r = await post(e, list(3));
+  assert.equal(r.status, 201);
+  const { code } = await r.json();
+  const g = await get(e, '/api/lists/' + code);
+  assert.equal(g.status, 200);
+  assert.equal(g.headers.get('access-control-allow-origin'), '*');
+  assert.deepEqual(await g.json(), list(3));
+});
+
+test('POST the same list twice gives the same code and 200 the second time', async () => {
+  const e = env();
+  const a = await post(e, list(2));
+  const b = await post(e, list(2));
+  assert.equal(a.status, 201);
+  assert.equal(b.status, 200);
+  assert.equal((await a.json()).code, (await b.json()).code);
+});
+
+test('the 51st new list from one IP gets 429, re-posting an existing one does not', async () => {
+  const e = env();
+  for (let i = 0; i < 50; i++) assert.equal((await post(e, list(1, 'n' + i))).status, 201);
+  assert.equal((await post(e, list(1, 'n0'))).status, 200);
+  assert.equal((await post(e, list(1, 'new'))).status, 429);
+  assert.equal((await post(e, list(1, 'new'), '2.2.2.2')).status, 201);
+});
+
+test('body over 512 KB gets 413', async () => {
+  const r = await post(env(), null, '1.1.1.1', 'x'.repeat(512 * 1024 + 1));
+  assert.equal(r.status, 413);
+});
+
+test('bad json gets 400', async () => {
+  const r = await post(env(), null, '1.1.1.1', '{nope');
+  assert.equal(r.status, 400);
+  assert.ok((await r.json()).error);
+});
+
+test('GET unknown code: api 404, page 404', async () => {
+  const e = env();
+  assert.equal((await get(e, '/api/lists/abcdefg')).status, 404);
+  const p = await get(e, '/abcdefg');
+  assert.equal(p.status, 404);
+  assert.match(p.headers.get('content-type'), /html/);
+});
+
+test('page escapes <script> in name and title, in body and og:title', () => {
+  const html = page({ name: '<script>alert(1)</script>', songs: [{ id: ID, title: '<script>x</script>', artist: '"a"' }] }, 'abcdefg', 'https://x.dev');
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.match(html, /<meta property="og:title" content="[^"]*&lt;script&gt;/);
+  assert.equal(escapeHtml(`<&>"'`), '&lt;&amp;&gt;&quot;&#39;');
+});
+
+test('page has og:title and og:image of the first song', () => {
+  const html = page({ name: 'chill', songs: [song(0), song(1)] }, 'abcdefg', 'https://x.dev');
+  assert.ok(html.includes('<meta property="og:title" content="chill · 2 songs">'));
+  assert.ok(html.includes(`<meta property="og:image" content="https://i.ytimg.com/vi/${ID}/hqdefault.jpg">`));
+  assert.ok(!html.includes('intent://'));
+  assert.ok(html.includes('href="https://x.dev/abcdefg"'));
+  const droid = page({ name: 'chill', songs: [song(0)] }, 'abcdefg', 'https://x.dev', true);
+  assert.ok(droid.includes('intent://x.dev/abcdefg#Intent;scheme=https;package=com.spotifry.music;end'));
+  assert.ok(html.includes('https://alnyz.github.io/spotifry/download/'));
+});
+
+test('assetlinks.json names the package and the fingerprint', async () => {
+  const r = await get(env(), '/.well-known/assetlinks.json');
+  const j = await r.json();
+  assert.equal(j[0].target.package_name, 'com.spotifry.music');
+  assert.deepEqual(j[0].target.sha256_cert_fingerprints, ['AA:BB']);
+});
+
+test('newCode is 7 chars of [0-9a-zA-Z]', () => {
+  for (let i = 0; i < 100; i++) assert.match(newCode(), /^[0-9a-zA-Z]{7}$/);
+});
