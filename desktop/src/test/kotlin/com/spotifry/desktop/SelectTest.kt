@@ -89,4 +89,43 @@ class SelectTest {
         onNodeWithText("Select songs").assertExists()
         lib.db.close(); dir.deleteRecursively()
     }
+
+    private fun inApp(test: ComposeUiTest.(Services) -> Unit) = runDesktopComposeUiTest(1280, 900) {
+        val dir = java.nio.file.Files.createTempDirectory("spotifry-esc").toFile()
+        val lib = Library.open(dir, okhttp3.OkHttpClient(), com.spotifry.music.data.StreamResolver(source))
+        lib.settings.markFirstLaunchSeen()
+        val services = Services(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO), source, lib, player, setVolume = {})
+        val id = kotlinx.coroutines.runBlocking {
+            val pid = lib.db.playlists().create("Mine")
+            listOf("One", "Two").forEachIndexed { n, t -> lib.db.songs().upsert(Song("s$n", t, "Band", 100, null).toEntity()); lib.db.playlists().addSong(pid, "s$n") }
+            pid
+        }
+        setContent { SpotifryTheme { App(services, startOn = Route.Playlist(id)) } }
+        mainClock.advanceTimeBy(1_000); waitForIdle()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Two").fetchSemanticsNodes().isNotEmpty() }
+        test(services)
+        lib.db.close(); dir.deleteRecursively()
+    }
+
+    @Test fun escLeavesPickingThroughTheApp() = inApp {
+        onNodeWithText("Select songs").performClick(); waitForIdle()
+        onNodeWithText("Two").performClick(); waitForIdle()
+        onNodeWithText("1 selected").assertExists()
+        onNodeWithTag("app").performKeyInput { pressKey(Key.Escape) }
+        mainClock.advanceTimeBy(500); waitForIdle()
+        onNodeWithText("1 selected").assertDoesNotExist()
+        onNodeWithText("Select songs").assertExists()
+    }
+
+    @Test fun escWithTheLosslessDialogOpenKeepsThePicks() = inApp { services ->
+        onNodeWithText("Select songs").performClick(); waitForIdle()
+        onNodeWithText("Two").performClick(); waitForIdle()
+        services.losslessAsk = LosslessAsk(listOf(Song("s1", "Two", "Band", 100, null)), false, listOf(Song("s1", "Two", "Band", 100, null)))
+        waitForIdle()
+        onNodeWithText("Lossless is on").assertExists()
+        onNodeWithText("Lossless is on").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithText("Lossless is on").assertDoesNotExist()
+        onNodeWithText("1 selected").assertExists()
+    }
 }
