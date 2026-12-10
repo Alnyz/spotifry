@@ -220,8 +220,9 @@ class DownloadRepositoryTest {
         val list = songsNamed(4)
         repeat(4) { server.enqueue(slowBody()) }
         val saves = list.map { s -> launch(Dispatchers.Default) { repo.save(s) } }
-        val last = list.last()
-        until { server.requestCount >= 3 && repo.state(last.id).value == DownloadState.Waiting }
+        // the four start in any order, so cancel whichever one is left in line
+        until { server.requestCount >= 3 && list.any { repo.state(it.id).value == DownloadState.Waiting } }
+        val last = list.first { repo.state(it.id).value == DownloadState.Waiting }
         repo.cancel(last.id)
         withTimeout(10_000) { saves.forEach { it.join() } }
         assertEquals(3, server.requestCount)

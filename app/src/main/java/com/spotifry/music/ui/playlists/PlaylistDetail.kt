@@ -187,13 +187,14 @@ fun PlaylistDetailScreen(
             coverSongs = covers[id] ?: list.orEmpty().take(4), coverPath = coverPath, onEdit = { pencil = true },
             look = look, logo = logoFile,
             picked = picked, onPicked = { picked = it }, actions = actions,
-        ) {
-            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp)) {
-                if (!list.isNullOrEmpty()) BulkMenuItems(list.map { it.toSong() }, list.filter { it.isSaved }.map { it.id }.toSet(), actions, { menu = false }) { query = ""; picked = emptySet() }
-                DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Share, null) }, enabled = !list.isNullOrEmpty(), onClick = { menu = false; onShare(name, list.orEmpty().map { it.toSong() }) })
-                DropdownMenuItem(text = { Text("Delete playlist") }, leadingIcon = { Icon(Icons.Trash, null) }, onClick = { menu = false; deleting = true })
-            }
-        }
+            menuHost = {
+                DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp)) {
+                    if (!list.isNullOrEmpty()) BulkMenuItems(list.map { it.toSong() }, list.filter { it.isSaved }.map { it.id }.toSet(), actions, { menu = false }) { query = ""; picked = emptySet() }
+                    DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Share, null) }, enabled = !list.isNullOrEmpty(), onClick = { menu = false; onShare(name, list.orEmpty().map { it.toSong() }) })
+                    DropdownMenuItem(text = { Text("Delete playlist") }, leadingIcon = { Icon(Icons.Trash, null) }, onClick = { menu = false; deleting = true })
+                }
+            },
+        )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = (bottomInset - com.spotifry.music.ui.FadeBarSpec.FADE).coerceAtLeast(0.dp) + 8.dp))
         if (picking) SongCoverPicker(songs.orEmpty(), { s ->
             scope.launch {
