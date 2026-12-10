@@ -20,7 +20,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Short playlist links: a playlist is stored on the share server and sent as one link with a 7-character code. */
 object PlaylistLink {
-    const val BASE = "https://spotifry.alnyz.workers.dev"
+    const val BASE = "https://spotifry.alnyz-co.workers.dev"
 
     /** [left] is how many phone files were left out of the link. */
     data class Made(val link: String, val left: Int)

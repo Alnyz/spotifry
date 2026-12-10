@@ -97,8 +97,8 @@ class PlaylistLinkTest {
         val host = PlaylistLink.BASE
         assertEquals("x7Kq2ab", PlaylistLink.codeIn("chill · 450 songs\n$host/x7Kq2ab"))
         assertEquals("x7Kq2ab", PlaylistLink.codeIn("look $host/x7Kq2ab/ ok"))
-        assertEquals("x7Kq2ab", PlaylistLink.codeIn("http://spotifry.alnyz.workers.dev/x7Kq2ab"))
-        assertEquals("x7Kq2ab", PlaylistLink.codeIn("spotifry.alnyz.workers.dev/x7Kq2ab"))
+        assertEquals("x7Kq2ab", PlaylistLink.codeIn("http://spotifry.alnyz-co.workers.dev/x7Kq2ab"))
+        assertEquals("x7Kq2ab", PlaylistLink.codeIn("spotifry.alnyz-co.workers.dev/x7Kq2ab"))
     }
 
     @Test fun codeInIgnoresOtherLinks() {
