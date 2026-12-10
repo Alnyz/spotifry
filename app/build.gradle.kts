@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.core.ktx)
+    implementation(libs.androidx.webkit)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     implementation(libs.work.runtime)

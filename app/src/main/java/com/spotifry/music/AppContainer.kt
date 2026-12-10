@@ -48,9 +48,16 @@ class AppContainer(private val context: Context) {
     val trims = com.spotifry.music.player.Trims(context.getSharedPreferences("trims", Context.MODE_PRIVATE))
     /** Talking skipped at the start and end of music videos, when the user's own trim doesn't say otherwise. */
     val smartTrims = com.spotifry.music.player.SmartTrims(context.getSharedPreferences("smart_trims", Context.MODE_PRIVATE), client)
+    /** The lossless server's check, run hidden by LosslessCheckHost while the app is on screen. */
+    val losslessCheck = com.spotifry.music.player.LosslessCheck()
+    // its own file: "app" goes into backups, and a pass must not
+    val playbackSession = com.spotifry.music.data.source.PlaybackSession(
+        client, context.getSharedPreferences("lossless_session", Context.MODE_PRIVATE).asPrefs(), losslessCheck::token,
+    )
     private val choosing = com.spotifry.music.data.source.ChoosingSource(
         NewPipeSource(), com.spotifry.music.data.source.JioSaavnSource(client)::find, { settings.jioSaavn.value },
-        com.spotifry.music.data.source.MonochromeSource(client, log = { android.util.Log.i("lossless", it) })::find, { settings.monochrome.value },
+        com.spotifry.music.data.source.MonochromeSource(client, log = { android.util.Log.i("lossless", it) }, session = playbackSession)::find, { settings.monochrome.value },
+        losslessReady = { if (settings.monochrome.value) playbackSession.get() },
     )
     val source: MusicSource = choosing
     private val apiUserAgent = "Spotifry/${BuildConfig.VERSION_NAME} (https://github.com/Alnyz/spotifry)"

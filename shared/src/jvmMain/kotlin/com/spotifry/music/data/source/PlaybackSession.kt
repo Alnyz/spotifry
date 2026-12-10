@@ -49,7 +49,10 @@ class PlaybackSession(
         if (prefs.getString(KEY, null) == session) prefs.edit().remove(KEY).remove(EXPIRES).apply()
     }
 
-    private fun paused() = now() - failedAt < PAUSE_MS
+    /** The person asked to try again: lift the pause after a failed check. */
+    fun retry() { failedAt = Long.MIN_VALUE / 2 }
+
+    private fun paused() =now() - failedAt < PAUSE_MS
 
     private suspend fun renew() {
         val t = withTimeoutOrNull(TOKEN_WAIT_MS) { token() }
