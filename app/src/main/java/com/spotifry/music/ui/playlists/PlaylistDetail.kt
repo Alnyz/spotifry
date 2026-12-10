@@ -64,7 +64,17 @@ import com.spotifry.music.ui.components.PlayButtons
 import com.spotifry.music.ui.components.ScreenHeader
 import com.spotifry.music.ui.components.SongRow
 import com.spotifry.music.ui.components.countsLabel
+import com.spotifry.music.ui.home.BulkMenuItems
+import com.spotifry.music.ui.home.PageActions
+import com.spotifry.music.ui.home.SELECT_BAR_ROOM
 import com.spotifry.music.ui.home.SearchField
+import com.spotifry.music.ui.home.SelectActions
+import com.spotifry.music.ui.home.SelectMode
+import com.spotifry.music.ui.home.toggled
+import com.spotifry.music.ui.components.SelectTopBar
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -103,7 +113,11 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
-fun PlaylistDetailScreen(vm: PlaylistsViewModel, id: Long, onBack: () -> Unit, onMore: (Song, Long) -> Unit, bottomInset: Dp, modifier: Modifier = Modifier, onShare: (String, List<Song>) -> Unit = { _, _ -> }) {
+fun PlaylistDetailScreen(
+    vm: PlaylistsViewModel, id: Long, onBack: () -> Unit, onMore: (Song, Long) -> Unit, bottomInset: Dp, modifier: Modifier = Modifier, onShare: (String, List<Song>) -> Unit = { _, _ -> },
+    /** Save all, export and select mode, as on album pages. */
+    actions: PageActions = PageActions(),
+) {
     val all by vm.playlists.collectAsStateWithLifecycle()
     val playlist = all.firstOrNull { it.id == id }
     val covers by vm.covers.collectAsStateWithLifecycle()
@@ -114,6 +128,8 @@ fun PlaylistDetailScreen(vm: PlaylistsViewModel, id: Long, onBack: () -> Unit, o
     var query by remember(id) { mutableStateOf("") }
     var editing by remember(id) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    // the ticked song ids; null = not picking
+    var picked by rememberSaveable(id) { mutableStateOf<Set<String>?>(null) }
     var pencil by remember { mutableStateOf(false) }
     var coverSheet by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -171,10 +187,12 @@ fun PlaylistDetailScreen(vm: PlaylistsViewModel, id: Long, onBack: () -> Unit, o
             bottomInset = bottomInset, subtitle = playlist?.let(::countsLabel), loading = list == null,
             coverSongs = covers[id] ?: list.orEmpty().take(4), coverPath = coverPath, onEdit = { pencil = true },
             look = look, logo = logoFile,
+            picked = picked, onPicked = { picked = it }, actions = actions,
         ) {
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem(text = { Text("Share") }, enabled = !list.isNullOrEmpty(), onClick = { menu = false; onShare(name, list.orEmpty().map { it.toSong() }) })
-                DropdownMenuItem(text = { Text("Delete playlist") }, onClick = { menu = false; deleting = true })
+            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp)) {
+                if (!list.isNullOrEmpty()) BulkMenuItems(list.map { it.toSong() }, list.filter { it.isSaved }.map { it.id }.toSet(), actions, { menu = false }) { query = ""; picked = emptySet() }
+                DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Share, null) }, enabled = !list.isNullOrEmpty(), onClick = { menu = false; onShare(name, list.orEmpty().map { it.toSong() }) })
+                DropdownMenuItem(text = { Text("Delete playlist") }, leadingIcon = { Icon(Icons.Trash, null) }, onClick = { menu = false; deleting = true })
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = (bottomInset - com.spotifry.music.ui.FadeBarSpec.FADE).coerceAtLeast(0.dp) + 8.dp))
@@ -255,7 +273,7 @@ internal fun averageTint(covers: List<Bitmap>): Color? {
 
 /** The cover over the top of the screen with the name on it, its colour fading down into the page. */
 @Composable
-private fun PlaylistHero(name: String, subtitle: String?, coverSongs: List<SongEntity>, coverPath: String?, tint: Color?, onBack: () -> Unit, onMenu: () -> Unit, menuHost: @Composable () -> Unit, look: com.spotifry.music.data.NameLook, logo: java.io.File?) {
+private fun PlaylistHero(name: String, subtitle: String?, coverSongs: List<SongEntity>, coverPath: String?, tint: Color?, onBack: () -> Unit, onMenu: () -> Unit, menuHost: @Composable () -> Unit, look: com.spotifry.music.data.NameLook, logo: java.io.File?, buttons: Boolean = true) {
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val heroH = LocalConfiguration.current.screenHeightDp.dp * .55f
@@ -266,7 +284,7 @@ private fun PlaylistHero(name: String, subtitle: String?, coverSongs: List<SongE
     Box(Modifier.fillMaxWidth().height(heroH)) {
         CoverMosaic(coverSongs, Modifier.matchParentSize(), custom = coverPath)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(colorStops = arrayOf(0f to Color.Black.copy(alpha = .45f), .2f to Color.Transparent, .55f to Color.Transparent, .68f to toned.copy(alpha = .25f), .8f to toned.copy(alpha = .6f), .92f to toned.copy(alpha = .88f), 1f to toned))))
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = statusH + 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        if (buttons) Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = statusH + 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             val pill = Color.Black.copy(alpha = .45f)
             RoundButton(onBack, true, 48.dp, pill) { Icon(Icons.Back, "Back", Modifier.size(22.dp)) }
             Box {
@@ -298,6 +316,8 @@ fun PlaylistDetailContent(
     onShuffle: (List<Song>) -> Unit = {}, coverSongs: List<SongEntity> = songs.take(4), coverPath: String? = null, onEdit: () -> Unit = {},
     look: com.spotifry.music.data.NameLook = com.spotifry.music.data.NameLook(), logo: java.io.File? = null,
     menuHost: @Composable () -> Unit = {},
+    /** The ticked song ids in select mode; null = not picking. */
+    picked: Set<String>? = null, onPicked: (Set<String>?) -> Unit = {}, actions: PageActions = PageActions(),
 ) {
     val scheme = MaterialTheme.colorScheme
     val all = remember(songs) { songs.map { it.toSong() } }
@@ -306,42 +326,56 @@ fun PlaylistDetailContent(
     val tint = rememberCoverTint(coverSongs, coverPath)
     val toned = fadeColor(tint, scheme.background, scheme.surfaceContainerHigh)
     val ready = songs.isNotEmpty()
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 16.dp)) {
-        item { PlaylistHero(name, subtitle, coverSongs, coverPath, tint, onBack, onMenu, menuHost, look, logo) }
-        item {
-            val glass = scheme.onBackground.copy(alpha = .1f)
-            Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(toned, scheme.background))).padding(top = 6.dp, bottom = 22.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                val ink = scheme.onBackground
-                RoundButton({ onShuffle(all) }, ready, 52.dp, glass, ink) { Icon(Icons.Shuffle, "Shuffle", Modifier.size(23.dp)) }
-                RoundButton({ onPlay(all, 0) }, ready, 88.dp, ink, scheme.background) { Icon(Icons.Play, "Play", Modifier.size(38.dp)) }
-                RoundButton(onEdit, true, 52.dp, glass, ink) { Icon(Icons.Edit, "Rename or change cover", Modifier.size(23.dp)) }
-            }
-            if (songs.size > 1 || searching) Row(Modifier.padding(start = 20.dp, end = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                SearchField(query, onQuery, {}, Modifier.weight(1f), hint = "Search in $name")
-                if (!searching) OrderButton(order, onOrder, onEditOrder, onMixUp)
-            }
-            if (searching) Text(
-                "${shown.size} of ${songs.size} songs", Modifier.padding(start = 20.dp, top = 10.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-        if (loading) item {
-            // the search box and order button, then rows, as they'll be with songs in the list
-            LoadingShapes(Modifier.padding(start = 20.dp, end = 8.dp)) {
-                Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    LoadingBox(Modifier.weight(1f).height(52.dp), CircleShape)
-                    LoadingBox(Modifier.size(48.dp), CircleShape)
+    SelectMode(picked != null, actions.onSelecting) { onPicked(null) }
+    // read at tap time: a row that didn't change keeps its first tap handler
+    val pickedNow by rememberUpdatedState(picked)
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (picked != null) SELECT_BAR_ROOM else bottomInset + 16.dp)) {
+            item { PlaylistHero(name, subtitle, coverSongs, coverPath, tint, onBack, onMenu, menuHost, look, logo, buttons = picked == null) }
+            // Play, Shuffle, search and order hide while picking
+            if (picked == null) item {
+                val glass = scheme.onBackground.copy(alpha = .1f)
+                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(toned, scheme.background))).padding(top = 6.dp, bottom = 22.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    val ink = scheme.onBackground
+                    RoundButton({ onShuffle(all) }, ready, 52.dp, glass, ink) { Icon(Icons.Shuffle, "Shuffle", Modifier.size(23.dp)) }
+                    RoundButton({ onPlay(all, 0) }, ready, 88.dp, ink, scheme.background) { Icon(Icons.Play, "Play", Modifier.size(38.dp)) }
+                    RoundButton(onEdit, true, 52.dp, glass, ink) { Icon(Icons.Edit, "Rename or change cover", Modifier.size(23.dp)) }
                 }
-                repeat(5) { LoadingRow() }
+                if (songs.size > 1 || searching) Row(Modifier.padding(start = 20.dp, end = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    SearchField(query, onQuery, {}, Modifier.weight(1f), hint = "Search in $name")
+                    if (!searching) OrderButton(order, onOrder, onEditOrder, onMixUp)
+                }
+                if (searching) Text(
+                    "${shown.size} of ${songs.size} songs", Modifier.padding(start = 20.dp, top = 10.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            if (loading) item {
+                // the search box and order button, then rows, as they'll be with songs in the list
+                LoadingShapes(Modifier.padding(start = 20.dp, end = 8.dp)) {
+                    Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        LoadingBox(Modifier.weight(1f).height(52.dp), CircleShape)
+                        LoadingBox(Modifier.size(48.dp), CircleShape)
+                    }
+                    repeat(5) { LoadingRow() }
+                }
+            }
+            else if (songs.isEmpty()) item { EmptyState("No songs yet", "Add songs from search or from any song\u2019s menu") }
+            // a found song plays from its place in the whole playlist, so the rest follows after it
+            items(shown.size, key = { songs[shown[it]].id }) { k ->
+                val i = shown[k]
+                val s = songs[i]
+                SongRow(
+                    all[i], s.isSaved, { val now = pickedNow; if (now != null) onPicked(now.toggled(s.id)) else onPlay(all, i) }, { onMore(all[i]) }, Modifier.padding(start = 20.dp, end = 8.dp),
+                    localCover = s.thumbPath, highlight = query.takeIf { searching },
+                    selected = picked?.let { s.id in it }, saving = actions.saving(s.id)?.collectAsStateWithLifecycle()?.value,
+                )
             }
         }
-        else if (songs.isEmpty()) item { EmptyState("No songs yet", "Add songs from search or from any song\u2019s menu") }
-        // a found song plays from its place in the whole playlist, so the rest follows after it
-        items(shown.size, key = { songs[shown[it]].id }) { k ->
-            val i = shown[k]
-            val s = songs[i]
-            SongRow(all[i], s.isSaved, { onPlay(all, i) }, { onMore(all[i]) }, Modifier.padding(start = 20.dp, end = 8.dp), localCover = s.thumbPath, highlight = query.takeIf { searching })
+        if (picked != null) {
+            SelectTopBar(picked.size, ready && picked.size == songs.size, { onPicked(null) }, { onPicked(if (picked.size == songs.size) emptySet() else songs.map { it.id }.toSet()) }, Modifier.statusBarsPadding())
+            SelectActions(all.filter { it.id in picked }, songs.filter { it.isSaved }.map { it.id }.toSet(), actions, Modifier.align(Alignment.BottomCenter)) { onPicked(null) }
         }
     }
 }

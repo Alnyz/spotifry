@@ -328,6 +328,20 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     val openMenu: (Song) -> Unit = { menu = MenuTarget(it) }
     val context = LocalContext.current
     val canPickOutput = remember { hasOutputPicker(context) }
+    // an album or playlist page in select mode: its own buttons take the mini player's and tabs' place
+    var selecting by remember { mutableStateOf(false) }
+    // a bulk save waiting on the Lossless question: the songs, and whether they're exported too
+    var bulkAsk by remember { mutableStateOf<Pair<List<Song>, Boolean>?>(null) }
+    LaunchedEffect(Unit) { c.bulkSave.exportDone.collect { snackbar.showSnackbar(it) } }
+    fun startBulk(songs: List<Song>, export: Boolean, normalQuality: Boolean) {
+        val ids = home.savedIds.value
+        val saving = com.spotifry.music.data.plan(songs, ids).toSave.isNotEmpty()
+        val text = c.bulkSave.start(songs, ids, export, normalQuality)
+        snackbar.currentSnackbarData?.dismiss()
+        scope.launch {
+            if (snackbar.showSnackbar(text, if (saving) "View" else null, duration = androidx.compose.material3.SnackbarDuration.Short) == androidx.compose.material3.SnackbarResult.ActionPerformed) nav.navigate(Routes.SAVING) { launchSingleTop = true }
+        }
+    }
     val pageActions = remember {
         PageActions(
             open = { nav.navigate(Routes.page(it)) },
@@ -343,6 +357,13 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                 }
             },
             share = { com.spotifry.music.ui.share.sendText(context, "${it.name}\n${it.url}") },
+            saveMany = { songs, export ->
+                // single-song saves never ask; a bulk one asks first while Lossless is on
+                val toSave = com.spotifry.music.data.plan(songs, home.savedIds.value).toSave.size
+                if (com.spotifry.music.ui.shouldWarn(c.settings.monochrome.value, toSave)) bulkAsk = songs to export else startBulk(songs, export, normalQuality = false)
+            },
+            saving = { c.downloads.state(it) },
+            onSelecting = { selecting = it },
         )
     }
     val goTo: (String) -> Unit = { r -> nav.goToTab(r) }
@@ -490,7 +511,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                             PlaylistsScreen(plVm, importVm, { nav.navigate(Routes.playlist(it)) }, { q -> home.onQueryChanged(q); goTo(Routes.SEARCH) }, inset, onShared = { incoming = it })
                         }
                         composable(Routes.PLAYLIST, listOf(navArgument("id") { type = NavType.LongType })) { e ->
-                            CompositionLocalProvider(com.spotifry.music.ui.components.LocalInPlaylist provides emptySet()) { PlaylistDetailScreen(plVm, e.arguments!!.getLong("id"), { nav.popBackStack() }, { s, pid -> menu = MenuTarget(s, pid) }, inset, onShare = { name, songs -> sharePlaylist = ShareTarget.of(name, songs) }) }
+                            CompositionLocalProvider(com.spotifry.music.ui.components.LocalInPlaylist provides emptySet()) { PlaylistDetailScreen(plVm, e.arguments!!.getLong("id"), { nav.popBackStack() }, { s, pid -> menu = MenuTarget(s, pid) }, inset, onShare = { name, songs -> sharePlaylist = ShareTarget.of(name, songs) }, actions = pageActions) }
                         }
                     }
                     }
@@ -500,7 +521,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                         }
                     }
                     // the story fills the screen on its own, with a close button of its own
-                    if (route != Routes.SPOTIFRIED) bar()
+                    if (route != Routes.SPOTIFRIED && !selecting) bar()
                     if (recapCard) com.spotifry.music.ui.spotifried.RecapCard(recapName, today.year, haze, {
                         nav.navigate(Routes.SPOTIFRIED) { launchSingleTop = true }
                         recapCard = false
@@ -647,6 +668,15 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                     if (snackbar.showSnackbar("Removed from \"${p.name}\"", "Undo", duration = androidx.compose.material3.SnackbarDuration.Short) == androidx.compose.material3.SnackbarResult.ActionPerformed) plVm.putBack(row)
                 }
             }, { newFor = song }) { addTo = null }
+        }
+        bulkAsk?.let { (songs, export) ->
+            val toSave = com.spotifry.music.data.plan(songs, home.savedIds.value).toSave
+            com.spotifry.music.ui.LosslessWarning(
+                toSave.size, com.spotifry.music.data.estimateMb(toSave, lossless = true), com.spotifry.music.data.estimateMb(toSave, lossless = false),
+                onLossless = { bulkAsk = null; startBulk(songs, export, normalQuality = false) },
+                onNormal = { bulkAsk = null; startBulk(songs, export, normalQuality = true) },
+                onCancel = { bulkAsk = null },
+            )
         }
         newFor?.let { song -> NameDialog("New playlist", "Create", "", { newFor = null }) { plVm.create(it, thenAdd = song); newFor = null } }
         if (showSleep) SleepTimerSheet(

@@ -19,11 +19,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.spotifry.music.data.DownloadState
+import com.spotifry.music.data.plan
 import com.spotifry.music.data.source.MusicSource
 import com.spotifry.music.data.source.PageContent
 import com.spotifry.music.data.source.PageLink
@@ -54,8 +60,12 @@ import com.spotifry.music.ui.components.LoadingRow
 import com.spotifry.music.ui.components.LoadingShapes
 import com.spotifry.music.ui.components.PlayButtons
 import com.spotifry.music.ui.components.SectionTitle
+import com.spotifry.music.ui.components.SelectBottomBar
+import com.spotifry.music.ui.components.SelectTopBar
+import com.spotifry.music.ui.components.skipLine
 import com.spotifry.music.ui.components.SongRow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** An artist page lists this many songs until "Show all" is tapped. */
@@ -66,6 +76,14 @@ class PageActions(
     val open: (PageLink) -> Unit = {},
     val save: (PageLink, List<Song>?) -> Unit = { _, _ -> },
     val share: (PageLink) -> Unit = {},
+    /** Saves these songs on the phone, and with export copies them to the Music folder too. */
+    val saveMany: (songs: List<Song>, export: Boolean) -> Unit = { _, _ -> },
+    /** A song's save progress, for its row; null shows none. */
+    val saving: (String) -> StateFlow<DownloadState>? = { null },
+    /** Select mode started or ended: the app hides the mini player and tabs meanwhile. */
+    val onSelecting: (Boolean) -> Unit = {},
+    /** Whether the Music folder items show (Android 10 and up). */
+    val canExport: Boolean = com.spotifry.music.data.canExport,
 )
 
 class PageViewModel(
@@ -118,57 +136,114 @@ fun PageScreen(
     }
     val album = link.type == SearchType.ALBUMS
     var menu by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 16.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                IconButton(onBack, Modifier.size(48.dp)) { Icon(Icons.Back, "Back") }
-                Box {
-                    IconButton({ menu = true }, Modifier.size(48.dp)) { Icon(Icons.More, "More options") }
-                    PageMenu(menu, { menu = false }, link, actions, p?.songs?.takeIf { it.isNotEmpty() })
-                }
-            }
-            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
-                Cover(link.url, p?.thumbnailUrl ?: link.thumbnailUrl, null, 132.dp, shape = RoundedCornerShape(14.dp))
-                Column {
-                    Text(p?.name ?: link.name, style = MaterialTheme.typography.headlineLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(pageLine(link, p), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (!p?.songs.isNullOrEmpty()) PlayButtons({ onPlay(p!!.songs, 0, p.name) }, { onShuffle(p!!.songs, p.name) }, Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp))
-        }
-        when {
-            // what the header and first rows will be, so the rows land where the shapes are
-            state == null -> item {
-                LoadingShapes(Modifier.padding(start = 20.dp, end = 8.dp)) {
-                    Row(Modifier.padding(top = 18.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp)) {
-                        LoadingBox(Modifier.size(93.dp, 48.dp), CircleShape)
-                        LoadingBox(Modifier.size(111.dp, 48.dp), CircleShape)
+    // the ticked song ids; null = not picking. Leaving the page ends it.
+    var picked by rememberSaveable { mutableStateOf<Set<String>?>(null) }
+    val pick = picked
+    SelectMode(pick != null, actions.onSelecting) { picked = null }
+    val songs = p?.songs.orEmpty()
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            if (pick != null) SelectTopBar(pick.size, songs.isNotEmpty() && pick.size == songs.size, { picked = null }, { picked = if (pick.size == songs.size) emptySet() else songs.map { it.id }.toSet() })
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = if (pick != null) SELECT_BAR_ROOM else bottomInset + 16.dp)) {
+                item {
+                    if (pick == null) Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        IconButton(onBack, Modifier.size(48.dp)) { Icon(Icons.Back, "Back") }
+                        Box {
+                            IconButton({ menu = true }, Modifier.size(48.dp)) { Icon(Icons.More, "More options") }
+                            PageMenu(menu, { menu = false }, link, actions, p?.songs?.takeIf { it.isNotEmpty() }, savedIds) { picked = emptySet() }
+                        }
                     }
-                    repeat(5) { if (album) LoadingRow(width = 28.dp, height = 14.dp) else LoadingRow() }
+                    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
+                        Cover(link.url, p?.thumbnailUrl ?: link.thumbnailUrl, null, 132.dp, shape = RoundedCornerShape(14.dp))
+                        Column {
+                            Text(p?.name ?: link.name, style = MaterialTheme.typography.headlineLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(pageLine(link, p), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (!p?.songs.isNullOrEmpty() && pick == null) PlayButtons({ onPlay(p!!.songs, 0, p.name) }, { onShuffle(p!!.songs, p.name) }, Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp))
                 }
-            }
-            p == null -> item { ErrorRow(link.name, vm::load, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
-            else -> {
-                itemsIndexed(p.songs) { i, s ->
-                    SongRow(
-                        s, s.id in savedIds, { onPlay(p.songs, i, p.name) }, { onMore(s) }, Modifier.padding(start = 20.dp, end = 8.dp),
-                        subtitleExtra = if (album) clockText(s.durationSec * 1000) else null,
-                        // one album shares one cover: the track number takes its place
-                        leading = if (album) { { Text("${i + 1}", Modifier.width(28.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) } } else null,
-                    )
-                }
-                if (p.songs.isEmpty() && p.albums.isEmpty()) item {
-                    Text("Nothing to play here.", Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when {
+                    // what the header and first rows will be, so the rows land where the shapes are
+                    state == null -> item {
+                        LoadingShapes(Modifier.padding(start = 20.dp, end = 8.dp)) {
+                            Row(Modifier.padding(top = 18.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp)) {
+                                LoadingBox(Modifier.size(93.dp, 48.dp), CircleShape)
+                                LoadingBox(Modifier.size(111.dp, 48.dp), CircleShape)
+                            }
+                            repeat(5) { if (album) LoadingRow(width = 28.dp, height = 14.dp) else LoadingRow() }
+                        }
+                    }
+                    p == null -> item { ErrorRow(link.name, vm::load, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
+                    else -> {
+                        itemsIndexed(p.songs) { i, s ->
+                            SongRow(
+                                s, s.id in savedIds, { val now = picked; if (now != null) picked = now.toggled(s.id) else onPlay(p.songs, i, p.name) }, { onMore(s) }, Modifier.padding(start = 20.dp, end = 8.dp),
+                                subtitleExtra = if (album) clockText(s.durationSec * 1000) else null,
+                                // one album shares one cover: the track number takes its place
+                                leading = if (album) { { Text("${i + 1}", Modifier.width(28.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) } } else null,
+                                selected = pick?.let { s.id in it },
+                                saving = actions.saving(s.id)?.collectAsStateWithLifecycle()?.value,
+                            )
+                        }
+                        if (p.songs.isEmpty() && p.albums.isEmpty()) item {
+                            Text("Nothing to play here.", Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }
+        if (pick != null) SelectActions(songs.filter { it.id in pick }, savedIds, actions, Modifier.align(Alignment.BottomCenter)) { picked = null }
     }
 }
 
-/** Save as playlist (albums and playlists only; [songs] null loads them first) and Share. */
+/** Room under a list in select mode, so its last row scrolls clear of the select buttons. */
+// shortcut: a fixed guess at the bar's height (two buttons, a line, the gesture area); measure it if rows end up hidden
+internal val SELECT_BAR_ROOM = 220.dp
+
+internal fun Set<String>.toggled(id: String) = if (id in this) this - id else this + id
+
+/** While [on], tells the app (to hide the mini player and tabs) and lets Back end select mode. */
 @Composable
-fun PageMenu(open: Boolean, onDismiss: () -> Unit, link: PageLink, actions: PageActions, songs: List<Song>?) {
+internal fun SelectMode(on: Boolean, onSelecting: (Boolean) -> Unit, onEnd: () -> Unit) {
+    BackHandler(on, onEnd)
+    DisposableEffect(on) {
+        onSelecting(on)
+        onDispose { onSelecting(false) }
+    }
+}
+
+/** Select mode's buttons for the [picked] songs; [onDone] ends select mode once a save starts. */
+@Composable
+internal fun SelectActions(picked: List<Song>, savedIds: Set<String>, actions: PageActions, modifier: Modifier = Modifier, onDone: () -> Unit) {
+    val bulk = plan(picked, savedIds)
+    SelectBottomBar(
+        picked.size, picked.isNotEmpty() && bulk.toSave.isEmpty(), skipLine(bulk.alreadySaved), actions.canExport,
+        { actions.saveMany(picked, false); onDone() }, { actions.saveMany(picked, true); onDone() }, modifier,
+    )
+}
+
+/** Save all, Export all to Music folder and Select songs, over a line; for an album's or playlist's loaded [songs]. */
+@Composable
+fun BulkMenuItems(songs: List<Song>, savedIds: Set<String>, actions: PageActions, onDismiss: () -> Unit, onSelect: () -> Unit) {
+    val left = plan(songs, savedIds).toSave.size
+    DropdownMenuItem(
+        text = { Text("Save all") }, leadingIcon = { Icon(Icons.Download, null) }, enabled = left > 0,
+        trailingIcon = { Text(if (left > 0) "$left to save" else "All saved", style = MaterialTheme.typography.bodySmall) },
+        onClick = { onDismiss(); actions.saveMany(songs, false) },
+    )
+    if (actions.canExport) DropdownMenuItem(
+        text = { Text("Export all to Music folder") }, leadingIcon = { Icon(Icons.Folder, null) },
+        onClick = { onDismiss(); actions.saveMany(songs, true) },
+    )
+    DropdownMenuItem(text = { Text("Select songs") }, leadingIcon = { Icon(Icons.SelectList, null) }, onClick = { onDismiss(); onSelect() })
+    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** Save as playlist (albums and playlists only; [songs] null loads them first) and Share; with [onSelect] and the songs loaded, the save-many items on top. */
+@Composable
+fun PageMenu(open: Boolean, onDismiss: () -> Unit, link: PageLink, actions: PageActions, songs: List<Song>?, savedIds: Set<String> = emptySet(), onSelect: (() -> Unit)? = null) {
     DropdownMenu(open, onDismiss, shape = RoundedCornerShape(16.dp)) {
+        if (songs != null && onSelect != null && link.type != SearchType.ARTISTS) BulkMenuItems(songs, savedIds, actions, onDismiss, onSelect)
         if (link.type != SearchType.ARTISTS) DropdownMenuItem(
             text = { Text("Save as playlist") }, leadingIcon = { Icon(Icons.Plus, null) },
             onClick = { onDismiss(); actions.save(link, songs) },
