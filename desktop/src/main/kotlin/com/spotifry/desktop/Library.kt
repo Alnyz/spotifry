@@ -16,6 +16,8 @@ import com.spotifry.music.data.db.AppDatabase_Impl
 import com.spotifry.music.data.source.isLocal
 import com.spotifry.music.player.Trims
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
 
@@ -44,6 +46,21 @@ class Library(
     val trims = Trims(trimPrefs)
     val smartTrims = com.spotifry.music.player.SmartTrims(FilePrefs(File(dir, "smart_trims.json")), client)
     val downloads = DownloadRepository(dir, client, resolver, db.songs(), lowQuality = { settings.saveLow.value })
+    /** Copies a saved song into the Music folder; the copy's path, or null when it couldn't. */
+    suspend fun exportSaved(song: com.spotifry.music.data.source.Song): String? = withContext(Dispatchers.IO) {
+        val row = db.songs().get(song.id)
+        val file = row?.filePath?.let { File(it) } ?: return@withContext null
+        exportToMusic(musicFolder.folder.value, file, song.title, song.artist, row.thumbPath?.let { File(it) })?.path
+            // On this computer is read at start and when Saved opens: read it again now so the copy shows without leaving the page
+            ?.also { musicFolder.refresh() }
+    }
+    /** Saves (and copies) many songs at once; see [com.spotifry.desktop.saveMany]. */
+    val bulkSave = com.spotifry.music.data.BulkSave(
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO),
+        { s, normal -> downloads.save(s, normal, quiet = true) }, // the batch sends one message for all its failures
+        { id -> downloads.state(id).first { it !is com.spotifry.music.data.DownloadState.Waiting && it !is com.spotifry.music.data.DownloadState.Downloading } },
+        ::exportSaved,
+    )
     val lyrics = com.spotifry.music.data.LyricsSource(client) { settings.lyricsOff.value }
     val history = HistoryRecorder(db.history(), db.songs())
     val listenLog = ListenLog(db.listens())

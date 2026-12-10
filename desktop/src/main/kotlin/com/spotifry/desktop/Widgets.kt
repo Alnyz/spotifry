@@ -228,14 +228,7 @@ fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved:
 }
 
 /** Copies a saved song into the Music folder (see [exportToMusic]); true when the copy is there. */
-private suspend fun copySaved(lib: Library, song: Song): Boolean = withContext(kotlinx.coroutines.Dispatchers.IO) {
-    val row = lib.db.songs().get(song.id)
-    val file = row?.filePath?.let { java.io.File(it) }
-    val ok = file != null && exportToMusic(lib.musicFolder.folder.value, file, song.title, song.artist, row.thumbPath?.let { java.io.File(it) }) != null
-    // On this computer is read at start and when Saved opens: read it again now so the copy shows without leaving the page
-    if (ok) lib.musicFolder.refresh()
-    ok
-}
+private suspend fun copySaved(lib: Library, song: Song): Boolean = lib.exportSaved(song) != null
 
 /** The ⋮ menu of a song. The sleep timer, speed and pitch and the trim show only for the song that plays. */
 @Composable

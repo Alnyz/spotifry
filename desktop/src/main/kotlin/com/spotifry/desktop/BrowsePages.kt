@@ -1,6 +1,11 @@
 package com.spotifry.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -147,6 +152,7 @@ fun PageView(services: Services, link: PageLink, open: (PageLink) -> Unit, go: (
     val state by services.player.state.collectAsState()
     var tick by remember { mutableStateOf(0) }
     val page = rememberLoaded(link, tick) { services.source.page(link) }
+    val savedIds by remember { lib.db.songs().observeSaved().map { l -> l.map { it.id }.toSet() } }.collectAsState(emptySet())
     var all by remember(link) { mutableStateOf(false) }
     val artist = link.type == SearchType.ARTISTS
     val content = page?.getOrNull()
@@ -168,15 +174,34 @@ fun PageView(services: Services, link: PageLink, open: (PageLink) -> Unit, go: (
                         if (songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Pill("Play all", Icons.Play, primary = true) { services.player.playList(songs, 0, from) }
                             Pill("Shuffle", Icons.Shuffle) { services.player.shuffleList(songs, from) }
-                            if (!artist) Pill("Save as playlist", Icons.Plus) {
-                                scope.launch {
-                                    val name = ShareText.freeName(from, lib.db.playlists().observePlaylists().first().map { it.name })
-                                    val id = lib.db.playlists().create(name)
-                                    songs.forEach { s -> lib.db.songs().upsert(s.toEntity()); lib.db.playlists().addSong(id, s.id) }
-                                    go(Route.Playlist(id))
+                            if (artist) Pill("Share") { services.sharing = ShareTarget.of(from, songs) }
+                            else {
+                                val left = com.spotifry.music.data.plan(songs, savedIds).toSave.size
+                                if (left > 0) Pill("Save $left ${if (left == 1) "song" else "songs"}", Icons.Download) { services.saveMany(songs, export = false) }
+                                else Box(Modifier.testTag("all-saved")) { Pill("All saved", Icons.Download) {} }
+                                Box {
+                                    var more by remember { mutableStateOf(false) }
+                                    Tip("More") {
+                                        Box(Modifier.size(44.dp).focusRing(CircleShape).clip(CircleShape).border(1.dp, Palette.ink.copy(alpha = 0.2f), CircleShape)
+                                            .press(ring = false, shape = CircleShape) { more = true }.testTag("album-more"), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.More, "More", Modifier.size(20.dp), tint = Palette.ink)
+                                        }
+                                    }
+                                    androidx.compose.material3.DropdownMenu(more, { more = false }, containerColor = Palette.surface) {
+                                        DropdownMenuItem({ Text("Save and copy all to Music folder") }, onClick = { more = false; services.saveMany(songs, export = true) })
+                                        DropdownMenuItem({ Text("Save as playlist") }, onClick = {
+                                            more = false
+                                            scope.launch {
+                                                val name = ShareText.freeName(from, lib.db.playlists().observePlaylists().first().map { it.name })
+                                                val id = lib.db.playlists().create(name)
+                                                songs.forEach { s -> lib.db.songs().upsert(s.toEntity()); lib.db.playlists().addSong(id, s.id) }
+                                                go(Route.Playlist(id))
+                                            }
+                                        })
+                                        DropdownMenuItem({ Text("Share") }, onClick = { more = false; services.sharing = ShareTarget.of(from, songs) })
+                                    }
                                 }
                             }
-                            Pill("Share") { services.sharing = ShareTarget.of(from, songs) }
                         }
                     }
                 }

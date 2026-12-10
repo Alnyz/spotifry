@@ -1,0 +1,40 @@
+package com.spotifry.desktop
+
+import com.spotifry.music.data.StreamResolver
+import com.spotifry.music.data.db.SongEntity
+import com.spotifry.music.data.source.MusicSource
+import com.spotifry.music.data.source.ResolvedStream
+import com.spotifry.music.data.source.Song
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.io.File
+
+class BulkSaveDesktopTest {
+    private val source = object : MusicSource {
+        override suspend fun search(query: String) = emptyList<Song>()
+        override suspend fun resolve(song: Song, low: Boolean) = ResolvedStream("", "", 0, 0)
+        override suspend fun related(song: Song) = emptyList<Song>()
+    }
+
+    @Test fun aSavedSongIsCopiedIntoTheMusicFolderAndAnUnsavedOneIsNot() = runBlocking {
+        val dir = java.nio.file.Files.createTempDirectory("spotifry-bulk").toFile()
+        val lib = Library.open(dir, OkHttpClient(), StreamResolver(source))
+        val music = File(dir, "Music")
+        lib.musicFolder.folder.value = music
+        val file = File(dir, "a.flac").apply { writeBytes(ByteArray(100) { it.toByte() }) }
+        lib.db.songs().upsert(SongEntity("a", "Atap Rumah", "Rumah Timur", 190, null, 5L, file.path, null))
+        lib.db.songs().upsert(SongEntity("b", "Lampu Kota", "Nara Senja", 197, null, null, null, null))
+        val a = Song("a", "Atap Rumah", "Rumah Timur", 190, null)
+        val out = lib.exportSaved(a)
+        assertEquals(File(music, "Spotifry/Rumah Timur - Atap Rumah.flac").path, out)
+        assertNotNull(copiedFile(music, file, "Atap Rumah", "Rumah Timur"))
+        assertNull(lib.exportSaved(Song("b", "Lampu Kota", "Nara Senja", 197, null)))
+        lib.db.close()
+        dir.deleteRecursively()
+        Unit
+    }
+}

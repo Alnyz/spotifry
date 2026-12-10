@@ -167,6 +167,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
     val jump = remember { FocusRequester() }
     val root = remember { FocusRequester() }
     LaunchedEffect(Unit) { root.requestFocus() }
+    LaunchedEffect(Unit) { services.showBatchEnds() }
     fun search(words: String = query) {
         if (words.isBlank()) return
         lib.recentSearches.add(words)
@@ -399,16 +400,25 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
                 LaunchedEffect(Unit) { runCatching { keysClose.requestFocus() } }
             }
             val notice by services.notice.collectAsState()
-            androidx.compose.animation.AnimatedVisibility(notice != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp), enter = androidx.compose.animation.fadeIn(tween(200)), exit = androidx.compose.animation.fadeOut(tween(300))) {
+            val toast = services.toast
+            androidx.compose.animation.AnimatedVisibility(notice != null || toast != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp), enter = androidx.compose.animation.fadeIn(tween(200)), exit = androidx.compose.animation.fadeOut(tween(300))) {
                 var shown by remember { mutableStateOf("") }
-                notice?.let { shown = it }
-                androidx.compose.material3.Text(shown, color = Palette.ink, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                    modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(17.dp)).background(Palette.high).padding(horizontal = 16.dp, vertical = 9.dp))
+                var shownAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+                (toast?.text ?: notice)?.let { shown = it }
+                if (toast != null) shownAction = toast.action
+                Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(17.dp)).background(Palette.high).padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+                    androidx.compose.material3.Text(shown, color = Palette.ink, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    // a song's own notice has no button; the toast's does
+                    if (toast != null) shownAction?.let { (label, click) ->
+                        androidx.compose.material3.Text(label, color = Palette.accent, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).press(ring = false) { services.toast = null; click() }.padding(4.dp))
+                    }
+                }
             }
         }
         if (recapCard && today != null) RecapCard(recapName, today.year, Look(Palette.dark, Palette.dark && pureBlack).base, { recapCard = false; nav.go(Route.Spotifried) }) { recapCard = false }
         }
         BackupDialogs(flow)
+        LosslessDialog(services)
         ImportDialog(services) { nav.go(Route.Playlist(it)) }
         ShareDialog(services) { nav.go(Route.Picture(it)) }
     }

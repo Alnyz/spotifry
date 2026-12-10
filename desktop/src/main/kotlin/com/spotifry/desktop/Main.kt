@@ -85,6 +85,11 @@ class Services(
     /** Songs from the picked artists, kept for the run so Home doesn't reshuffle. */
     val artistSongs = com.spotifry.music.data.ArtistSongs(source)
 
+    /** A message over the player bar, with an optional button ("View", "Try again"); set by [showToast]. */
+    var toast by androidx.compose.runtime.mutableStateOf<Toast?>(null)
+    /** A bulk save waiting on the Lossless question. */
+    var losslessAsk by androidx.compose.runtime.mutableStateOf<LosslessAsk?>(null)
+
     /** A song or playlist whose Share dialog is open, from any menu. */
     var sharing by androidx.compose.runtime.mutableStateOf<ShareTarget?>(null)
 

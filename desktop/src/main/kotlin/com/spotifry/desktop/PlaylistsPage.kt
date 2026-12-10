@@ -151,7 +151,7 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
                             Pill("Play all", Icons.Play, primary = true) { services.player.playList(songs, 0, meta.name) }
                             Pill("Shuffle", Icons.Shuffle) { services.player.shuffleList(songs, meta.name) }
                             if (meta.songCount > meta.savedCount) Pill("Save ${meta.songCount - meta.savedCount} songs", Icons.Download) {
-                                scope.launch { songs.forEach { s -> if (db.songs().get(s.id)?.isSaved != true) launch { lib.downloads.save(s) } } }
+                                services.saveMany(songs, export = false)
                             }
                         }
                         undoMix?.let { old -> Pill("Undo") { scope.launch { db.playlists().setOrder(id, old) }; undoMix = null } }
@@ -171,6 +171,7 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
                                     DropdownMenuItem({ Text("Rename") }, leadingIcon = { Icon(Icons.Edit, null, Modifier.size(20.dp)) }, onClick = { close(); renaming = true })
                                     DropdownMenuItem({ Text("Change cover") }, leadingIcon = { Icon(Icons.Picture, null, Modifier.size(20.dp)) }, onClick = { close(); coverDialog = true })
                                 } else {
+                                    if (songs.isNotEmpty()) DropdownMenuItem({ Text("Save and copy all to Music folder") }, onClick = { close(); services.saveMany(songs, export = true) })
                                     if (songs.isNotEmpty()) DropdownMenuItem({ Text("Share") }, onClick = { close(); services.sharing = ShareTarget.of(meta.name, songs) })
                                     if (songs.size > 1) DropdownMenuItem({ Text("Mix up your order") }, onClick = {
                                         close()
