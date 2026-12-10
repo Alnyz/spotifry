@@ -60,7 +60,7 @@ import com.spotifry.music.ui.components.SongRow
 import com.spotifry.music.ui.settings.Chip
 
 @Composable
-fun SavedScreen(vm: SavedViewModel, onFindSong: () -> Unit, onMore: (Song) -> Unit, bottomInset: Dp, modifier: Modifier = Modifier) {
+fun SavedScreen(vm: SavedViewModel, onFindSong: () -> Unit, onMore: (Song) -> Unit, bottomInset: Dp, modifier: Modifier = Modifier, onSaving: () -> Unit = {}) {
     val view by vm.view.collectAsStateWithLifecycle()
     var allowed by remember { mutableStateOf(vm.allowed()) }
     // Android asks its own question; a no leaves the card in place
@@ -71,6 +71,9 @@ fun SavedScreen(vm: SavedViewModel, onFindSong: () -> Unit, onMore: (Song) -> Un
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { val now = vm.allowed(); if (now != allowed) { allowed = now; vm.refreshPhone() } }
     val left by vm.restoreLeft.collectAsStateWithLifecycle()
     val queue = vm.restore
+    val pending by vm.downloads.pending.collectAsStateWithLifecycle()
+    val failed by vm.downloads.failed.collectAsStateWithLifecycle()
+    val done by vm.downloads.doneSinceIdle.collectAsStateWithLifecycle()
     // saved songs with no copy in the Music folder yet; looked at again after every copy
     val context = androidx.compose.ui.platform.LocalContext.current
     val savedNow by vm.saved.collectAsStateWithLifecycle()
@@ -85,6 +88,7 @@ fun SavedScreen(vm: SavedViewModel, onFindSong: () -> Unit, onMore: (Song) -> Un
     SavedContent(
         view, vm::pick, onFindSong, vm::play, onMore, modifier, bottomInset, onShuffle = vm::shuffle, uncopied = uncopied,
         phoneAllowed = allowed, onAllow = { ask.launch(AUDIO_PERMISSION) },
+        savingStrip = if (pending.isEmpty() && failed.isEmpty()) null else ({ SavingStrip(pending.size, done, failed.size, onSaving) }),
         restoreCard = if (queue == null || left == 0) null else ({
             val status by queue.status.collectAsStateWithLifecycle()
             RestoreCard(left, status, queue::start, queue::stop, queue::forget)
@@ -132,6 +136,8 @@ fun SavedContent(
     modifier: Modifier = Modifier, bottomInset: Dp = 0.dp,
     onShuffle: (List<Song>) -> Unit = {}, phoneAllowed: Boolean = true, onAllow: () -> Unit = {},
     restoreCard: (@Composable () -> Unit)? = null,
+    /** Above the restore card: how far the songs being saved are. */
+    savingStrip: (@Composable () -> Unit)? = null,
     uncopied: Set<String>? = emptySet(),
 ) {
     val rows = if (view.filter != SavedFilter.NotCopied) view.rows else uncopied?.let { u -> view.rows.filter { it.song.id in u } }.orEmpty()
@@ -151,7 +157,9 @@ fun SavedContent(
                 SavedFilter.entries.filter { it != SavedFilter.NotCopied || com.spotifry.music.data.canExport }.forEach { Chip(it.label, it == view.filter) { onFilter(it) } }
             }
         }
-        if (restoreCard != null && (view.filter == SavedFilter.All || view.filter == SavedFilter.Offline)) item { restoreCard() }
+        val savedList = view.filter == SavedFilter.All || view.filter == SavedFilter.Offline
+        if (savingStrip != null && savedList) item { savingStrip() }
+        if (restoreCard != null && savedList) item { restoreCard() }
         when {
             looking -> {}
             view.filter == SavedFilter.Phone && !phoneAllowed -> item { AskCard(onAllow) }

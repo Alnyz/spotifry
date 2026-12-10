@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class SavedViewModel(songs: SongDao, private val downloads: DownloadRepository, private val player: SongPlayer, private val local: LocalMusic, history: HistoryDao, val restore: com.spotifry.music.data.RestoreQueue? = null) : ViewModel() {
+class SavedViewModel(songs: SongDao, val downloads: DownloadRepository, private val player: SongPlayer, private val local: LocalMusic, history: HistoryDao, val restore: com.spotifry.music.data.RestoreQueue? = null) : ViewModel() {
     /** Saved songs, plus the ones whose download is still running, so a tap on Save shows up at once. */
     val saved: StateFlow<List<SongEntity>> = combine(songs.observeSaved(), downloads.pending) { done, pending ->
         val doneIds = done.map { it.id }.toSet()

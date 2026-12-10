@@ -242,6 +242,18 @@ class DownloadRepositoryTest {
         assertFalse(repo.failed.value.any { it.id == testSong.id })
     }
 
+    @Test fun doneCountsTheBatchAndResetsWhenTheLineEmpties() = runBlocking<Unit> {
+        val (a, b) = songsNamed(2)
+        server.enqueue(slowBody())
+        server.enqueue(body())
+        val first = launch(Dispatchers.Default) { repo.save(a) }
+        until { server.requestCount >= 1 }
+        repo.save(b)
+        assertEquals(1, repo.doneSinceIdle.value)
+        withTimeout(10_000) { first.join() }
+        assertEquals(0, repo.doneSinceIdle.value)
+    }
+
     @Test fun failedSaveGoesToFailedListAndRetryClearsIt() = runBlocking<Unit> {
         repeat(4) { server.enqueue(MockResponse().setResponseCode(500)) } // the first try and three retries
         repo.save(testSong)

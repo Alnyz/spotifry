@@ -61,6 +61,8 @@ fun SongRow(
     selected: Boolean? = null,
     /** Save progress: a ring and "Saving · 60%" (or "Waiting") where the saved mark goes. */
     saving: DownloadState? = null,
+    /** Why a save failed: shown in red in place of the artist. */
+    failure: String? = null,
 ) {
     val mark = MaterialTheme.colorScheme.primary.copy(alpha = .22f)
     val now = LocalNowPlaying.current
@@ -86,7 +88,10 @@ fun SongRow(
                         if (progress != null) "Saving · ${(progress * 100).toInt()}%" else "Waiting",
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.primary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    ) else Text(
+                    ) else if (failure != null) {
+                        Icon(Icons.Info, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+                        Text(failure, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else Text(
                         marked(listOfNotNull(song.artist.ifBlank { null }, subtitleExtra).joinToString(" · "), highlight, mark),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -105,13 +110,13 @@ fun SongRow(
     }
 }
 
-/** Save progress: a 16 dp ring filling clockwise; an empty ring while the song waits (null). */
+/** Save progress: a ring filling clockwise; an empty ring while the song waits (null). */
 @Composable
-private fun SaveRing(progress: Float?) {
+internal fun SaveRing(progress: Float?, diameter: androidx.compose.ui.unit.Dp = 16.dp, width: androidx.compose.ui.unit.Dp = 2.4.dp) {
     val track = MaterialTheme.colorScheme.outlineVariant
     val color = MaterialTheme.colorScheme.primary
-    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
-        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    androidx.compose.foundation.Canvas(Modifier.size(diameter)) {
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
         val inset = stroke.width / 2
         val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke.width, size.height - stroke.width)
         val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)

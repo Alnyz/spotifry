@@ -72,6 +72,10 @@ class DownloadRepository(
 
     /** Saves that failed (not the ones cancelled), until retried or dismissed. */
     val failed: StateFlow<List<Song>> = _failed
+
+    private val _done = MutableStateFlow(0)
+    /** Saves that ended saved since the line was last empty: the "2 of 8 done" of the batch. */
+    val doneSinceIdle: StateFlow<Int> = _done
     // downloads belong to the app, not to the screen that started them, so leaving a screen does not kill them
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -98,7 +102,7 @@ class DownloadRepository(
         job.invokeOnCompletion {
             jobs.remove(song.id, job)
             userCancelled.remove(song.id)
-            _pending.update { list -> list.filter { it.id != song.id } }
+            dropPending(song.id)
             flowFor(song.id).update { if (it == DownloadState.Waiting) DownloadState.Idle else it }
         }
         job.join()
@@ -110,7 +114,12 @@ class DownloadRepository(
         userCancelled.add(songId)
         job.cancel()
         calls[songId]?.cancel() // a read blocked on the network does not see the coroutine stop: close the connection under it
+        dropPending(songId)
+    }
+
+    private fun dropPending(songId: String) {
         _pending.update { list -> list.filter { it.id != songId } }
+        if (_pending.value.isEmpty()) _done.value = 0 // the batch is over: the next save starts a new count
     }
 
     fun cancelAll() = pending.value.forEach { cancel(it.id) }
@@ -183,6 +192,7 @@ class DownloadRepository(
                 } else {
                     songs.markSaved(song.id, final.absolutePath, downloadThumbnail(song)?.absolutePath, now())
                     flow.value = DownloadState.Saved
+                    _done.update { it + 1 }
                 }
             }
         } } catch (e: CancellationException) {

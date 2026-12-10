@@ -151,6 +151,7 @@ object Routes {
     const val LISTENING = "listening"
     const val SPOTIFRIED = "spotifried"
     const val RADIO = "radio"
+    const val SAVING = "saving"
     fun mood(m: Mood) = "mood?name=${Uri.encode(m.name)}"
 }
 
@@ -482,8 +483,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                             )
                         }
                         composable(Routes.SAVED) {
-                            SavedScreen(savedVm, { goTo(Routes.SEARCH) }, openMenu, inset)
+                            SavedScreen(savedVm, { goTo(Routes.SEARCH) }, openMenu, inset, onSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } })
                         }
+                        composable(Routes.SAVING) { com.spotifry.music.ui.saved.SavingScreen(c.downloads, { nav.popBackStack() }, inset) }
                         composable(Routes.PLAYLISTS) {
                             PlaylistsScreen(plVm, importVm, { nav.navigate(Routes.playlist(it)) }, { q -> home.onQueryChanged(q); goTo(Routes.SEARCH) }, inset, onShared = { incoming = it })
                         }
