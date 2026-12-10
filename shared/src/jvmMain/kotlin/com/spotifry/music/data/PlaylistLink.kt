@@ -27,24 +27,35 @@ object PlaylistLink {
 
     private val inText = Regex("(?:https?://)?" + Regex.escape(BASE.substringAfter("://")) + "/([0-9a-zA-Z]{7})(?![0-9a-zA-Z])")
 
+    // limits of the share server (share/worker.js)
+    private const val MAX_SONGS = 2000
+    private const val MAX_NAME = 100
+    private const val MAX_TEXT = 200
+    private val validCode = Regex("[0-9a-zA-Z]{7}")
+
     fun codeIn(text: String): String? = inText.find(text)?.groupValues?.get(1)
 
     suspend fun make(client: OkHttpClient, name: String, songs: List<Song>, base: String = BASE): Made {
-        val (phone, linkable) = songs.partition { it.isLocal }
-        require(linkable.isNotEmpty()) { "None of these songs have a link." }
+        val (phone, all) = songs.partition { it.isLocal }
+        require(all.isNotEmpty()) { "None of these songs have a link." }
+        val linkable = all.take(MAX_SONGS)
+        val left = phone.size + all.size - linkable.size
         val body = buildJsonObject {
-            put("name", name)
+            put("name", name.trim().take(MAX_NAME).trim().ifEmpty { "Playlist" })
             put("songs", buildJsonArray {
-                linkable.forEach { add(buildJsonObject { put("id", it.id); put("title", it.title); put("artist", it.artist) }) }
+                linkable.forEach { add(buildJsonObject { put("id", it.id); put("title", it.title.take(MAX_TEXT)); put("artist", it.artist.take(MAX_TEXT)) }) }
             })
         }.toString().toRequestBody("application/json".toMediaType())
         val code = withContext(Dispatchers.IO) {
             client.newCall(Request.Builder().url("$base/api/lists").post(body).build()).execute().use {
                 if (!it.isSuccessful) throw IOException("The share server answered ${it.code}.")
-                Json.parseToJsonElement(it.body!!.string()).jsonObject["code"]!!.jsonPrimitive.content
+                // anything but a well-formed answer (e.g. a Wi-Fi login page) reads as a server failure
+                val c = try { Json.parseToJsonElement(it.body!!.string()).jsonObject["code"]?.jsonPrimitive?.content } catch (e: IllegalArgumentException) { null }
+                if (c == null || !validCode.matches(c)) throw IOException("The share server sent an unexpected answer.")
+                c
             }
         }
-        return Made("$base/$code", phone.size)
+        return Made("$base/$code", left)
     }
 
     suspend fun open(client: OkHttpClient, code: String, base: String = BASE): ShareText.Shared? = try {

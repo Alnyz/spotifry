@@ -7,6 +7,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -44,6 +48,36 @@ class PlaylistLinkTest {
         server.enqueue(MockResponse().setBody("""{"code":"x7Kq2ab"}"""))
         val made = PlaylistLink.make(client, "c", listOf(song("aaaaaaaaaaa"), song("local:1"), song("local:2")), base)
         assertEquals(2, made.left)
+    }
+
+    @Test fun makeTrimsNameTitleAndArtistToTheServerLimits() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"code":"x7Kq2ab"}"""))
+        PlaylistLink.make(client, "  " + "n".repeat(150), listOf(song("aaaaaaaaaaa", "t".repeat(300), "a".repeat(300))), base)
+        val sent = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(100, sent["name"]!!.jsonPrimitive.content.length)
+        val s = sent["songs"]!!.jsonArray[0].jsonObject
+        assertEquals(200, s["title"]!!.jsonPrimitive.content.length)
+        assertEquals(200, s["artist"]!!.jsonPrimitive.content.length)
+    }
+
+    @Test fun makeDropsSongsBeyond2000AndCountsThemInLeft() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"code":"x7Kq2ab"}"""))
+        val made = PlaylistLink.make(client, "c", List(2003) { song("aaaaaaaaaaa") } + song("local:1"), base)
+        assertEquals(4, made.left)
+        val sent = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(2000, sent["songs"]!!.jsonArray.size)
+    }
+
+    @Test fun makeTurnsAnHtmlAnswerIntoIOException() = runBlocking {
+        server.enqueue(MockResponse().setBody("<html>Wi-Fi login</html>"))
+        try { PlaylistLink.make(client, "c", listOf(song("aaaaaaaaaaa")), base); fail() } catch (e: IOException) {}
+    }
+
+    @Test fun makeRejectsWrongShapeAndBadCode() = runBlocking {
+        for (body in listOf("""{"x":1}""", """{"code":"short"}""", """{"code":"abc/../x"}""", """[1]""")) {
+            server.enqueue(MockResponse().setBody(body))
+            try { PlaylistLink.make(client, "c", listOf(song("aaaaaaaaaaa")), base); fail(body) } catch (e: IOException) {}
+        }
     }
 
     @Test fun makeWithOnlyPhoneFilesThrows() = runBlocking {
