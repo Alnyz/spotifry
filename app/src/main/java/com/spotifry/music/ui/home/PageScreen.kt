@@ -181,6 +181,7 @@ fun PageScreen(
                                 // one album shares one cover: the track number takes its place
                                 leading = if (album) { { Text("${i + 1}", Modifier.width(28.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) } } else null,
                                 selected = pick?.let { s.id in it },
+                                onLongClick = { picked = setOf(s.id) },
                                 saving = actions.saving(s.id)?.collectAsStateWithLifecycle()?.value,
                             )
                         }

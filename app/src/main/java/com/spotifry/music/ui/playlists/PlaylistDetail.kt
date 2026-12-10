@@ -370,6 +370,7 @@ fun PlaylistDetailContent(
                     all[i], s.isSaved, { val now = pickedNow; if (now != null) onPicked(now.toggled(s.id)) else onPlay(all, i) }, { onMore(all[i]) }, Modifier.padding(start = 20.dp, end = 8.dp),
                     localCover = s.thumbPath, highlight = query.takeIf { searching },
                     selected = picked?.let { s.id in it }, saving = actions.saving(s.id)?.collectAsStateWithLifecycle()?.value,
+                    onLongClick = { onPicked(setOf(s.id)) },
                 )
             }
         }

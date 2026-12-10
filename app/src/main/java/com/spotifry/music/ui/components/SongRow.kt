@@ -1,6 +1,8 @@
 package com.spotifry.music.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.selection.toggleable
@@ -65,11 +67,16 @@ fun SongRow(
     failure: String? = null,
     /** The Saving page's form: "60% · artist" or "Waiting · artist", so the artist stays in the line. */
     savingWithArtist: Boolean = false,
+    /** Press and hold: starts select mode with this song ticked. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val mark = MaterialTheme.colorScheme.primary.copy(alpha = .22f)
     val now = LocalNowPlaying.current
     val current = now != null && now.id == song.id
-    Column(modifier.fillMaxWidth().clickable(onClick = if (current && selected == null) now!!.open else onClick)) {
+    val tap = if (current && selected == null) now!!.open else onClick
+    @OptIn(ExperimentalFoundationApi::class)
+    val press = if (onLongClick != null && selected == null) Modifier.combinedClickable(onLongClick = onLongClick, onClick = tap) else Modifier.clickable(onClick = tap)
+    Column(modifier.fillMaxWidth().then(press)) {
         Row(
             Modifier.fillMaxWidth().defaultMinSize(minHeight = 70.dp).padding(vertical = 9.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
