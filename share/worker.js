@@ -67,10 +67,27 @@ export function page(list, code, base, android = false) {
 const json = (obj, status = 200, extra = {}) =>
   new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', ...CORS, ...extra } });
 
+// reads the body as a stream and gives up once it passes MAX_BODY
+async function readCapped(request) {
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return null;
+  if (!request.body) return '';
+  const chunks = [];
+  let total = 0;
+  for await (const c of request.body) {
+    total += c.length;
+    if (total > MAX_BODY) return null;
+    chunks.push(c);
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) { all.set(c, at); at += c.length; }
+  return new TextDecoder().decode(all);
+}
+
 async function create(request, env) {
-  const declared = Number(request.headers.get('content-length') ?? 0);
-  const text = declared > MAX_BODY ? null : await request.text();
-  if (text === null || new TextEncoder().encode(text).length > MAX_BODY) return json({ error: 'too large' }, 413);
+  if (!env.IP_SALT) return json({ error: 'server not configured' }, 500);
+  const text = await readCapped(request);
+  if (text === null) return json({ error: 'too large' }, 413);
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -86,7 +103,7 @@ async function create(request, env) {
 
   const day = new Date().toISOString().slice(0, 10);
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-  const key = `${day}:${await sha256(`${day}|${ip}`)}`;
+  const key = `${day}:${await sha256(`${env.IP_SALT}|${day}|${ip}`)}`;
   const row = await env.DB.prepare('INSERT INTO quota (key, n) VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET n = n + 1 RETURNING n').bind(key).first();
   if (row.n > DAILY_LIMIT) return json({ error: 'daily limit reached' }, 429);
 

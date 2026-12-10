@@ -45,7 +45,7 @@ function fakeDb() {
   };
 }
 
-const env = () => ({ DB: fakeDb(), ANDROID_CERT_SHA256: 'AA:BB' });
+const env = () => ({ DB: fakeDb(), ANDROID_CERT_SHA256: 'AA:BB', IP_SALT: 'pepper' });
 const post = (e, body, ip = '1.1.1.1', raw) =>
   worker.fetch(
     new Request('https://x.dev/api/lists', {
@@ -148,4 +148,35 @@ test('assetlinks.json names the package and the fingerprint', async () => {
 
 test('newCode is 7 chars of [0-9a-zA-Z]', () => {
   for (let i = 0; i < 100; i++) assert.match(newCode(), /^[0-9a-zA-Z]{7}$/);
+});
+
+test('create refuses with 500 when IP_SALT is missing', async () => {
+  const e = env();
+  delete e.IP_SALT;
+  assert.equal((await post(e, list(1))).status, 500);
+});
+
+test('quota key does not contain the plain ip hash (salted)', async () => {
+  const a = env(), b = env();
+  b.IP_SALT = 'other';
+  let ka, kb;
+  for (const [e, set] of [[a, (k) => (ka = k)], [b, (k) => (kb = k)]]) {
+    const orig = e.DB.prepare.bind(e.DB);
+    e.DB.prepare = (sql) => { const p = orig(sql); const bind = p.bind; p.bind = (...x) => { if (sql.includes('quota')) set(x[0]); return bind(...x); }; return p; };
+    await post(e, list(1));
+  }
+  assert.ok(ka && kb && ka !== kb);
+});
+
+test('chunked upload over 512 KB gets 413 without content-length', async () => {
+  const chunk = new TextEncoder().encode('x'.repeat(100 * 1024));
+  let sent = 0;
+  const body = new ReadableStream({ pull(c) { if (sent++ < 10) c.enqueue(chunk); else c.close(); } });
+  const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', body, duplex: 'half' }), env());
+  assert.equal(r.status, 413);
+});
+
+test('declared content-length over 512 KB gets 413', async () => {
+  const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', headers: { 'content-length': String(512 * 1024 + 1) }, body: '{}' }), env());
+  assert.equal(r.status, 413);
 });

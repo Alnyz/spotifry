@@ -9,3 +9,5 @@ database_id = "TO_FILL"
 
 [vars]
 ANDROID_CERT_SHA256 = "TO_FILL"
+
+# secret salt for the per-day IP hash: npx wrangler secret put IP_SALT
