@@ -6,14 +6,20 @@ import com.spotifry.music.data.source.Song
 import com.spotifry.music.data.source.isLocal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -24,6 +30,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 sealed interface DownloadState {
     data object Idle : DownloadState
+    /** In line behind other saves. */
+    data object Waiting : DownloadState
     data class Downloading(val progress: Float) : DownloadState
     data object Saved : DownloadState
     data class Failed(val reason: String) : DownloadState
@@ -40,20 +48,28 @@ class DownloadRepository(
     /** How often a cut-off download picks up again before the save counts as failed, and the pause (times the try number) before each. */
     private val retries: Int = 3,
     private val retryPauseMs: Long = 1_500,
+    /** The source of a normal-quality save: "saavn" when JioSaavn is on, else "youtube". */
+    private val normalOrigin: () -> String = { "youtube" },
 ) {
     // a weak connection can go quiet for a while: wait longer than the default 10 s before giving up on one read
     private val client = client.newBuilder().readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
     private val songsDir = File(filesDir, "songs").apply { mkdirs() }
     private val states = ConcurrentHashMap<String, MutableStateFlow<DownloadState>>()
-    private val active = ConcurrentHashMap.newKeySet<String>()
-    private val cancelled = ConcurrentHashMap.newKeySet<String>()
+    private val jobs = ConcurrentHashMap<String, Job>()
+    private val calls = ConcurrentHashMap<String, okhttp3.Call>()
+    private val userCancelled = ConcurrentHashMap.newKeySet<String>()
+    private val semaphore = Semaphore(MAX_PARALLEL)
     private val _pending = MutableStateFlow<List<Song>>(emptyList())
+    private val _failed = MutableStateFlow<List<Song>>(emptyList())
 
     /** Songs whose save was just pressed and whose file is still on its way. The Saved list shows these at once. */
     val pending: StateFlow<List<Song>> = _pending
 
     /** A save that failed, so the screen can say so. */
     val failures = MutableSharedFlow<Song>(extraBufferCapacity = 4)
+
+    /** Saves that failed (not the ones cancelled), until retried or dismissed. */
+    val failed: StateFlow<List<Song>> = _failed
     // downloads belong to the app, not to the screen that started them, so leaving a screen does not kill them
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -62,37 +78,66 @@ class DownloadRepository(
     fun state(songId: String): StateFlow<DownloadState> = flowFor(songId)
     private fun flowFor(id: String) = states.getOrPut(id) { MutableStateFlow(DownloadState.Idle) }
 
-    suspend fun save(song: Song) {
+    /** Returns when the save ends. [normalQuality]: from the normal source ([normalOrigin]) instead of the best one. */
+    suspend fun save(song: Song, normalQuality: Boolean = false) {
         if (song.isLocal) return // already a file on the phone
-        if (!active.add(song.id)) return // already downloading: a second tap must not start a second writer
-        cancelled.remove(song.id)
-        // shown as saved right away; the file arrives in the background
-        flowFor(song.id).value = DownloadState.Downloading(0f)
-        _pending.update { it + song }
-        try { scope.async { download(song) }.await() } finally {
-            active.remove(song.id)
-            _pending.update { list -> list.filter { it.id != song.id } }
+        var started: Job? = null
+        // already saving: a second tap must not start a second writer
+        jobs.computeIfAbsent(song.id) {
+            _failed.update { list -> list.filter { it.id != song.id } }
+            // shown as saved right away; the file arrives in the background
+            flowFor(song.id).value = DownloadState.Waiting
+            _pending.update { it + song }
+            scope.launch { download(song, if (normalQuality) normalOrigin() else null) }.also { started = it }
         }
+        val job = started ?: return
+        // on completion, not in the job's body: a job cancelled before it ran never runs its body
+        job.invokeOnCompletion {
+            jobs.remove(song.id, job)
+            userCancelled.remove(song.id)
+            _pending.update { list -> list.filter { it.id != song.id } }
+            flowFor(song.id).update { if (it == DownloadState.Waiting) DownloadState.Idle else it }
+        }
+        job.join()
     }
 
-    private suspend fun download(song: Song) {
+    /** Stops a waiting or running save and drops what it fetched. A song already saved is left alone. */
+    fun cancel(songId: String) {
+        val job = jobs[songId] ?: return
+        userCancelled.add(songId)
+        job.cancel()
+        calls[songId]?.cancel() // a read blocked on the network does not see the coroutine stop: close the connection under it
+        _pending.update { list -> list.filter { it.id != songId } }
+    }
+
+    fun cancelAll() = pending.value.forEach { cancel(it.id) }
+
+    fun retry(song: Song) {
+        dismissFailed(song.id)
+        scope.launch { save(song) }
+    }
+
+    fun dismissFailed(songId: String) = _failed.update { list -> list.filter { it.id != songId } }
+
+    private suspend fun download(song: Song, prefer: String?) {
         val flow = flowFor(song.id)
         val part = File(songsDir, "${song.id}.part")
-        try {
+        try { semaphore.withPermit {
+            flow.value = DownloadState.Downloading(0f)
             songs.upsert(song.toEntity())
-            var stream = resolver.get(song, lowQuality(), patient = true)
+            var stream = resolver.get(song, lowQuality(), patient = true, prefer = prefer)
             var written = 0L
             var tries = 0
             while (true) {
                 try {
-                    var response = open(stream.url, written)
+                    var response = open(song.id, stream.url, written)
                     if (response.code == 403) { // link expired or refused: resolve a fresh one once
                         response.close()
                         resolver.invalidate(song.id)
-                        stream = resolver.get(song, lowQuality(), patient = true)
+                        stream = resolver.get(song, lowQuality(), patient = true, prefer = prefer)
                         // the fresh link can be another copy (other source, other size): start over, never glue it onto the old bytes
                         written = 0
-                        response = open(stream.url, written)
+                        response = open(song.id, stream.url, written)
                     }
                     response.use { r ->
                         if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
@@ -105,6 +150,7 @@ class DownloadRepository(
                             java.io.FileOutputStream(part, resumed).use { out ->
                                 val buf = ByteArray(32 * 1024)
                                 while (true) {
+                                    currentCoroutineContext().ensureActive()
                                     val n = input.read(buf)
                                     if (n < 0) break
                                     out.write(buf, 0, n)
@@ -118,36 +164,44 @@ class DownloadRepository(
                     }
                     break
                 } catch (e: IOException) {
+                    currentCoroutineContext().ensureActive() // a cancel closes the connection: that is not a drop to retry
                     // a dropped connection keeps what is already on disk and asks for the rest
                     if (++tries > retries) throw e
                     delay(retryPauseMs * tries)
                 }
             }
             val final = File(songsDir, "${song.id}.${when { stream.mimeType.contains("webm") -> "webm"; stream.mimeType.contains("flac") -> "flac"; else -> "m4a" }}")
-            if (!part.renameTo(final)) throw IOException("could not finish file")
-            if (song.id in cancelled) { // the person removed it while it was downloading
-                final.delete()
-                flow.value = DownloadState.Idle
-                return
+            // the file is whole: finish without stopping halfway, so the row and the file never disagree
+            withContext(NonCancellable) {
+                if (!part.renameTo(final)) throw IOException("could not finish file")
+                if (song.id in userCancelled) { // cancelled just as it finished
+                    final.delete()
+                    flow.value = DownloadState.Idle
+                } else {
+                    songs.markSaved(song.id, final.absolutePath, downloadThumbnail(song)?.absolutePath, now())
+                    flow.value = DownloadState.Saved
+                }
             }
-            songs.markSaved(song.id, final.absolutePath, downloadThumbnail(song)?.absolutePath, now())
-            flow.value = DownloadState.Saved
-        } catch (e: CancellationException) {
+        } } catch (e: CancellationException) {
             part.delete()
-            flow.value = DownloadState.Failed("cancelled")
+            if (flow.value != DownloadState.Saved) flow.value = if (song.id in userCancelled) DownloadState.Idle else DownloadState.Failed("cancelled")
             throw e
         } catch (e: Exception) {
             part.delete()
             flow.value = DownloadState.Failed(e.message ?: "download failed")
+            _failed.update { list -> list.filter { it.id != song.id } + song }
             failures.tryEmit(song)
+        } finally {
+            calls.remove(song.id)
         }
     }
 
-    private fun open(url: String, from: Long): okhttp3.Response =
-        client.newCall(Request.Builder().url(withRange(url, from)).apply { if (from > 0) header("Range", "bytes=$from-") }.build()).execute()
+    private fun open(songId: String, url: String, from: Long): okhttp3.Response =
+        client.newCall(Request.Builder().url(withRange(url, from)).apply { if (from > 0) header("Range", "bytes=$from-") }.build())
+            .also { calls[songId] = it }.execute()
 
     suspend fun remove(songId: String) = withContext(Dispatchers.IO) {
-        if (songId in active) cancelled.add(songId)
+        jobs[songId]?.let { cancel(songId); it.join() } // stopped first, so it cannot write the file back
         songs.get(songId)?.let { row ->
             row.filePath?.let { File(it).delete() }
             row.thumbPath?.let { File(it).delete() }
@@ -177,4 +231,6 @@ class DownloadRepository(
             File(songsDir, "${song.id}.jpg").also { f -> r.body?.byteStream()?.use { i -> f.outputStream().use { i.copyTo(it) } } }
         }
     } catch (_: Exception) { null } // the cover is optional, the song is still saved
+
+    private companion object { const val MAX_PARALLEL = 3 }
 }

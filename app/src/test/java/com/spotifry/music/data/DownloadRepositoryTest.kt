@@ -5,6 +5,9 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.spotifry.music.data.db.AppDatabase
 import com.spotifry.music.data.db.toEntity
+import com.spotifry.music.data.source.MusicSource
+import com.spotifry.music.data.source.ResolvedStream
+import com.spotifry.music.data.source.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -194,5 +197,74 @@ class DownloadRepositoryTest {
         repo.save(testSong)
         assertEquals(DownloadState.Saved, repo.state(testSong.id).value)
         assertArrayEquals(audio, File(db.songs().get(testSong.id)!!.filePath!!).readBytes())
+    }
+
+    /** Waits (up to 5 s) until [check] holds. */
+    private suspend fun until(check: () -> Boolean) = withContext(Dispatchers.Default) { withTimeout(5_000) { while (!check()) kotlinx.coroutines.delay(10) } }
+
+    private fun songsNamed(n: Int) = List(n) { Song("s$it", "Title $it", "Artist", 200, null) }
+
+    @Test fun onlyThreeDownloadAtOnce() = runBlocking<Unit> {
+        val list = songsNamed(5)
+        repeat(5) { server.enqueue(slowBody()) }
+        val saves = list.map { s -> launch(Dispatchers.Default) { repo.save(s) } }
+        until { server.requestCount >= 3 }
+        assertEquals(3, server.requestCount)
+        assertEquals(2, list.count { repo.state(it.id).value == DownloadState.Waiting })
+        withTimeout(10_000) { saves.forEach { it.join() } }
+        assertEquals(5, server.requestCount)
+        list.forEach { assertEquals(DownloadState.Saved, repo.state(it.id).value) }
+    }
+
+    @Test fun cancelWhileWaitingNeverDownloads() = runBlocking<Unit> {
+        val list = songsNamed(4)
+        repeat(4) { server.enqueue(slowBody()) }
+        val saves = list.map { s -> launch(Dispatchers.Default) { repo.save(s) } }
+        val last = list.last()
+        until { server.requestCount >= 3 && repo.state(last.id).value == DownloadState.Waiting }
+        repo.cancel(last.id)
+        withTimeout(10_000) { saves.forEach { it.join() } }
+        assertEquals(3, server.requestCount)
+        assertEquals(DownloadState.Idle, repo.state(last.id).value)
+        assertFalse(repo.pending.value.any { it.id == last.id })
+        assertFalse(repo.failed.value.any { it.id == last.id })
+    }
+
+    @Test fun cancelMidDownloadStopsAndLeavesNothing() = runBlocking<Unit> {
+        server.enqueue(slowBody())
+        val a = launch(Dispatchers.Default) { repo.save(testSong) }
+        until { (repo.state(testSong.id).value as? DownloadState.Downloading)?.let { it.progress > 0f } == true }
+        repo.cancel(testSong.id)
+        withContext(Dispatchers.Default) { withTimeout(1_000) { repo.state(testSong.id).first { it == DownloadState.Idle } } }
+        withTimeout(1_000) { a.join() }
+        assertEquals(emptyList<String>(), File(dir, "songs").listFiles().orEmpty().map { it.name })
+        assertNull(db.songs().get(testSong.id)?.filePath)
+        assertFalse(repo.failed.value.any { it.id == testSong.id })
+    }
+
+    @Test fun failedSaveGoesToFailedListAndRetryClearsIt() = runBlocking<Unit> {
+        repeat(4) { server.enqueue(MockResponse().setResponseCode(500)) } // the first try and three retries
+        repo.save(testSong)
+        assertEquals(listOf(testSong.id), repo.failed.value.map { it.id })
+        server.enqueue(body())
+        repo.retry(testSong)
+        assertFalse(repo.failed.value.any { it.id == testSong.id })
+        withContext(Dispatchers.Default) { withTimeout(5_000) { repo.state(testSong.id).first { it == DownloadState.Saved } } }
+        assertEquals(emptyList<String>(), repo.failed.value.map { it.id })
+    }
+
+    @Test fun normalQualityAsksForTheNormalSource() = runBlocking<Unit> {
+        val prefers = mutableListOf<String?>()
+        val recording = object : MusicSource {
+            override suspend fun search(query: String): List<Song> = emptyList()
+            override suspend fun resolve(song: Song, low: Boolean) = ResolvedStream(server.url("/a").toString(), "audio/mp4", 128, 10_000_000L)
+            override suspend fun resolve(song: Song, low: Boolean, patient: Boolean, prefer: String?): ResolvedStream { prefers += prefer; return resolve(song, low) }
+            override suspend fun related(song: Song): List<Song> = emptyList()
+        }
+        val normal = DownloadRepository(dir, OkHttpClient(), StreamResolver(recording) { 1_000L }, db.songs(), retryPauseMs = 0, normalOrigin = { "saavn" })
+        repeat(2) { server.enqueue(body()) }
+        normal.save(testSong, normalQuality = true)
+        normal.save(Song("other", "Other", "Artist", 200, null)) // another song, so the first one's kept link is not reused
+        assertEquals(listOf<String?>("saavn", null), prefers)
     }
 }
