@@ -93,7 +93,7 @@ private fun InputStep(error: String?, onStart: (String) -> Unit, onClose: () -> 
             Text("Paste a link from Spotify, YouTube or Spotifry.", color = Palette.ink2, fontSize = 14.sp)
             Text("Spotify songs are found on YouTube Music. Public playlists only, up to 100 songs.", color = Palette.ink2, fontSize = 14.sp)
             OutlinedTextField(
-                link, { link = it }, singleLine = true, label = { Text("Spotify or YouTube link") }, shape = RoundedCornerShape(14.dp), isError = error != null,
+                link, { link = it }, singleLine = true, label = { Text("Spotify, YouTube or Spotifry link") }, shape = RoundedCornerShape(14.dp), isError = error != null,
                 modifier = Modifier.fillMaxWidth().onEnter { if (link.isNotBlank()) onStart(link.trim()) },
             )
             if (error != null) Text(error, color = Palette.danger, fontSize = 13.sp)
