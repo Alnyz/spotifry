@@ -367,7 +367,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
             saveMany = { songs, export, onStarted ->
                 // single-song saves never ask; a bulk one asks first while Lossless is on
                 val toSave = com.spotifry.music.data.plan(songs, home.savedIds.value).toSave.size
-                if (com.spotifry.music.ui.shouldWarn(c.settings.monochrome.value, toSave)) bulkAsk = Triple(songs, export, onStarted) else startBulk(songs, export, normalQuality = false, onStarted)
+                if (com.spotifry.music.data.shouldWarn(c.settings.monochrome.value, toSave)) bulkAsk = Triple(songs, export, onStarted) else startBulk(songs, export, normalQuality = false, onStarted)
             },
             saving = { c.downloads.state(it) },
             onSelecting = { selecting = it },

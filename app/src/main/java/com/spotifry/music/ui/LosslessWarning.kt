@@ -17,9 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** Warn only when Lossless is on and there is something to save. */
-fun shouldWarn(monochrome: Boolean, toSave: Int): Boolean = monochrome && toSave > 0
-
 @Composable
 fun LosslessWarning(count: Int, losslessMb: Int, normalMb: Int, onLossless: () -> Unit, onNormal: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(
