@@ -3,6 +3,7 @@ package com.spotifry.music.data
 import com.spotifry.music.data.source.ChoosingSource
 import com.spotifry.music.data.source.MonochromeSource
 import com.spotifry.music.data.source.MusicSource
+import com.spotifry.music.data.source.PlaybackSession
 import com.spotifry.music.data.source.ResolvedStream
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.data.source.parseMonochromeResults
@@ -113,6 +114,56 @@ class MonochromeTest {
         }
         assertTrue(source(server).find(creep) != null)
         server.shutdown()
+    }
+
+    private fun passed(endpoint: MockWebServer? = null, pass: String = "p1") = PlaybackSession(
+        OkHttpClient(), MemoryPrefs().also { it.edit().putString("session", pass).putLong("expires", System.currentTimeMillis() / 1000 + 7200).apply() },
+        { "t" }, endpoint?.url("/session")?.toString() ?: "http://127.0.0.1:1/session",
+    )
+    private fun withPass(server: MockWebServer, session: PlaybackSession) =
+        MonochromeSource(OkHttpClient(), server.url("/").toString().trimEnd('/'), session = session)
+
+    @Test fun thePassGoesOnEveryRequest() = runBlocking {
+        val server = MockWebServer().apply { enqueue(MockResponse().setBody(answer(track("9", "Creep", 238640)))); enqueue(file()); start() }
+        val found = withPass(server, passed()).find(creep)!!
+        assertEquals("p1", server.takeRequest().requestUrl!!.queryParameter("s"))
+        assertEquals("p1", server.takeRequest().requestUrl!!.queryParameter("s"))
+        assertTrue(found.url, found.url.contains("s=p1"))
+        server.shutdown()
+    }
+
+    @Test fun noPassMeansNoParameter() = runBlocking {
+        val server = MockWebServer().apply { enqueue(MockResponse().setBody(answer(track("9", "Creep", 238640)))); enqueue(file()); start() }
+        assertFalse(source(server).find(creep)!!.url.contains("s="))
+        assertNull(server.takeRequest().requestUrl!!.queryParameter("s"))
+        server.shutdown()
+    }
+
+    @Test fun aRefusedPassIsRenewedOnce() = runBlocking {
+        val server = MockWebServer().apply {
+            enqueue(MockResponse().setBody(answer(track("9", "Creep", 238640)))); enqueue(MockResponse().setResponseCode(401)); enqueue(file()); start()
+        }
+        val issuer = MockWebServer().apply { enqueue(MockResponse().setBody("""{"session":"p2","expires":${System.currentTimeMillis() / 1000 + 10_800}}""")); start() }
+        val prefs = MemoryPrefs().also { it.edit().putString("session", "p1").putLong("expires", System.currentTimeMillis() / 1000 + 7200).apply() }
+        val session = PlaybackSession(OkHttpClient(), prefs, { "t" }, issuer.url("/session").toString())
+        val found = withPass(server, session).find(creep)!!
+        assertTrue(found.url, found.url.contains("s=p2"))
+        assertEquals("p2", prefs.getString("session", null))
+        assertEquals(3, server.requestCount)
+        server.shutdown(); issuer.shutdown()
+    }
+
+    @Test fun aSecondRefusalIsAMissAskedAgainNextTime() = runBlocking {
+        val server = MockWebServer().apply {
+            enqueue(MockResponse().setBody(answer(track("9", "Creep", 238640)))); enqueue(MockResponse().setResponseCode(401)); enqueue(MockResponse().setResponseCode(401)); start()
+        }
+        val issuer = MockWebServer().apply { enqueue(MockResponse().setBody("""{"session":"p2","expires":${System.currentTimeMillis() / 1000 + 10_800}}""")); start() }
+        val s = withPass(server, passed(issuer))
+        assertNull(s.find(creep))
+        assertEquals("a search and exactly two file checks", 3, server.requestCount)
+        server.enqueue(MockResponse().setBody(answer(track("9", "Creep", 238640)))); server.enqueue(file())
+        assertTrue("not remembered as not found", s.find(creep) != null)
+        server.shutdown(); issuer.shutdown()
     }
 
     @Test fun aDeadServerIsLeftAloneForAFewMinutes() = runBlocking {

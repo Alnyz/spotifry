@@ -1,5 +1,6 @@
 package com.spotifry.music.data.source
 
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -21,10 +22,12 @@ data class MonochromeResult(val id: String, val title: String, val artists: List
  */
 class MonochromeSource(
     client: OkHttpClient,
-    private val base: String = "https://tracks.monochrome.st",
+    private val base: String = "https://apiv2.monochrome.st/default",
     private val now: () -> Long = System::currentTimeMillis,
     /** Says how each lookup went, for a log. */
     private val log: (String) -> Unit = {},
+    /** The playback pass the server asks for; null (the desktop) sends none. */
+    private val session: PlaybackSession? = null,
 ) {
     @Volatile private var downUntil = 0L
     /** The server often takes over 10 s to answer a search, then answers in 1 s the next time: it gets 20 s, and a second try. */
@@ -55,30 +58,39 @@ class MonochromeSource(
 
     private suspend fun lookup(song: Song): ResolvedStream? {
         try {
+            var pass = session?.get()
             val search = base.toHttpUrl().newBuilder().addPathSegments("search/tracks")
-                .addQueryParameter("q", "${searchTitle(song)} ${song.artist.removeSuffix(" - Topic")}").addQueryParameter("limit", "8").build()
-            val body = searchOnce(search.toString()) ?: searchOnce(search.toString(), last = true)!!
+                .addQueryParameter("q", "${searchTitle(song)} ${song.artist.removeSuffix(" - Topic")}").addQueryParameter("limit", "8").build().withPass(pass)
+            val body = searchOnce(search) ?: searchOnce(search, last = true)!!
             val results = parseMonochromeResults(body)
             val hit = results.firstOrNull { it.playable && isSameRecording(song, it.title, it.artists, "", it.durationMs / 1000) }
                 ?: return null.also {
                     seen[song.id] = Seen(now(), null)
                     log("no match for ${song.id} \"${song.title}\" ${song.durationSec}s among ${results.joinToString { "\"${it.title}\" ${it.durationMs / 1000}s" }}")
                 }
-            val link = base.toHttpUrl().newBuilder().addPathSegments("track").addPathSegment(hit.id).build().toString()
+            val track = base.toHttpUrl().newBuilder().addPathSegments("track").addPathSegment(hit.id).build()
             // the first bytes say whether it really is FLAC; the range's total says how big, which gives the bitrate for the label.
             // -1: not FLAC, kept as no match. null: the server said no this time (busy, an error), so it is asked again next time
             var code = 0
-            val total = client.newCall(request(link).header("Range", "bytes=0-3").build()).read { r ->
+            suspend fun check(p: String?) = client.newCall(request(track.withPass(p)).header("Range", "bytes=0-3").build()).read { r ->
                 code = r.code
                 if (code != 206 && code != 200) return@read null
                 if (r.body!!.source().readUtf8(4) == "fLaC") r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: 0L else -1L
-            } ?: return null.also {
+            }
+            var checked = check(pass)
+            if (code == 401 && pass != null) {
+                // the pass was refused: renewed once, and the check asked once more with the new one
+                session!!.drop(pass)
+                val fresh = session.get()
+                if (fresh != null && fresh != pass) { pass = fresh; checked = check(pass) }
+            }
+            val total = checked ?: return null.also {
                 if (code == 429) downUntil = now() + RATE_LIMITED_MS
                 log("${song.id}: the file check got answer $code, asked again next time")
             }
             if (total < 0) return null.also { seen[song.id] = Seen(now(), null); log("${song.id}: the found copy isn't FLAC") }
             val kbps = if (total > 0 && hit.durationMs > 0) (total * 8 / hit.durationMs).toInt() else 0
-            return ResolvedStream(link, "audio/flac", kbps, now() + LINK_LIFE_MS, fromMonochrome = true).also { seen[song.id] = Seen(now(), it) }
+            return ResolvedStream(track.withPass(pass), "audio/flac", kbps, now() + LINK_LIFE_MS, fromMonochrome = true).also { seen[song.id] = Seen(now(), it) }
         } catch (e: IOException) {
             // asked too often (429): a short pause. Any other failure: the server is left alone for a few minutes
             downUntil = now() + if (e.message?.contains("429") == true) RATE_LIMITED_MS else DOWN_MS
@@ -95,9 +107,12 @@ class MonochromeSource(
         log("search failed ($e), asking once more"); null
     }
 
+    private fun HttpUrl.withPass(pass: String?) = (if (pass == null) this else newBuilder().setQueryParameter("s", pass).build()).toString()
+
     private fun request(url: String) = Request.Builder().url(url).header("User-Agent", OkHttpDownloader.USER_AGENT)
 
     private companion object {
+        // shortcut: the link carries the pass, so one kept longer than the pass lasts would 401 on play; fine while passes last hours
         const val LINK_LIFE_MS = 60 * 60 * 1000L
         const val DOWN_MS = 5 * 60 * 1000L
         const val RATE_LIMITED_MS = 60 * 1000L
