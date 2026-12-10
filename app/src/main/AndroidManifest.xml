@@ -48,6 +48,13 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/plain"/>
             </intent-filter>
+            <!-- a short playlist link tapped in a chat or browser -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="spotifry.alnyz-co.workers.dev"/>
+            </intent-filter>
         </activity>
         <!-- Discord's page sends the answer to "Connect Discord" back here -->
         <activity android:name=".data.discord.DiscordRedirectActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">

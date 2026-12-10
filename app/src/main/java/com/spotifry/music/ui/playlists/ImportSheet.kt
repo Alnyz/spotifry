@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +48,7 @@ import com.spotifry.music.ui.components.Pill
 fun ImportSheet(
     state: ImportState, covers: List<SongEntity>, onImport: (String) -> Unit, onOpen: (Long) -> Unit,
     onSearch: (SpotifyTrack) -> Unit, onRetry: () -> Unit, onClose: () -> Unit, onCancel: () -> Unit = onClose,
-    onShared: (com.spotifry.music.data.ShareText.Shared) -> Unit = {},
+    onShared: (com.spotifry.music.data.ShareText.Shared) -> Unit = {}, openLink: suspend (String) -> com.spotifry.music.data.ShareText.Shared? = { null },
 ) {
     if (state == ImportState.Closed) return
     ModalBottomSheet(
@@ -55,7 +57,7 @@ fun ImportSheet(
     ) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 24.dp)) {
             when (state) {
-                is ImportState.Input -> LinkStep(state.error, onImport, onShared)
+                is ImportState.Input -> LinkStep(state.error, onImport, onShared, openLink)
                 ImportState.Opening -> { Opening(); CancelButton(onCancel) }
                 is ImportState.Running -> { Running(state); CancelButton(onCancel) }
                 is ImportState.Done -> Done(state, covers, onOpen, onSearch, onClose)
@@ -73,8 +75,12 @@ internal fun Title(text: String, sub: String?) {
 }
 
 @Composable
-private fun LinkStep(error: String?, onImport: (String) -> Unit, onShared: (com.spotifry.music.data.ShareText.Shared) -> Unit) {
+private fun LinkStep(error: String?, onImport: (String) -> Unit, onShared: (com.spotifry.music.data.ShareText.Shared) -> Unit, openLink: suspend (String) -> com.spotifry.music.data.ShareText.Shared?) {
     val clip = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    var openFailed by remember { mutableStateOf(false) }
+    // a short Spotifry playlist link copied from the chat
+    val code = remember { clip.getText()?.text?.let(com.spotifry.music.data.PlaylistLink::codeIn) }
     // a song list a friend sent from Spotifry, copied from the chat: offered as is, no Spotify needed
     val shared = remember { clip.getText()?.text?.let(com.spotifry.music.data.ShareText::read) }
     // a playlist link already copied is filled in, so the usual case is one tap
@@ -96,6 +102,11 @@ private fun LinkStep(error: String?, onImport: (String) -> Unit, onShared: (com.
         Icons.List, "Open the copied song list: ${shared.title}", scheme.surfaceContainerHigh, scheme.onSurface,
         { onShared(shared) }, Modifier.fillMaxWidth().padding(top = 10.dp),
     )
+    if (code != null) Pill(
+        Icons.Link, "Open the copied playlist link", scheme.surfaceContainerHigh, scheme.onSurface,
+        { scope.launch { openLink(code)?.let(onShared) ?: run { openFailed = true } } }, Modifier.fillMaxWidth().padding(top = 10.dp),
+    )
+    if (openFailed) Text("Couldn't open that playlist.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = scheme.error)
 }
 
 @Composable

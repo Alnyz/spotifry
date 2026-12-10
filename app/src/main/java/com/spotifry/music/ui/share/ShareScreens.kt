@@ -61,6 +61,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.spotifry.music.data.Lyrics
 import com.spotifry.music.data.LyricsSource
+import com.spotifry.music.data.PlaylistLink
 import com.spotifry.music.data.ShareText
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.data.source.isLocal
@@ -73,6 +74,7 @@ import com.spotifry.music.ui.components.coverBitmap
 import com.spotifry.music.ui.components.tintOf
 import com.spotifry.music.ui.settings.Segments
 import com.spotifry.music.ui.theme.LocalAccent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,16 +116,39 @@ fun ShareSongSheet(song: Song, onPicture: () -> Unit, onDismiss: () -> Unit) {
     }
 }
 
-/** A playlist's ⋮ menu → Share: the song list as text, or a picture. */
+/**
+ * A playlist's ⋮ menu → Share: a short link or a picture. [make] stores the playlist and returns its link;
+ * its IllegalArgumentException (only phone files) is shown as is, any other failure as a connection error.
+ */
 @Composable
-fun SharePlaylistSheet(target: ShareTarget, onPicture: () -> Unit, onDismiss: () -> Unit) {
+fun SharePlaylistSheet(
+    target: ShareTarget, onPicture: () -> Unit, onDismiss: () -> Unit,
+    make: suspend () -> PlaylistLink.Made, send: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
-    val text = remember(target) { ShareText.playlist(target.title, target.songs) }
+    val scope = rememberCoroutineScope()
+    var making by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     ShareSheet(onDismiss) {
         Text("Share \"${target.title}\"", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(target.subtitle, Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Option(Icons.List, "Send the song list", "Each song with its YouTube link. A friend with Spotifry can turn it back into this playlist.") { sendText(context, text); onDismiss() }
-        Message(text, maxLines = 8)
+        Option(
+            Icons.Link, if (making) "Making the link…" else "Send a link",
+            "A short link to this playlist. Friends with Spotifry open it in the app; anyone else sees the songs on a web page.", enabled = !making,
+        ) {
+            making = true; error = null
+            scope.launch {
+                try {
+                    val made = make()
+                    (send ?: { sendText(context, it) })(PlaylistLink.message(target.title, target.songs.size - made.left, made))
+                    onDismiss()
+                } catch (e: CancellationException) { throw e
+                } catch (e: IllegalArgumentException) { error = e.message
+                } catch (e: Exception) { error = "Couldn't make the link. Check your connection, then try again." }
+                making = false
+            }
+        }
+        error?.let { Text(it, Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         Option(Icons.Picture, "Send a picture", "The covers and the name, for a story. Shows the playlist, doesn't carry the songs.", Modifier.padding(top = 6.dp)) { onPicture(); onDismiss() }
     }
 }

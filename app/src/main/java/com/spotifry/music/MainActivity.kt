@@ -108,6 +108,7 @@ import com.spotifry.music.ui.playlists.PlaylistsScreen
 import com.spotifry.music.ui.playlists.PlaylistsViewModel
 import com.spotifry.music.ui.playlists.ImportViewModel
 import com.spotifry.music.data.SpotifyImport
+import com.spotifry.music.data.PlaylistLink
 import com.spotifry.music.data.ShareText
 import com.spotifry.music.ui.share.ImportSharedPage
 import com.spotifry.music.ui.share.MakePicturePage
@@ -166,7 +167,11 @@ class MainActivity : ComponentActivity() {
     /** Text another app shared with Spotifry, until the app has read it. */
     private val shared = mutableStateOf<String?>(null)
 
-    private fun sharedText(intent: Intent?) = intent?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)
+    private fun sharedText(intent: Intent?) = when (intent?.action) {
+        Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+        Intent.ACTION_VIEW -> intent.dataString // a tapped playlist link
+        else -> null
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -299,9 +304,11 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     }
     LaunchedEffect(sharedText) {
         val text = sharedText ?: return@LaunchedEffect
-        val got = ShareText.read(text)
+        val code = PlaylistLink.codeIn(text)
+        // a playlist link comes first: ShareText.read would find nothing in it
+        val got = if (code != null) PlaylistLink.open(c.client, code) else ShareText.read(text)
         // its own scope: marking the text read restarts this effect, which would cut the message short
-        if (got == null) scope.launch { snackbar.showSnackbar("Nothing to import in that message.") } else incoming = got
+        if (got == null) scope.launch { snackbar.showSnackbar(if (code != null) "Couldn't open that playlist." else "Nothing to import in that message.") } else incoming = got
         onSharedRead()
     }
     LaunchedEffect(Unit) {
@@ -515,7 +522,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                         }
                         composable(Routes.SAVING) { com.spotifry.music.ui.saved.SavingScreen(c.downloads, { nav.popBackStack() }, inset) }
                         composable(Routes.PLAYLISTS) {
-                            PlaylistsScreen(plVm, importVm, { nav.navigate(Routes.playlist(it)) }, { q -> home.onQueryChanged(q); goTo(Routes.SEARCH) }, inset, onShared = { incoming = it })
+                            PlaylistsScreen(plVm, importVm, { nav.navigate(Routes.playlist(it)) }, { q -> home.onQueryChanged(q); goTo(Routes.SEARCH) }, inset, onShared = { incoming = it }, openLink = { PlaylistLink.open(c.client, it) })
                         }
                         composable(Routes.PLAYLIST, listOf(navArgument("id") { type = NavType.LongType })) { e ->
                             CompositionLocalProvider(com.spotifry.music.ui.components.LocalInPlaylist provides emptySet()) { PlaylistDetailScreen(plVm, e.arguments!!.getLong("id"), { nav.popBackStack() }, { s, pid -> menu = MenuTarget(s, pid) }, inset, onShare = { name, songs -> sharePlaylist = ShareTarget.of(name, songs) }, actions = pageActions) }
@@ -716,7 +723,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
         editNote?.let { (s, old) -> com.spotifry.music.ui.nowplaying.NoteDialog(old, { npVm.setNote(s.id, it) }) { editNote = null } }
         if (showSpeed) com.spotifry.music.ui.SpeedPitchSheet(speed, pitch, c.settings::setSpeed, c.settings::setPitch) { showSpeed = false }
         shareSong?.let { s -> ShareSongSheet(s, { picture = ShareTarget.of(s) }) { shareSong = null } }
-        sharePlaylist?.let { t -> SharePlaylistSheet(t, { picture = t }) { sharePlaylist = null } }
+        sharePlaylist?.let { t -> SharePlaylistSheet(t, { picture = t }, { sharePlaylist = null }, { PlaylistLink.make(c.client, t.title, t.songs) }) }
         if (showOutput) {
             val readings by c.audioTap.readings.collectAsStateWithLifecycle()
             com.spotifry.music.ui.nowplaying.OutputSheet(
