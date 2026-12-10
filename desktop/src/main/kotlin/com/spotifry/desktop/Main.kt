@@ -73,6 +73,9 @@ class Services(
     val sound: kotlinx.coroutines.flow.StateFlow<MpvSound> = kotlinx.coroutines.flow.MutableStateFlow(MpvSound()),
     /** Songs whose better copy is on its way for the next play: id to its source. */
     val betterComing: kotlinx.coroutines.flow.StateFlow<Map<String, String>> = kotlinx.coroutines.flow.MutableStateFlow(emptyMap()),
+    /** Short playlist links: make one from a playlist, open one from its code. Tests swap in fakes. */
+    val linkMake: suspend (String, List<com.spotifry.music.data.source.Song>) -> com.spotifry.music.data.PlaylistLink.Made = { name, songs -> com.spotifry.music.data.PlaylistLink.make(library.client, name, songs) },
+    val linkOpen: suspend (String) -> com.spotifry.music.data.ShareText.Shared? = { com.spotifry.music.data.PlaylistLink.open(library.client, it) },
 ) {
     /** Set by the window: bring it to the front (the media widget's "open"), and quit. */
     var raise: () -> Unit = {}

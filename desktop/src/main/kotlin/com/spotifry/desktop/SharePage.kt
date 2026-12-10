@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.spotifry.music.data.Lyrics
+import com.spotifry.music.data.PlaylistLink
 import com.spotifry.music.data.ShareText
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.data.source.artAt
@@ -202,8 +203,12 @@ internal fun pictureFile(title: String): File {
 fun ShareDialog(services: Services, onPicture: (ShareTarget) -> Unit) {
     val t = services.sharing ?: return
     val close = { services.sharing = null }
-    val text = remember(t) { if (t.playlist) ShareText.playlist(t.title, t.songs) else if (t.songs.first().isLocal) null else ShareText.song(t.songs.first()) }
+    // a file on this computer has no link, so there's nothing to copy
+    val text = remember(t) { if (t.playlist || t.songs.first().isLocal) null else ShareText.song(t.songs.first()) }
     var copied by remember(t) { mutableStateOf(false) }
+    var making by remember(t) { mutableStateOf(false) }
+    var error by remember(t) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = close, containerColor = Palette.surface,
@@ -211,15 +216,31 @@ fun ShareDialog(services: Services, onPicture: (ShareTarget) -> Unit) {
         text = {
             Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Nothing is sent from here. It is copied or saved, and you send it yourself.", color = Palette.ink2, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
-                // a file on this computer has no link, so there's nothing to copy
-                if (text != null) {
+                if (t.playlist) {
                     Option(
-                        Icons.Queue, if (copied) "Copied" else if (t.playlist) "Copy the song list" else "Copy link",
-                        if (t.playlist) "Each song with its YouTube link. A friend with Spotifry can turn it back into this playlist."
-                        else "The song's name and its YouTube link. Anyone can open it, with or without Spotifry.",
-                    ) { clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)); copied = true }
+                        Icons.Queue, if (copied) "Copied" else if (making) "Making the link…" else "Copy link",
+                        "A short link to this playlist. Friends with Spotifry open it in the app; anyone else sees the songs on a web page.",
+                    ) {
+                        if (making) return@Option
+                        making = true; error = null; copied = false
+                        scope.launch {
+                            try {
+                                val made = services.linkMake(t.title, t.songs)
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(PlaylistLink.message(t.title, t.songs.size - made.left, made)))
+                                copied = true
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                            } catch (e: IllegalArgumentException) { error = e.message
+                            } catch (e: Exception) { error = "Couldn't make the link. Check your connection, then try again." }
+                            making = false
+                        }
+                    }
+                    error?.let { Text(it, color = Palette.danger, fontSize = 13.sp, modifier = Modifier.padding(start = 62.dp)) }
+                } else if (text != null) {
+                    Option(Icons.Queue, if (copied) "Copied" else "Copy link", "The song's name and its YouTube link. Anyone can open it, with or without Spotifry.") {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)); copied = true
+                    }
                     Text(
-                        text, maxLines = if (t.playlist) 6 else 3, overflow = TextOverflow.Ellipsis, color = Palette.ink2, fontSize = 13.sp,
+                        text, maxLines = 3, overflow = TextOverflow.Ellipsis, color = Palette.ink2, fontSize = 13.sp,
                         modifier = Modifier.padding(start = 62.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.high).padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
