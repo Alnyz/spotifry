@@ -4,7 +4,8 @@ import com.spotifry.music.data.source.Song
 import java.io.IOException
 import java.net.InetAddress
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -13,9 +14,11 @@ import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class PlaylistLinkTest {
     private lateinit var server: MockWebServer
@@ -79,11 +82,15 @@ class PlaylistLinkTest {
     }
 
     @Test fun openKeepsCancellation() = runBlocking {
-        server.enqueue(MockResponse().setBody("{}").setBodyDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS))
-        val job = async(kotlinx.coroutines.Dispatchers.IO) { PlaylistLink.open(client, "x7Kq2ab", base) }
+        server.enqueue(MockResponse().setBody("""{"name":"c","songs":[]}""").setBodyDelay(300, TimeUnit.MILLISECONDS))
+        var outcome: Any? = "not finished"
+        val job = launch(Dispatchers.IO) {
+            outcome = try { PlaylistLink.open(client, "x7Kq2ab", base) } catch (e: CancellationException) { e }
+        }
         server.takeRequest()
         job.cancel()
-        try { job.await(); fail() } catch (_: CancellationException) { }
+        job.join()
+        assertTrue("open returned instead of throwing: $outcome", outcome is CancellationException)
     }
 
     @Test fun codeInFindsTheCodeInsideAMessage() {
