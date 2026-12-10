@@ -1,0 +1,101 @@
+package com.spotifry.music.data
+
+import com.spotifry.music.data.source.Song
+import java.io.IOException
+import java.net.InetAddress
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+
+class PlaylistLinkTest {
+    private lateinit var server: MockWebServer
+    private val client = OkHttpClient()
+
+    @Before fun start() { server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) } }
+    @After fun stop() { server.shutdown() }
+
+    private val base get() = server.url("").toString().trimEnd('/')
+    private fun song(id: String, title: String = "T", artist: String = "A") = Song(id, title, artist, 0, null)
+
+    @Test fun makePostsNameAndNonLocalSongsAndReturnsBaseSlashCode() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(201).setBody("""{"code":"x7Kq2ab"}"""))
+        val made = PlaylistLink.make(client, "chill", listOf(song("aaaaaaaaaaa", "One", "Me"), song("local:1")), base)
+        assertEquals("$base/x7Kq2ab", made.link)
+        val sent = server.takeRequest()
+        assertEquals("POST", sent.method)
+        assertEquals("/api/lists", sent.path)
+        assertEquals("""{"name":"chill","songs":[{"id":"aaaaaaaaaaa","title":"One","artist":"Me"}]}""", sent.body.readUtf8())
+    }
+
+    @Test fun makeCountsPhoneFilesInLeft() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"code":"x7Kq2ab"}"""))
+        val made = PlaylistLink.make(client, "c", listOf(song("aaaaaaaaaaa"), song("local:1"), song("local:2")), base)
+        assertEquals(2, made.left)
+    }
+
+    @Test fun makeWithOnlyPhoneFilesThrows() = runBlocking {
+        try {
+            PlaylistLink.make(client, "c", listOf(song("local:1")), base)
+            fail()
+        } catch (e: IllegalArgumentException) {
+            assertEquals("None of these songs have a link.", e.message)
+        }
+    }
+
+    @Test fun makeThrowsIOExceptionOn500() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(500))
+        try {
+            PlaylistLink.make(client, "c", listOf(song("aaaaaaaaaaa")), base)
+            fail()
+        } catch (e: IOException) {
+            assertTrue(true)
+        }
+    }
+
+    @Test fun openReadsNameAndSongs() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"name":"chill","songs":[{"id":"aaaaaaaaaaa","title":"One","artist":"Me"}]}"""))
+        val shared = PlaylistLink.open(client, "x7Kq2ab", base)!!
+        assertEquals("/api/lists/x7Kq2ab", server.takeRequest().path)
+        assertEquals("chill", shared.name)
+        assertEquals(0, shared.phoneFiles)
+        assertEquals(Song("aaaaaaaaaaa", "One", "Me", 0, "https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg"), shared.songs.single())
+    }
+
+    @Test fun openReturnsNullOn404AndOnADroppedConnection() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertNull(PlaylistLink.open(client, "x7Kq2ab", base))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        assertNull(PlaylistLink.open(client, "x7Kq2ab", base))
+    }
+
+    @Test fun codeInFindsTheCodeInsideAMessage() {
+        val host = PlaylistLink.BASE
+        assertEquals("x7Kq2ab", PlaylistLink.codeIn("chill · 450 songs\n$host/x7Kq2ab"))
+        assertEquals("x7Kq2ab", PlaylistLink.codeIn("look $host/x7Kq2ab/ ok"))
+        assertEquals("x7Kq2ab", PlaylistLink.codeIn("http://spotifry.alnyz.workers.dev/x7Kq2ab"))
+        assertEquals("x7Kq2ab", PlaylistLink.codeIn("spotifry.alnyz.workers.dev/x7Kq2ab"))
+    }
+
+    @Test fun codeInIgnoresOtherLinks() {
+        assertNull(PlaylistLink.codeIn("https://youtu.be/dQw4w9WgXcQ"))
+        assertNull(PlaylistLink.codeIn("https://example.com/x7Kq2ab"))
+        assertNull(PlaylistLink.codeIn("${PlaylistLink.BASE}/x7Kq2abc"))
+        assertNull(PlaylistLink.codeIn("${PlaylistLink.BASE}/short"))
+    }
+
+    @Test fun messageReadsNameCountLinkAndPhoneFilesNote() {
+        assertEquals("chill · 450 songs\nL", PlaylistLink.message("chill", 450, PlaylistLink.Made("L", 0)))
+        assertEquals("chill · 1 song\nL", PlaylistLink.message("chill", 1, PlaylistLink.Made("L", 0)))
+        assertEquals("chill · 2 songs\nL\n1 song on your phone isn't in the link.", PlaylistLink.message("chill", 2, PlaylistLink.Made("L", 1)))
+        assertEquals("chill · 2 songs\nL\n3 songs on your phone aren't in the link.", PlaylistLink.message("chill", 2, PlaylistLink.Made("L", 3)))
+    }
+}
