@@ -2,6 +2,10 @@ package com.spotifry.music.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import com.spotifry.music.data.DownloadState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -53,6 +57,10 @@ fun SongRow(
     highlight: String? = null,
     /** Shown in place of the cover: a track number, a wide video picture. */
     leading: (@Composable () -> Unit)? = null,
+    /** Non-null = select mode: the three dots give way to a tick box, and a tap anywhere on the row calls [onClick] to toggle. */
+    selected: Boolean? = null,
+    /** Save progress: a ring and "Saving · 60%" (or "Waiting") where the saved mark goes. */
+    saving: DownloadState? = null,
 ) {
     val mark = MaterialTheme.colorScheme.primary.copy(alpha = .22f)
     val now = LocalNowPlaying.current
@@ -66,12 +74,19 @@ fun SongRow(
             Column(Modifier.weight(1f)) {
                 Text(marked(song.title, highlight, mark), color = if (current && titleColor == androidx.compose.ui.graphics.Color.Unspecified) MaterialTheme.colorScheme.primary else titleColor, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (saved) Icon(Icons.Download, "Saved on this phone", Modifier.size(14.dp).testTag("saved_mark"), tint = savedMarkColor())
+                    val busy = saving is DownloadState.Downloading || saving is DownloadState.Waiting
+                    if (busy) SaveRing((saving as? DownloadState.Downloading)?.progress)
+                    if (saved && !busy) Icon(Icons.Download, "Saved on this phone", Modifier.size(14.dp).testTag("saved_mark"), tint = savedMarkColor())
                     if (song.id in LocalInPlaylist.current) Icon(Icons.List, "In a playlist", Modifier.size(14.dp), tint = savedMarkColor())
                     if (song.isLocal) Icon(Icons.Phone, "File on this phone", Modifier.size(13.dp), tint = savedMarkColor())
                     // saved, it counts as one of yours
                     if (song.suggested && !saved) Icon(Icons.Sparkle, "Suggested for you", Modifier.size(13.dp), tint = savedMarkColor())
-                    Text(
+                    val progress = (saving as? DownloadState.Downloading)?.progress
+                    if (busy) Text(
+                        if (progress != null) "Saving · ${(progress * 100).toInt()}%" else "Waiting",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    ) else Text(
                         marked(listOfNotNull(song.artist.ifBlank { null }, subtitleExtra).joinToString(" · "), highlight, mark),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -79,8 +94,29 @@ fun SongRow(
                 }
             }
             if (current) PlayingBars(now!!.playing)
-            if (onMore != null) IconButton(onMore, Modifier.size(48.dp)) { Icon(Icons.More, "More options") }
+            if (selected != null) Box(
+                Modifier.size(48.dp).toggleable(selected, role = Role.Checkbox, onValueChange = { onClick() })
+                    .semantics { contentDescription = song.title },
+                Alignment.Center,
+            ) {
+                Icon(if (selected) Icons.CheckBoxOn else Icons.CheckBox, null, tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (onMore != null) IconButton(onMore, Modifier.size(48.dp)) { Icon(Icons.More, "More options") }
         }
+    }
+}
+
+/** Save progress: a 16 dp ring filling clockwise; an empty ring while the song waits (null). */
+@Composable
+private fun SaveRing(progress: Float?) {
+    val track = MaterialTheme.colorScheme.outlineVariant
+    val color = MaterialTheme.colorScheme.primary
+    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        val inset = stroke.width / 2
+        val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke.width, size.height - stroke.width)
+        val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+        drawArc(track, 0f, 360f, false, topLeft, arcSize, style = stroke)
+        if (progress != null) drawArc(color, -90f, 360f * progress.coerceIn(0f, 1f), false, topLeft, arcSize, style = stroke)
     }
 }
 
