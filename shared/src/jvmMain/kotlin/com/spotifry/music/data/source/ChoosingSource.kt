@@ -31,6 +31,8 @@ class ChoosingSource(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     /** Set after construction: the storage that upgrades songs is built from things this is built with. */
     var onBetter: (Song, ResolvedStream) -> Unit = { _, _ -> },
+    /** Ends when the lossless server's playback pass is ready (or no check can run); a save waits for it, a tap does not. */
+    private val losslessReady: suspend () -> Unit = {},
 ) : MusicSource by youtube {
     /** The best [qualityRank] the switches allow right now. */
     override val waitsForBest: Boolean get() = losslessEnabled() || enabled()
@@ -44,6 +46,7 @@ class ChoosingSource(
         val jioOn = enabled()
         if (low || song.isLocal || (!llOn && !jioOn) || prefer == "youtube") return youtube.resolve(song, low)
         if (prefer != null) return carryOn(song, prefer, llOn, jioOn)
+        if (patient && llOn) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
         val r = races.computeIfAbsent(song.id) { start(song, low, llOn, jioOn) }
         if (patient) {
             val chosen = r.ll?.let { withTimeoutOrNull(WAIT_MS) { it.await() } }
@@ -97,7 +100,10 @@ class ChoosingSource(
 
     /** Bytes of [prefer] are already kept: ask that one first, then the ones below it, the rest being YouTube. */
     private suspend fun carryOn(song: Song, prefer: String, llOn: Boolean, jioOn: Boolean): ResolvedStream {
-        if (prefer == "monochrome" && llOn) ask(lossless, song)?.let { return it }
+        if (prefer == "monochrome" && llOn) {
+            withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
+            ask(lossless, song)?.let { return it }
+        }
         if (prefer != "youtube" && jioOn) ask(saavn, song)?.let { return it }
         return youtube.resolve(song, false)
     }
@@ -108,5 +114,5 @@ class ChoosingSource(
         throw e
     } catch (_: Exception) { null }
 
-    private companion object { const val WAIT_MS = 5_000L; const val BACKGROUND_WAIT_MS = 25_000L }
+    private companion object { const val WAIT_MS = 5_000L; const val BACKGROUND_WAIT_MS = 25_000L; const val CHECK_WAIT_MS = 90_000L }
 }

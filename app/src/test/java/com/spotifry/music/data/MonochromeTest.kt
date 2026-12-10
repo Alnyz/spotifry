@@ -228,6 +228,16 @@ class ChoosingLosslessTest {
         assertEquals("youtube", src.resolve(song, false, true, null).origin)
         assertEquals(flac, withTimeout(3_000) { better.await() })
     }
+    @Test fun aSaveWaitsForTheCheck() = runBlocking {
+        val src = ChoosingSource(yt, { null }, { true }, { flac }, { true }, losslessReady = { delay(6_000) })
+        assertEquals(flac, src.resolve(song, false, true, null))
+    }
+    @Test fun aTapDoesNotWait() = runBlocking {
+        var waited = false
+        val src = ChoosingSource(yt, { null }, { true }, { flac }, { true }, losslessReady = { waited = true; delay(6_000) })
+        src.resolve(song)
+        assertFalse(waited)
+    }
     @Test fun aSongLookedUpAheadWaitsForTheBestAnswer() = runBlocking {
         val slowFlac: suspend (Song) -> ResolvedStream? = { delay(300); flac }
         assertEquals(flac, ChoosingSource(yt, { aac }, { true }, slowFlac, { true }).resolve(song, false, true, null))
