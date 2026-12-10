@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -70,14 +71,14 @@ fun PageHeader(title: String, subtitle: String? = null, actions: @Composable Row
 }
 
 @Composable
-fun Pill(text: String, icon: ImageVector? = null, primary: Boolean = false, accent: Boolean = false, glass: Boolean = false, onClick: () -> Unit) {
+fun Pill(text: String, icon: ImageVector? = null, primary: Boolean = false, accent: Boolean = false, glass: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     // accent: filled with the accent colour; glass: a dark see-through fill, for buttons over a picture
     // in the light theme the glass is white frost, so its dark text reads over the picture
     val fill = when { accent -> Palette.accent; primary -> Palette.ink; glass && !Palette.dark -> Color.White.copy(alpha = 0.82f); glass -> Color.Black.copy(alpha = 0.35f); else -> Color.Transparent }
     val ink = when { accent -> Color.White; primary -> Palette.bg; else -> Palette.ink }
     Row(
-        Modifier.height(44.dp).focusRing(RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(fill)
-            .then(if (primary || accent) Modifier else Modifier.border(1.dp, if (glass && !Palette.dark) Color.White.copy(alpha = 0.95f) else Palette.ink.copy(alpha = 0.2f), RoundedCornerShape(22.dp))).press(ring = false, onClick = onClick).padding(horizontal = 20.dp),
+        Modifier.height(44.dp).alpha(if (enabled) 1f else 0.4f).focusRing(RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(fill)
+            .then(if (primary || accent) Modifier else Modifier.border(1.dp, if (glass && !Palette.dark) Color.White.copy(alpha = 0.95f) else Palette.ink.copy(alpha = 0.2f), RoundedCornerShape(22.dp))).press(enabled = enabled, ring = false, onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = ink)
@@ -200,13 +201,17 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () ->
  * A song in a list: number, cover, name, length, and a menu. [extra] adds entries to the menu (Remove from this playlist).
  */
 @Composable
-fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved: Boolean = false, uncopied: Boolean = false, copyMark: Boolean = false, extra: @Composable (close: () -> Unit) -> Unit = {}, onClick: () -> Unit) {
+fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved: Boolean = false, uncopied: Boolean = false, copyMark: Boolean = false, extra: @Composable (close: () -> Unit) -> Unit = {}, selected: Boolean? = null, onPick: ((range: Boolean) -> Unit)? = null, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    // Ctrl or Shift held at the press: picking starts (or goes on), and the song does not play
+    val held = remember { BooleanArray(2) }
     Row(
-        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp), onClick = onClick).padding(horizontal = 10.dp),
+        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp)).tickKeys(held)
+            .press(shape = RoundedCornerShape(8.dp), onClick = { if (onPick != null && (selected != null || held[0] || held[1])) onPick(held[1] && !held[0]) else onClick() }).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (number != null) Text(number.toString(), fontFamily = Display, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = Palette.ink.copy(alpha = 0.4f), fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(36.dp))
+        if (selected != null) Box(Modifier.width(36.dp)) { TickBox(selected) }
+        else if (number != null) Text(number.toString(), fontFamily = Display, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = Palette.ink.copy(alpha = 0.4f), fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(36.dp))
         Cover(s.thumbnailUrl ?: s.localThumbPath, 44.dp, RoundedCornerShape(6.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -220,7 +225,8 @@ fun SongLine(services: Services, number: Int?, s: Song, playing: Boolean, saved:
             Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Icon(Icons.NotIn, "Not in your Music folder yet", Modifier.size(18.dp), tint = Palette.ink.copy(alpha = 0.5f)) }
         } else if (copyMark) Spacer(Modifier.width(28.dp))
         TimeText(clock(s.durationSec * 1000), Palette.ink2, 13.sp)
-        Box {
+        if (selected != null) Spacer(Modifier.width(32.dp))
+        else Box {
             Box(Modifier.size(32.dp).clip(CircleShape).press(shape = CircleShape) { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.More, "More", Modifier.size(20.dp), tint = Palette.ink2) }
             if (menu) SongMenu(services, s, { menu = false }, extra)
         }

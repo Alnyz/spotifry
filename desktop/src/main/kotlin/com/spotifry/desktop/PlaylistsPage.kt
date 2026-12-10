@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spotifry.music.data.PlaylistOrder
@@ -72,7 +73,8 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
         val a = rows.indexOfFirst { it.id == from.key }; val b = rows.indexOfFirst { it.id == to.key }
         if (a >= 0 && b >= 0) rows = rows.toMutableList().apply { add(b, removeAt(a)) }
     }
-    val canDrag = order == PlaylistOrder.CUSTOM
+    val picks = rememberPicks(services, id)
+    val canDrag = order == PlaylistOrder.CUSTOM && !picks.active
     val state by services.player.state.collectAsState()
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -138,7 +140,11 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
     LazyColumn(Modifier.fillMaxSize(), listState) {
         item { BackLink() }
         item {
-            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
+            if (picks.active) Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Mosaic(coverSongs, 56.dp, radius = 10.dp, custom = customPath)
+                Text(meta.name, fontFamily = Heading, fontSize = 26.sp, color = Palette.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            else Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
                 Mosaic(coverSongs, 200.dp, radius = 18.dp, custom = customPath)
                 Column {
                     Text("Playlist", color = Palette.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -190,8 +196,11 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
             }
         }
         item {
-            Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (songs.isEmpty()) Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlaylistOrder.entries.forEach { o -> Chip(o.label, o == order) { order = o; lib.orders.set(id, o) } }
+            }
+            else SelectLine(picks, songs.size, Modifier.padding(top = 14.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { PlaylistOrder.entries.forEach { o -> Chip(o.label, o == order) { order = o; lib.orders.set(id, o) } } }
             }
         }
         if (songs.isEmpty()) item { EmptyState("No songs yet", "Use the menu next to a song and choose Add to a playlist.") }
@@ -207,6 +216,8 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
                     Box(Modifier.weight(1f)) {
                         SongLine(
                             services, i + 1, s, state.current?.id == s.id, saved = rows[i].isSaved,
+                            selected = if (picks.active) i in picks.ids else null,
+                            onPick = { range -> if (range) picks.range(i) else picks.toggle(i) },
                             extra = { close -> DropdownMenuItem({ Text("Remove from this playlist") }, onClick = { scope.launch { db.playlists().removeSong(id, s.id) }; close() }) },
                             onClick = { services.player.playList(songs, i, meta.name) },
                         )
@@ -214,8 +225,9 @@ fun PlaylistPage(services: Services, id: Long, go: (Route) -> Unit, modifier: Mo
                 }
             }
         }
-        item { Spacer(Modifier.height(24.dp + LocalBottomInset.current)) }
+        item { Spacer(Modifier.height(24.dp + LocalBottomInset.current + if (picks.active) 88.dp else 0.dp)) }
     }
+    if (picks.active) SelectBar(services, picks, songs, rows.filter { it.isSaved }.map { it.id }.toSet(), Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomInset.current))
     androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomInset.current + 8.dp))
     }
 }

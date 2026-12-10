@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 class Toast(val text: String, val action: Pair<String, () -> Unit>? = null)
 
 /** A bulk save waiting on the Lossless question. */
-class LosslessAsk(val songs: List<Song>, val export: Boolean, val toSave: List<Song>)
+class LosslessAsk(val songs: List<Song>, val export: Boolean, val toSave: List<Song>, val done: () -> Unit = {})
 
 fun Services.showToast(text: String, action: Pair<String, () -> Unit>? = null) {
     val t = Toast(text, action)
@@ -42,11 +42,11 @@ fun Services.showToast(text: String, action: Pair<String, () -> Unit>? = null) {
 }
 
 /** Saves many songs together (and copies them to the Music folder when [export]); asks first while Lossless is on. */
-fun Services.saveMany(songs: List<Song>, export: Boolean) {
+fun Services.saveMany(songs: List<Song>, export: Boolean, done: () -> Unit = {}) {
     scope.launch {
         val toSave = plan(songs, library.db.songs().savedSongs().map { it.id }.toSet()).toSave
-        if (shouldWarn(library.settings.monochrome.value, toSave.size)) losslessAsk = LosslessAsk(songs, export, toSave)
-        else startBulk(songs, export, normalQuality = false)
+        if (shouldWarn(library.settings.monochrome.value, toSave.size)) losslessAsk = LosslessAsk(songs, export, toSave, done)
+        else { startBulk(songs, export, normalQuality = false); done() }
     }
 }
 
@@ -66,7 +66,7 @@ suspend fun Services.showBatchEnds() {
 fun LosslessDialog(services: Services) {
     val ask = services.losslessAsk ?: return
     val close = { services.losslessAsk = null }
-    fun go(normal: Boolean) { close(); services.scope.launch { services.startBulk(ask.songs, ask.export, normal) } }
+    fun go(normal: Boolean) { close(); services.scope.launch { services.startBulk(ask.songs, ask.export, normal); ask.done() } }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     AlertDialog(

@@ -159,12 +159,19 @@ fun PageView(services: Services, link: PageLink, open: (PageLink) -> Unit, go: (
     val songs = content?.songs.orEmpty()
     val shown = if (artist && !all) songs.take(10) else songs
     val from = content?.name ?: link.name
+    val picks = rememberPicks(services, link)
+    val picking = picks.active && !artist
 
-    LazyVerticalGrid(GridCells.Adaptive(190.dp), modifier, horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(0.dp), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
+    Box(modifier) {
+    LazyVerticalGrid(GridCells.Adaptive(190.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(0.dp), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current + if (picking) 88.dp else 0.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 BackLink()
-                Row(Modifier.padding(top = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
+                if (picking) Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Cover(content?.thumbnailUrl ?: link.thumbnailUrl, 56.dp, RoundedCornerShape(10.dp), large = true)
+                    Text(from, fontFamily = Heading, fontSize = 26.sp, color = Palette.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                else Row(Modifier.padding(top = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
                     Cover(content?.thumbnailUrl ?: link.thumbnailUrl, 200.dp, if (artist) CircleShape else RoundedCornerShape(18.dp), large = true)
                     Column(Modifier.weight(1f)) {
                         Text(content?.kind ?: link.type.label.removeSuffix("s"), color = Palette.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -219,8 +226,17 @@ fun PageView(services: Services, link: PageLink, open: (PageLink) -> Unit, go: (
             else -> {
                 if (artist && songs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Songs") }
                 if (songs.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("Nothing to play here.", color = Palette.ink2, modifier = Modifier.padding(top = 12.dp)) }
+                if (!artist && songs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    SelectLine(picks, songs.size, Modifier.padding(top = 18.dp)) { Text("${songs.size} ${if (songs.size == 1) "song" else "songs"}", color = Palette.ink2, fontSize = 14.sp) }
+                }
                 shown.forEachIndexed { i, s ->
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "song-$i-${s.id}") { SongLine(services, i + 1, s, state.current?.id == s.id) { services.player.playList(songs, i, from) } }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "song-$i-${s.id}") {
+                        SongLine(
+                            services, i + 1, s, state.current?.id == s.id, saved = s.id in savedIds,
+                            selected = if (picking) i in picks.ids else null,
+                            onPick = if (artist) null else { range -> if (range) picks.range(i) else picks.toggle(i) },
+                        ) { services.player.playList(songs, i, from) }
+                    }
                 }
                 if (artist && !all && songs.size > shown.size) item(span = { GridItemSpan(maxLineSpan) }) {
                     Text("Show all ${songs.size}", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp)) { all = true }.padding(horizontal = 10.dp, vertical = 8.dp))
@@ -232,5 +248,7 @@ fun PageView(services: Services, link: PageLink, open: (PageLink) -> Unit, go: (
                 }
             }
         }
+    }
+    if (picking) SelectBar(services, picks, songs, savedIds, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomInset.current))
     }
 }

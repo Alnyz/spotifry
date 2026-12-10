@@ -200,6 +200,7 @@ fun App(services: Services, startOn: Route = Route.Home, initialQuery: String = 
     fun escape(): Boolean = when {
         route == Route.Spotifried -> false
         spaceTip -> { spaceTip = false; true }
+        services.picks?.active == true -> { services.picks?.leave(); true }
         panelOver -> { panelOver = false; true }
         nowPlaying && soundPath -> { soundPath = false; true }
         !nowPlaying && queueOpen -> { queueOpen = false; true }
