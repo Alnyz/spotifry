@@ -72,13 +72,13 @@ import com.spotifry.music.ui.home.SelectActions
 import com.spotifry.music.ui.home.SelectMode
 import com.spotifry.music.ui.home.toggled
 import com.spotifry.music.ui.components.SelectTopBar
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.rememberUpdatedState
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Brush
@@ -375,7 +375,7 @@ fun PlaylistDetailContent(
             }
         }
         if (picked != null) {
-            SelectTopBar(picked.size, ready && picked.size == songs.size, { onPicked(null) }, { onPicked(if (picked.size == songs.size) emptySet() else songs.map { it.id }.toSet()) }, Modifier.statusBarsPadding())
+            SelectTopBar(picked.size, ready && picked.size == songs.size, { onPicked(null) }, { onPicked(if (picked.size == songs.size) emptySet() else songs.map { it.id }.toSet()) }, Modifier.padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()))
             SelectActions(all.filter { it.id in picked }, songs.filter { it.isSaved }.map { it.id }.toSet(), actions, Modifier.align(Alignment.BottomCenter)) { onPicked(null) }
         }
     }
