@@ -29,6 +29,7 @@ import com.spotifry.music.data.LyricsSource
 fun saveUi(songId: String, savedIds: Set<String>, download: DownloadState): SaveUi = when {
     songId in savedIds -> SaveUi.Saved
     download is DownloadState.Downloading -> SaveUi.Saving(download.progress)
+    download is DownloadState.Waiting -> SaveUi.Saving(0f)
     download is DownloadState.Failed -> SaveUi.Failed
     else -> SaveUi.Unsaved
 }

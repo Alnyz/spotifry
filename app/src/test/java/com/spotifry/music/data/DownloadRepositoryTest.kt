@@ -253,18 +253,35 @@ class DownloadRepositoryTest {
         assertEquals(emptyList<String>(), repo.failed.value.map { it.id })
     }
 
-    @Test fun normalQualityAsksForTheNormalSource() = runBlocking<Unit> {
-        val prefers = mutableListOf<String?>()
+    /** A repository whose normal source is "saavn", noting the [prefers] each lookup asks for. */
+    private fun recordingRepo(prefers: MutableList<String?>): DownloadRepository {
         val recording = object : MusicSource {
             override suspend fun search(query: String): List<Song> = emptyList()
             override suspend fun resolve(song: Song, low: Boolean) = ResolvedStream(server.url("/a").toString(), "audio/mp4", 128, 10_000_000L)
             override suspend fun resolve(song: Song, low: Boolean, patient: Boolean, prefer: String?): ResolvedStream { prefers += prefer; return resolve(song, low) }
             override suspend fun related(song: Song): List<Song> = emptyList()
         }
-        val normal = DownloadRepository(dir, OkHttpClient(), StreamResolver(recording) { 1_000L }, db.songs(), retryPauseMs = 0, normalOrigin = { "saavn" })
+        return DownloadRepository(dir, OkHttpClient(), StreamResolver(recording) { 1_000L }, db.songs(), retryPauseMs = 0, normalOrigin = { "saavn" })
+    }
+
+    @Test fun normalQualityAsksForTheNormalSource() = runBlocking<Unit> {
+        val prefers = mutableListOf<String?>()
+        val normal = recordingRepo(prefers)
         repeat(2) { server.enqueue(body()) }
         normal.save(testSong, normalQuality = true)
         normal.save(Song("other", "Other", "Artist", 200, null)) // another song, so the first one's kept link is not reused
         assertEquals(listOf<String?>("saavn", null), prefers)
+    }
+
+    @Test fun retryKeepsTheNormalQuality() = runBlocking<Unit> {
+        val prefers = mutableListOf<String?>()
+        val normal = recordingRepo(prefers)
+        repeat(4) { server.enqueue(MockResponse().setResponseCode(500)) } // the first try and three retries
+        normal.save(testSong, normalQuality = true)
+        assertEquals(listOf(testSong.id), normal.failed.value.map { it.id })
+        server.enqueue(body())
+        normal.retry(testSong)
+        withContext(Dispatchers.Default) { withTimeout(5_000) { normal.state(testSong.id).first { it == DownloadState.Saved } } }
+        assertEquals(listOf<String?>("saavn", "saavn"), prefers)
     }
 }

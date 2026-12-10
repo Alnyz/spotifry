@@ -58,6 +58,8 @@ class DownloadRepository(
     private val jobs = ConcurrentHashMap<String, Job>()
     private val calls = ConcurrentHashMap<String, okhttp3.Call>()
     private val userCancelled = ConcurrentHashMap.newKeySet<String>()
+    // songs last saved at normal quality, so Try again asks for the same quality
+    private val normalIds = ConcurrentHashMap.newKeySet<String>()
     private val semaphore = Semaphore(MAX_PARALLEL)
     private val _pending = MutableStateFlow<List<Song>>(emptyList())
     private val _failed = MutableStateFlow<List<Song>>(emptyList())
@@ -85,6 +87,7 @@ class DownloadRepository(
         // already saving: a second tap must not start a second writer
         jobs.computeIfAbsent(song.id) {
             _failed.update { list -> list.filter { it.id != song.id } }
+            if (normalQuality) normalIds.add(song.id) else normalIds.remove(song.id)
             // shown as saved right away; the file arrives in the background
             flowFor(song.id).value = DownloadState.Waiting
             _pending.update { it + song }
@@ -114,7 +117,7 @@ class DownloadRepository(
 
     fun retry(song: Song) {
         dismissFailed(song.id)
-        scope.launch { save(song) }
+        scope.launch { save(song, song.id in normalIds) }
     }
 
     fun dismissFailed(songId: String) = _failed.update { list -> list.filter { it.id != songId } }
