@@ -19,6 +19,25 @@ cp -r "$app"/. "$dir/usr/"
 find "$dir" -name '*.so' -exec strip --strip-unneeded {} +
 for j in "$dir"/usr/lib/app/sqlite-bundled-jvm-*.jar; do zip -qd "$j" 'natives/linux_arm64/*' 'natives/windows_x64/*' 'natives/osx_*'; done
 
+# a startup cache (Java's AOT cache): a short run records what the app loads, then it is stored ready to use, which halves
+# the time to the first window. It must be made last, from these exact files: a file changed afterwards turns it off. It
+# needs a screen; without one the AppImage is built without it and starts as before.
+train() {
+  local data; data="$(mktemp -d)"; mkdir -p "$data/spotifry"
+  # a copy of this computer's library without the bot's token or the songs, so the run opens Home as a user would
+  local lib="${XDG_DATA_HOME:-$HOME/.local/share}/spotifry"
+  [ -d "$lib" ] && find "$lib" -maxdepth 1 -type f ! -name discord-bot.token ! -name '*.lck' -exec cp {} "$data/spotifry/" \;
+  XDG_DATA_HOME="$data" SPOTIFRY_MPV_ARGS="--ao=null" JAVA_TOOL_OPTIONS="-XX:AOTMode=record -XX:AOTConfiguration=$out/app.aotconf" \
+    "$dir/usr/bin/spotifry" > "$out/train.log" 2>&1 &
+  local pid=$!
+  sleep 20; kill "$pid"; wait "$pid" || true
+  JAVA_TOOL_OPTIONS="-XX:AOTMode=create -XX:AOTConfiguration=$out/app.aotconf -XX:AOTCache=$dir/usr/lib/spotifry.aot" \
+    "$dir/usr/bin/spotifry" >> "$out/train.log" 2>&1
+  rm -rf "$data" "$out/app.aotconf"
+  [ -s "$dir/usr/lib/spotifry.aot" ] && echo 'java-options=-XX:AOTCache=$APPDIR/../spotifry.aot' >> "$dir/usr/lib/app/spotifry.cfg"
+}
+train || echo "No startup cache (see $out/train.log)"
+
 cat > "$dir/AppRun" <<'RUN'
 #!/bin/sh
 here="$(dirname "$(readlink -f "$0")")"
