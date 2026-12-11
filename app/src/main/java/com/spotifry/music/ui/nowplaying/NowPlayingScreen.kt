@@ -3,6 +3,7 @@ package com.spotifry.music.ui.nowplaying
 import com.spotifry.music.player.SleepState
 import com.spotifry.music.player.clockText
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -169,6 +170,15 @@ fun NowPlayingContent(
     val veilBottom = if (black) Color(0xFF050506) else bottom
     // one background for the whole screen: the cover blurred and stretched to fill, under a veil of its colour, so the
     // sharp cover fades into its own texture and no edge can show
+    // with lyrics open three soft patches in the cover colour's neighbouring hues drift over the page, one loop every 45 s;
+    // read only while drawing, so nothing recomposes
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val calm = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    // eased in and out over 1.5 s, so opening or closing lyrics doesn't jump the picture; nothing runs once it is back at rest
+    val amount = androidx.compose.animation.core.animateFloatAsState(if (mode == NowPlayingMode.Lyrics && !calm) 1f else 0f, tween(1500), label = "drift amount")
+    val drift = if (mode == NowPlayingMode.Lyrics && !calm || amount.value > 0f) androidx.compose.animation.core.rememberInfiniteTransition(label = "drift")
+        .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(45_000, easing = androidx.compose.animation.core.LinearEasing)), label = "t") else null
+    val blobs = remember(top, dark) { listOf(hueShift(top, -40f), hueShift(top, 40f), lerp(top, if (dark) Color.Black else Color.White, .55f)) }
     Box(modifier.fillMaxSize().drawBehind {
         drawRect(Brush.verticalGradient(listOf(veilTop, veilBottom)))
         blur?.let { b ->
@@ -179,6 +189,15 @@ fun NowPlayingContent(
                 dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
             )
             drawRect(Brush.verticalGradient(listOf(veilTop.copy(alpha = .8f), veilBottom.copy(alpha = .92f))))
+        }
+        val k = amount.value
+        if (k > 0f) {
+            val a = (drift?.value ?: 0f) * 2f * Math.PI.toFloat()
+            blobs.forEachIndexed { i, c ->
+                val ph = a * (1 + i % 2) + i * 2.1f
+                val at = androidx.compose.ui.geometry.Offset(size.width * (.5f + .4f * kotlin.math.cos(ph)), size.height * (.5f + .4f * kotlin.math.sin(ph * .8f + i)))
+                drawRect(Brush.radialGradient(listOf(c.copy(alpha = .6f * k), Color.Transparent), at, size.maxDimension * .6f))
+            }
         }
     }) {
         androidx.compose.animation.Crossfade(mode, animationSpec = tween(220), label = "now playing mode") { m ->
@@ -684,4 +703,11 @@ private fun InfoPill(icon: androidx.compose.ui.graphics.vector.ImageVector, text
         Icon(icon, null, Modifier.size(18.dp))
         Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontFeatureSettings = "tnum"))
     }
+}
+
+/** [c] with its hue turned by [deg]: the cover gives one colour, the lyrics page makes its neighbours. */
+private fun hueShift(c: Color, deg: Float): Color {
+    val hsv = FloatArray(3); android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+    hsv[0] = (hsv[0] + deg + 360f) % 360f
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
