@@ -92,4 +92,30 @@ class LyricsQueryTest {
         assertEquals(1, (LyricsSource.pickSameTitle(results, "Love Story", "Indila Official", 236) as Lyrics.Timed).lines.size)
         assertNull(LyricsSource.pickSameTitle(results, "Love Story", "Indila Official", 200))
     }
+
+    @Test fun artistInTitleFromAFanChannel() {
+        assertEquals("Cinderella" to "Mac Miller", artistInTitle("Mac Miller - Cinderella (Lyrics) ft. Ty Dolla \$ign", "SLOWED"))
+        // the channel is the artist: the title already lost it, nothing more to try
+        assertNull(artistInTitle("Mac Miller - Cinderella", "Mac Miller"))
+        assertNull(artistInTitle("Negoro Angin", "Muslih Fvnky"))
+    }
+
+    @Test fun tempoWordsComeOff() {
+        assertEquals("Cinderella", LyricsSource.withoutTempo("Cinderella (Slowed + Reverb)"))
+        assertEquals("Cinderella", LyricsSource.withoutTempo("Cinderella - Sped Up"))
+        assertEquals("Cinderella", LyricsSource.withoutTempo("Cinderella slowed and reverb"))
+        assert(LyricsSource.changedTempo(com.spotifry.music.data.source.Song("x", "Mac Miller - Cinderella", "SLOWED", 300, null)))
+        assert(!LyricsSource.changedTempo(com.spotifry.music.data.source.Song("x", "Negoro Angin", "Muslih Fvnky", 353, null)))
+    }
+
+    @Test fun youTubeMusicLyricsAreRead() {
+        val timed = """{"contents":{"elementRenderer":{"newElement":{"type":{"componentType":{"model":{"timedLyricsModel":{"lyricsData":{"timedLyricsData":[
+            {"lyricLine":"Mabur duwur melayang layang","cueRange":{"startTimeMilliseconds":"3550","endTimeMilliseconds":"10210"}},
+            {"lyricLine":"Terbang di atas awan","cueRange":{"startTimeMilliseconds":"10210","endTimeMilliseconds":"14000"}}]}}}}}}}}}"""
+        assertEquals(listOf(LyricLine(3550, "Mabur duwur melayang layang"), LyricLine(10210, "Terbang di atas awan")), LyricsSource.youTubeTimed(timed))
+        assertNull(LyricsSource.youTubeTimed("""{"contents":{}}"""))
+        val plain = """{"contents":{"sectionListRenderer":{"contents":[{"musicDescriptionShelfRenderer":{
+            "description":{"runs":[{"text":"Mabur duwur melayang layang\nTerbang di atas awan"}]},"footer":{"runs":[{"text":"Source: LyricFind"}]}}}]}}}"""
+        assertEquals(listOf("Mabur duwur melayang layang", "Terbang di atas awan"), LyricsSource.youTubePlain(plain))
+    }
 }

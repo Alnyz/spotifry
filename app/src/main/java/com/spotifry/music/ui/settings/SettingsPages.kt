@@ -195,6 +195,7 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
                 val on = name !in lyricsOff
                 SwitchItem(
                     name, when (name) {
+                        Lyrics.YOUTUBE_MUSIC -> "Line by line, from LyricFind. Made for that exact upload, so covers and DJ versions get theirs."
                         Lyrics.BETTER_LYRICS -> "Word by word."
                         Lyrics.LRC_RED -> "Word by word."
                         Lyrics.PORTATO -> "Word by word, a big catalogue."
@@ -262,7 +263,7 @@ fun AboutSettings(updates: com.spotifry.music.data.Updates, errorLog: com.spotif
                 onClick = updates::check,
             )
             Item("Music from YouTube", "Through NewPipe Extractor ${BuildConfig.NEWPIPE_VERSION}.")
-            Item("Lyrics", "Each source gets the song's title, artist and length.")
+            Item("Lyrics", "Each source gets the song's title, artist and length; YouTube Music gets the song's YouTube id.")
             if (BUILT_IN_LOGOS) Item("Artist logos", "Official logos from fanart.tv.")
         }
         val links = androidx.compose.ui.platform.LocalUriHandler.current

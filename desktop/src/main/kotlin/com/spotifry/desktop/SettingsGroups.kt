@@ -276,6 +276,7 @@ internal fun LyricsGroup(settings: Settings) {
     Section(null) {
         L.SOURCES.forEach { name ->
             Toggle(name, when (name) {
+                L.YOUTUBE_MUSIC -> "Line by line, from LyricFind. Made for that exact upload, so covers and DJ versions get theirs."
                 L.BETTER_LYRICS, L.LRC_RED -> "Word by word."
                 L.PORTATO -> "Word by word, a big catalogue."
                 L.UNISON -> "Written by listeners."
@@ -284,7 +285,7 @@ internal fun LyricsGroup(settings: Settings) {
             }, name !in off) { settings.setLyricsSource(name, it) }
         }
     }
-    Text("Each source gets the song's title, artist and length.", color = Palette.ink2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+    Text("Each source gets the song's title, artist and length; YouTube Music gets the song's YouTube id.", color = Palette.ink2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
 }
 
 /** The phone's choices: 512 MB to 5 GB, or no limit (0). */

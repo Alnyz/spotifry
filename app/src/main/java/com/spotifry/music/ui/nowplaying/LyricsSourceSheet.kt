@@ -42,6 +42,7 @@ private fun note(source: String) = when (source) {
     Lyrics.KUGOU, Lyrics.PORTATO -> "Karaoke timing"
     Lyrics.BETTER_LYRICS, Lyrics.LRC_RED -> "Apple Music timing"
     Lyrics.SIMPMUSIC, Lyrics.UNISON, Lyrics.LRCLIB -> "Written by listeners"
+    Lyrics.YOUTUBE_MUSIC -> "From LyricFind"
     Lyrics.NETEASE -> "From NetEase Cloud Music"
     Lyrics.DEEZER -> "From Deezer"
     Lyrics.LASTWAVE -> "Open lyrics collection"

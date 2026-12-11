@@ -39,8 +39,12 @@ sealed interface Lyrics {
         const val DEEZER = "Deezer"
         const val KUGOU = "KuGou"
         const val LASTWAVE = "Lastwave"
-        /** Every source, best first: asked together; word-timed beats line-timed, then the earlier wins. LRCLIB is asked only when the rest miss. */
-        val SOURCES = listOf(KUGOU, BETTER_LYRICS, LRC_RED, PORTATO, SIMPMUSIC, NETEASE, DEEZER, LASTWAVE, UNISON, LRCLIB)
+        const val YOUTUBE_MUSIC = "YouTube Music"
+        /**
+         * Every source, best first: asked together; YouTube Music's timed lyrics win (made for that exact upload), then
+         * word-timed beats line-timed, then the earlier wins. LRCLIB is asked only when the rest have no timed lyrics.
+         */
+        val SOURCES = listOf(YOUTUBE_MUSIC, KUGOU, BETTER_LYRICS, LRC_RED, PORTATO, SIMPMUSIC, NETEASE, DEEZER, LASTWAVE, UNISON, LRCLIB)
     }
 }
 
@@ -59,7 +63,12 @@ fun Lyrics.kind(): LyricsKind = when {
  * All free, no account; all get the song's title, artist and length. [off] names the sources the listener turned off.
  * Null means no source has lyrics for the song; an exception means LRCLIB couldn't be asked (offline, busy).
  */
-class LyricsSource(private val client: OkHttpClient, private val off: () -> Set<String> = { emptySet() }) {
+class LyricsSource(
+    private val client: OkHttpClient,
+    /** YouTube Music's song search, to find the original of a slowed or sped-up upload. */
+    private val findSongs: suspend (String) -> List<Song> = { emptyList() },
+    private val off: () -> Set<String> = { emptySet() },
+) {
     // ponytail: kept for this run of the app only; a disk copy would make lyrics work offline
     private val known = HashMap<String, Lyrics?>()
     /** A word-timed source that hasn't answered in 4 seconds is a miss, so a dead site can't hold the lyrics up. */
@@ -71,6 +80,41 @@ class LyricsSource(private val client: OkHttpClient, private val off: () -> Set<
     /** The name a lyrics site has filed the song under, not YouTube's upload title and channel name. */
     private fun named(song: Song) = song.copy(title = titleForLyrics(song.title, song.artist), artist = artistForLyrics(song.artist))
 
+    /** The names to look the song up by: the channel's first, then the artist written in the title, if any. */
+    private fun namings(song: Song) = listOfNotNull(named(song), artistInTitle(song.title, song.artist)?.let { (t, a) -> song.copy(title = t, artist = a) })
+
+    /**
+     * The original of a slowed or sped-up upload, found in YouTube Music's songs: same title, an artist in common, not
+     * itself another tempo. Null when none is sure to be it.
+     */
+    private suspend fun originalOf(song: Song): Song? {
+        val n = namings(song).last()
+        val title = withoutTempo(n.title).ifBlank { return null }
+        val ours = words(n.artist)
+        return try { findSongs("${n.artist} $title") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
+            .firstOrNull { r -> r.id != song.id && !changedTempo(r) && nearlySameTitle(titleForLyrics(r.title, r.artist), title) && words(r.artist).any { it in ours } }
+    }
+
+    /**
+     * Each naming in turn until one has lyrics: YouTube Music and the other sources together, then LRCLIB when they have
+     * nothing timed. A slowed or sped-up upload gets its original's words, untimed, since the timing would not line up.
+     */
+    private suspend fun lookUp(song: Song, skip: Set<String>): Lyrics? {
+        if (changedTempo(song)) return originalOf(song)?.let { lookUp(it, skip) }?.untimed()
+        var untimed: Lyrics? = null
+        for ((i, named) in namings(song).withIndex()) {
+            // YouTube Music is asked by the video id, which the second naming doesn't change
+            val sourced = fromSources(named, if (i == 0) skip else skip + Lyrics.YOUTUBE_MUSIC)
+            if (sourced is Lyrics.Timed) return sourced
+            untimed = untimed ?: sourced
+            val lrc = if (Lyrics.LRCLIB in skip) null else try { lrclib(named) } catch (e: IOException) { if (untimed == null) throw e else null }
+            if (lrc is Lyrics.Timed) return lrc
+            untimed = untimed ?: lrc
+            if (untimed != null) return untimed
+        }
+        return null
+    }
+
     private val bySource = HashMap<String, Lyrics?>()
 
     /**
@@ -80,9 +124,11 @@ class LyricsSource(private val client: OkHttpClient, private val off: () -> Set<
     suspend fun from(song: Song, source: String): Lyrics? {
         val key = song.id + "/" + source
         if (key in bySource) return bySource[key]
-        val named = named(song)
         val found = try {
-            withContext(Dispatchers.IO) { (if (source == Lyrics.LRCLIB) lrclib(named) else asking[source]?.invoke(named))?.cleaned() }
+            withContext(Dispatchers.IO) {
+                if (changedTempo(song)) originalOf(song)?.let { from(it, source) }?.untimed()
+                else namings(song).firstNotNullOfOrNull { named -> if (source == Lyrics.LRCLIB) lrclib(named) else asking[source]?.invoke(named) }?.cleaned()
+            }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return null }
         bySource[key] = found
         return found
@@ -94,25 +140,24 @@ class LyricsSource(private val client: OkHttpClient, private val off: () -> Set<
         if (pick != null && pick !in skip) from(song, pick)?.let { return it }
         val key = song.id + skip.sorted()
         if (key in known) return known[key]
-        val named = named(song)
-        val found = withContext(Dispatchers.IO) {
-            (fromSources(named, skip) ?: if (Lyrics.LRCLIB in skip) null else lrclib(named))?.cleaned()
-        }
+        val found = withContext(Dispatchers.IO) { lookUp(song, skip)?.cleaned() }
         known[key] = found
         return found
     }
 
     /** Every source but LRCLIB (which waits for the rest), in priority order. */
     private val asking: Map<String, (Song) -> Lyrics?> = linkedMapOf(
-        Lyrics.KUGOU to ::kugou, Lyrics.BETTER_LYRICS to ::wordTimed, Lyrics.LRC_RED to ::lrcRed, Lyrics.PORTATO to ::portato,
+        Lyrics.YOUTUBE_MUSIC to ::youTubeMusic, Lyrics.KUGOU to ::kugou, Lyrics.BETTER_LYRICS to ::wordTimed, Lyrics.LRC_RED to ::lrcRed, Lyrics.PORTATO to ::portato,
         Lyrics.SIMPMUSIC to ::simpMusic, Lyrics.NETEASE to ::netease, Lyrics.DEEZER to ::deezer, Lyrics.LASTWAVE to ::lastwave, Lyrics.UNISON to ::unison,
     )
 
-    /** Word-timed beats line-timed whatever the source; within each, the better source (earlier in [Lyrics.SOURCES]) wins. */
+    /** YouTube Music's timed lyrics first; then word-timed beats line-timed, then timed beats plain; within each, the earlier in [Lyrics.SOURCES] wins. */
     private suspend fun fromSources(song: Song, skip: Set<String>): Lyrics? = coroutineScope {
         val asked = asking.filterKeys { it !in skip }.values.map { ask -> async { ask(song) } }
         val answers = asked.awaitAll().filterNotNull() // all run together, each capped at 4 seconds
-        answers.firstOrNull { a -> a is Lyrics.Timed && a.lines.any { it.words.isNotEmpty() } } ?: answers.firstOrNull()
+        answers.firstOrNull { it is Lyrics.Timed && it.from == Lyrics.YOUTUBE_MUSIC }
+            ?: answers.firstOrNull { a -> a is Lyrics.Timed && a.lines.any { it.words.isNotEmpty() } }
+            ?: answers.firstOrNull { it is Lyrics.Timed } ?: answers.firstOrNull()
     }
 
     /** Time left of a source's 4 seconds, so a source that needs two or three requests still answers in 4 s in all. */
@@ -128,6 +173,23 @@ class LyricsSource(private val client: OkHttpClient, private val off: () -> Set<
             if (!it.isSuccessful) null else it.body!!.string()
         }
     }
+
+    /**
+     * YouTube Music's own lyrics (from LyricFind), asked by the song's video id the way its apps ask, so a cover, DJ
+     * version or re-upload gets the words made for it. Timed lines come from the Android app's answer; without them,
+     * the web player's plain text. Unofficial: any error or timeout is a miss.
+     */
+    private fun youTubeMusic(song: Song): Lyrics? = runCatching {
+        if (!VIDEO_ID.matches(song.id)) return null
+        val end = System.currentTimeMillis() + 4_000
+        val next = fetch("$YTM/next?prettyPrint=false", end, ytmBody(YTM_WEB, "videoId", song.id)) ?: return null
+        val page = YTM_LYRICS_PAGE.find(next)?.groupValues?.get(1) ?: return null
+        fetch("$YTM/browse?prettyPrint=false", end, ytmBody(YTM_ANDROID, "browseId", page), mapOf("User-Agent" to YTM_ANDROID_UA))
+            ?.let(::youTubeTimed)
+            // timing that runs past the end is for another cut of the song (the music video): the words still fit
+            ?.let { return if (song.durationSec > 0 && it.last().atMs > song.durationSec * 1000) Lyrics.Plain(it.map(LyricLine::text)) else Lyrics.Timed(it, Lyrics.YOUTUBE_MUSIC) }
+        youTubePlain(fetch("$YTM/browse?prettyPrint=false", end, ytmBody(YTM_WEB, "browseId", page)) ?: return null)?.let(Lyrics::Plain)
+    }.getOrNull()
 
     /**
      * SimpMusic Lyrics (listener-contributed): asked by the song's YouTube video id, so there is no guessing which song
@@ -412,6 +474,49 @@ class LyricsSource(private val client: OkHttpClient, private val off: () -> Set<
             }.minByOrNull { abs(it.optDouble("duration") - durationSec) }?.optLong("id")?.takeIf { it > 0 }
 
         private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+
+        private const val YTM = "https://music.youtube.com/youtubei/v1"
+        /** The lyrics tab's page id in a "next" answer. */
+        private val YTM_LYRICS_PAGE = Regex("\"browseId\":\"(MPLY[^\"]+)\"")
+        private const val YTM_WEB = """{"clientName":"WEB_REMIX","clientVersion":"1.20241127.01.00","hl":"en"}"""
+        private const val YTM_ANDROID = """{"clientName":"ANDROID_MUSIC","clientVersion":"7.27.52","androidSdkVersion":34,"hl":"en"}"""
+        private const val YTM_ANDROID_UA = "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 14) gzip"
+        private fun ytmBody(client: String, key: String, value: String) =
+            JSONObject().put("context", JSONObject().put("client", JSONObject(client))).put(key, value).toString()
+
+        /** The first value under [key] anywhere in [o]. */
+        private fun findKey(o: Any?, key: String): Any? = when (o) {
+            is JSONObject -> if (o.has(key)) o.get(key) else o.keys().asSequence().firstNotNullOfOrNull { findKey(o.get(it), key) }
+            is JSONArray -> (0 until o.length()).firstNotNullOfOrNull { findKey(o.get(it), key) }
+            else -> null
+        }
+
+        /** The timed lines of YouTube Music's Android lyrics answer, or null when it has none. */
+        fun youTubeTimed(json: String): List<LyricLine>? {
+            val data = findKey(JSONObject(json), "timedLyricsData") as? JSONArray ?: return null
+            return (0 until data.length()).map { data.getJSONObject(it) }.mapNotNull { l ->
+                val at = l.optJSONObject("cueRange")?.optString("startTimeMilliseconds")?.toLongOrNull() ?: return@mapNotNull null
+                LyricLine(at, l.optString("lyricLine"))
+            }.takeIf { it.isNotEmpty() }
+        }
+
+        /** The words of YouTube Music's web lyrics page, without the "Source:" line, or null. */
+        fun youTubePlain(json: String): List<String>? {
+            val shelf = findKey(JSONObject(json), "musicDescriptionShelfRenderer") as? JSONObject ?: return null
+            val text = shelf.optJSONObject("description")?.optJSONArray("runs")?.let { r -> (0 until r.length()).joinToString("") { r.getJSONObject(it).optString("text") } }
+            return text?.lines()?.takeIf { l -> l.any { it.isNotBlank() } }
+        }
+
+        /** A slowed, sped-up or nightcore upload: the same words at another tempo. */
+        fun changedTempo(song: Song) = TEMPO.containsMatchIn("${song.title} ${song.artist}")
+        private val TEMPO = Regex("""\b(slowed|sped\s*up|speed\s*up|nightcore)\b""", RegexOption.IGNORE_CASE)
+        /** The title without its tempo words: "Cinderella (Slowed + Reverb)" is "Cinderella". */
+        fun withoutTempo(title: String) = title
+            .replace(Regex("""\s*[(\[][^)\]]*\b(slowed|sped|speed|nightcore)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""\s*[-–|]?\s*\b(slowed|sped\s*up|speed\s*up|nightcore)\b(\s*(\+|and|&)\s*reverb)?""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""\s+"""), " ").trim().trimEnd('-', '–', '|').trim()
+
+        fun Lyrics.untimed(): Lyrics = if (this is Lyrics.Timed) Lyrics.Plain(lines.map { it.text }) else this
 
         /** The word-timed lines of the SimpMusic entry nearest in length (within 3 s), or null when it has none. */
         fun simpMusicLines(entries: JSONArray, durationSec: Long): List<LyricLine>? =

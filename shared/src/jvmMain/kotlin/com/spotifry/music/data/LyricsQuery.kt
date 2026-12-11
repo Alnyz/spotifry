@@ -25,6 +25,16 @@ fun titleForLyrics(title: String, artist: String = ""): String {
     return name.ifBlank { title.trim() }
 }
 
+/**
+ * "Artist - Song" from a channel named after neither (a fan channel called "SLOWED"): the song and the artist as the
+ * title gives them, else null. Tried only when the channel's name finds nothing.
+ */
+fun artistInTitle(title: String, artist: String): Pair<String, String>? {
+    val name = titleForLyrics(title, artist)
+    val dash = name.indexOf(" - ").takeIf { it > 0 } ?: return null
+    return name.substring(dash + 3).trim().ifEmpty { return null } to name.substring(0, dash).trim()
+}
+
 /** The artist without YouTube's channel labels: "Nella Kharisma Official" and "Artist - Topic" become the artist. */
 fun artistForLyrics(artist: String): String =
     artist.removeSuffix(" - Topic").replace(ARTIST_LABEL, "").trim().ifBlank { artist.trim() }

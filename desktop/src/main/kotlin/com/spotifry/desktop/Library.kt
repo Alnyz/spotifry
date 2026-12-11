@@ -66,7 +66,7 @@ class Library(
         { s, normal -> downloads.save(s, normal, quiet = true) }, // the batch sends one message for all its failures
         downloads::state, ::exportSaved,
     )
-    val lyrics = com.spotifry.music.data.LyricsSource(client) { settings.lyricsOff.value }
+    val lyrics = com.spotifry.music.data.LyricsSource(client, findSongs = { com.spotifry.music.data.source.NewPipeSource().search(it) }) { settings.lyricsOff.value }
     val history = HistoryRecorder(db.history(), db.songs())
     val listenLog = ListenLog(db.listens())
     val restoreQueue = RestoreQueue(restorePrefs, db.songs(), downloads::save, metered = { false })
