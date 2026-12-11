@@ -65,6 +65,8 @@ object Widget {
         val p = prefs(c)
         if (id != p.getString("id", null)) { coverFile(c).delete(); blurFile(c).delete() }
         p.edit().putString("id", id).putString("title", title).putString("artist", artist).putBoolean("playing", playing).apply()
+        // song pictures are 16:9 video thumbnails with the square cover in the middle; keep only that square
+        val cover = cover?.let { b -> minOf(b.width, b.height).let { s -> Bitmap.createBitmap(b, (b.width - s) / 2, (b.height - s) / 2, s, s) } }
         // small enough for the widget's memory limit across all its sizes
         cover?.let { b -> runCatching { coverFile(c).outputStream().use { Bitmap.createScaledBitmap(b, 300, 300 * b.height / b.width, true).compress(Bitmap.CompressFormat.PNG, 100, it) } } }
         // shrinking to 24 px and stretching back with filtering is blur enough for the 1-row background
