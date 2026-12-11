@@ -390,7 +390,8 @@ internal fun MixCard(kind: String?, covers: List<String>, small: String, name: S
                 Text(
                     name, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = fit.sp, lineHeight = (fit + 2).sp, letterSpacing = (-.8).sp, color = Color.White,
                     maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
-                    onTextLayout = { if (it.didOverflowWidth && fit > 18f) fit -= 2f },
+                    // the cut is reported neither as overflow nor as an ellipsis: a line that ends before the name is what tells
+                    onTextLayout = { if (it.getLineEnd(0) < name.length && fit > 18f) fit -= 2f },
                 )
             }
             Text(line, fontSize = 12.sp, color = Color.White.copy(alpha = .75f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))

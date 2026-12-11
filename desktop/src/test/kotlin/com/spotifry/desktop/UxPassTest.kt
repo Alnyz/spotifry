@@ -70,6 +70,15 @@ class UxPassTest {
         }
     }
 
+    /** A long mix name on a narrow card gets smaller until it fits, instead of being cut short. */
+    @Test fun longMixNameFitsWithoutCut() = runDesktopComposeUiTest(600, 300) {
+        setContent { SpotifryTheme { MixCard("Night", emptyList(), "Your", "Late nights", "10 p.m. – 5 a.m.", wide = false) {} } }
+        waitForIdle()
+        val layouts = mutableListOf<TextLayoutResult>()
+        onNodeWithText("Late nights", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        assertEquals("cut at ${layouts[0].layoutInput.style.fontSize}", "Late nights".length, layouts[0].getLineEnd(0))
+    }
+
     /** Every button in the player bar is at least 32 by 32. */
     @Test fun playerBarTargetsAreBigEnough() = window(Route.Home) {
         val nodes = onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("player-bar"))).fetchSemanticsNodes()
