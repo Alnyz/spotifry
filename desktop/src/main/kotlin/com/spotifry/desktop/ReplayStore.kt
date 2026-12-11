@@ -48,19 +48,33 @@ class ReplayStore(private val client: OkHttpClient, private val scope: Coroutine
     /** Copies being played: one, or two while one song runs into the next (the newest last). */
     @Volatile private var live = emptyList<Copy>()
     private var count = 0
+    /** Songs whose DASH parts are being joined into a kept copy. */
+    private val joining = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     /** The whole size of each half-kept song, by its kept name: the part on disk says only how much is there. */
     private val sizes by lazy { FilePrefs(File(dir, "parts.json")) }
 
     /**
      * Where mpv plays song [id] from [origin] (youtube, saavn, monochrome): its kept file, else [url] copied as it plays.
      * The copies before it stop, except, [alongside], the newest one, still being heard; a song left half-way is not kept.
+     * A [dash] playlist is played by mpv from its link, and its parts are joined into a FLAC copy kept for the next play.
      */
-    @Synchronized fun open(id: String, origin: String, url: String, alongside: Boolean = false): String {
+    @Synchronized fun open(id: String, origin: String, url: String, alongside: Boolean = false, dash: Boolean = false): String {
         (if (alongside) live.dropLast(1) else live).forEach(::stop)
         // the source is in the name: a song kept from YouTube is another file than the same song in lossless
         val done = File(dir, "${safe(id)}.$origin")
         if (done.isFile) { done.setLastModified(System.currentTimeMillis()); return done.path }
         dir.mkdirs()
+        if (dash) {
+            // ponytail: the song comes down twice the first time (mpv's play and this copy); the next plays are from here
+            if (joining.add(id)) scope.launch(Dispatchers.IO) {
+                val whole = incoming(id, origin)
+                val part = File(whole.path + ".part")
+                try { com.spotifry.music.data.source.saveDash(client, url, part); if (part.renameTo(whole)) install(id, origin, whole) else part.delete() }
+                catch (e: Exception) { System.err.println("replay: DASH copy of $id not kept: $e") }
+                finally { joining.remove(id) }
+            }
+            return url
+        }
         val c = Copy(++count, File(dir, done.name + ".part"), done, url)
         // half-kept from an earlier play: what is there plays at once, the rest comes from where it stopped
         if (c.file.isFile) { c.have = c.file.length(); c.total = sizes.getLong(done.name, -1L).takeIf { c.have > 0 } ?: -1L }

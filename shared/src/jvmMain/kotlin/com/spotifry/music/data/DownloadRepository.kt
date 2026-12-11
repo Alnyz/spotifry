@@ -153,7 +153,9 @@ class DownloadRepository(
             var stream = resolver.get(song, lowQuality(), patient = true, prefer = prefer)
             var written = 0L
             var tries = 0
-            while (true) {
+            // a DASH playlist's parts are joined into one FLAC file; each part is asked twice before the save fails
+            if (stream.isDash) com.spotifry.music.data.source.saveDash(client, stream.url, part) { flow.value = DownloadState.Downloading(it) }
+            else while (true) {
                 try {
                     var response = open(song.id, stream.url, written)
                     if (response.code == 403) { // link expired or refused: resolve a fresh one once
@@ -195,7 +197,7 @@ class DownloadRepository(
                     delay(retryPauseMs * tries)
                 }
             }
-            val final = File(songsDir, "${song.id}.${when { stream.mimeType.contains("webm") -> "webm"; stream.mimeType.contains("flac") -> "flac"; else -> "m4a" }}")
+            val final = File(songsDir, "${song.id}.${when { stream.mimeType.contains("webm") -> "webm"; stream.mimeType.contains("flac") || stream.isDash -> "flac"; else -> "m4a" }}")
             // the file is whole: finish without stopping halfway, so the row and the file never disagree
             withContext(NonCancellable) {
                 if (!part.renameTo(final)) throw IOException("could not finish file")

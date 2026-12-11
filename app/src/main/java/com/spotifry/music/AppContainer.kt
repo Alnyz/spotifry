@@ -77,6 +77,7 @@ class AppContainer(private val context: Context) {
             songCache, choosing, resolver, context.getSharedPreferences("better_copy", Context.MODE_PRIVATE),
             onUnmetered = { !connectivity.isActiveNetworkMetered }, isSaved = { db.songs().get(it)?.filePath != null },
             http = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(client).setUserAgent(com.spotifry.music.data.source.OkHttpDownloader.USER_AGENT),
+            client = client,
             dir = java.io.File(context.cacheDir, "upgrades"),
         )
     }

@@ -97,7 +97,8 @@ class BetterCopies(
                     val done = replay.incoming(song.id, stream.origin)
                     val part = File(done.path + ".part")
                     say("downloading ${stream.origin} copy of ${song.id}")
-                    val why = fetchResuming(client, stream.url, part, { bufferedAheadMs() >= LOW_BUFFER_MS }, ::say)
+                    val why = (if (!stream.isDash) fetchResuming(client, stream.url, part, { bufferedAheadMs() >= LOW_BUFFER_MS }, ::say)
+                        else runCatching { com.spotifry.music.data.source.saveDash(client, stream.url, part, { bufferedAheadMs() >= LOW_BUFFER_MS }) }.exceptionOrNull()?.toString())
                         ?: "could not rename".takeUnless { part.renameTo(done) }
                     if (why == null) { ready[song.id] = done to stream.origin; say("${stream.origin} copy of ${song.id} done, ${done.length() / 1024} KB") }
                     else {

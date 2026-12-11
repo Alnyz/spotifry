@@ -133,7 +133,7 @@ fun productionServices(): Services {
     lateinit var better: BetterCopies
     val player = MpvPlayer(resolver, scope, File(dir, "last_queue.json"), args, localFile = library::localFile, recorder = library.recorder, trims = library.trims,
         smartTrims = library.smartTrims, smartTrimOn = { settings.smartTrim.value }, fadeSeconds = { settings.fadeSeconds.value }, transition = { settings.transition.value },
-        playFrom = { song, s, alongside -> replay.open(song.id, s.origin, s.url, alongside) },
+        playFrom = { song, s, alongside -> replay.open(song.id, s.origin, s.url, alongside, s.isDash) },
         related = source::related, notSuggested = library::notSuggested, beatsAllowed = { !settings.skipSilence.value },
         keptCopy = replay::best, onHeard = { s, o -> better.onHeard(s, o) }, onSongChange = { better.upgradeWhenFree(it) },
         onFellBack = { s, b -> if (b != null) { better.offer(s, b); better.download(s) } },

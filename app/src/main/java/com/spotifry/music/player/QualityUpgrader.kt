@@ -37,6 +37,8 @@ class QualityUpgrader(
     private val onUnmetered: () -> Boolean,
     private val isSaved: suspend (String) -> Boolean,
     private val http: DataSource.Factory? = null,
+    /** For a DASH copy, whose parts are joined into one FLAC file ([saveDash]). */
+    private val client: okhttp3.OkHttpClient? = null,
     /** Where better copies download and wait to go in place; a whole one is kept across restarts (see [waitingCopies]). */
     private val dir: java.io.File? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -70,6 +72,8 @@ class QualityUpgrader(
         if (song.isLocal || isSaved(song.id)) return
         val had = storedOrigin(song.id) ?: resolver.knownOrigin(song.id) ?: return say("heard ${song.id}: its source is not known, no look").let { }
         say("heard ${song.id} from $had")
+        // a DASH copy plays around the song cache: it is downloaded whole and put in it, like a better copy, so the next play is from the phone
+        if (storedOrigin(song.id) == null) resolver.known(song.id)?.takeIf { it.isDash }?.let { offer(song, it) }
         if (shouldLook(had, source.bestRank(), offers[song.id]?.second?.origin, tried[song.id], now())) {
             tried[song.id] = now()
             val found = source.findBetter(song, had)
@@ -93,8 +97,10 @@ class QualityUpgrader(
                     val done = betterFile(dir, song.id, stream.origin)
                     val part = java.io.File(done.path + ".part")
                     part.delete()
-                    val ok = runCatching { fetchResuming(http, stream.url, part) { bufferedAheadMs >= LOW_BUFFER_MS } }
-                        .onFailure { say("download of ${song.id} failed: $it") }.getOrDefault(false)
+                    val ok = runCatching {
+                        if (!stream.isDash) fetchResuming(http, stream.url, part) { bufferedAheadMs >= LOW_BUFFER_MS }
+                        else client?.let { com.spotifry.music.data.source.saveDash(it, stream.url, part, { bufferedAheadMs >= LOW_BUFFER_MS }); true } ?: false
+                    }.onFailure { say("download of ${song.id} failed: $it") }.getOrDefault(false)
                     if (ok) {
                         say("${stream.origin} copy of ${song.id} done, waits for the song to stop")
                         if (part.renameTo(done)) ready[song.id] = done to stream.origin else part.delete()
