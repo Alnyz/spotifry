@@ -1,0 +1,126 @@
+package com.spotifry.music.data.source
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+
+class AddOnSourceTest {
+    private val song = Song("yt1", "Midnight Ferry", "The Low Tides", 200, null)
+    private var search: () -> MockResponse = { MockResponse().setBody("""{"tracks":[{"id":"t1","title":"Midnight Ferry","artist":"The Low Tides","duration":201}]}""") }
+    private var stream: () -> MockResponse = { MockResponse().setBody("""{"url":"${server.url("/file/t1")}","codec":"flac"}""") }
+    private var file: () -> MockResponse = { MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-3/40000000").setBody(Buffer().writeUtf8("fLaC")) }
+    private val asked = CopyOnWriteArrayList<RecordedRequest>()
+    private val server = MockWebServer().apply {
+        dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                asked += request
+                val p = request.path.orEmpty()
+                return when {
+                    p.startsWith("/search") -> search()
+                    p.startsWith("/stream/") -> stream()
+                    p.startsWith("/file/") -> file()
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        start()
+    }
+    private var clock = 1_000L
+    private val hifi = AddOn("hifi-box", server.url("/").toString().trimEnd('/'), "Hi-Fi Box")
+    private val source = AddOnSource(OkHttpClient(), hifi, { clock })
+
+    @After fun stop() = server.shutdown()
+
+    private fun paths() = asked.map { it.path.orEmpty().substringBefore('?') }
+
+    @Test fun findsALosslessCopy() = runBlocking {
+        val found = source.find(song)!!
+        assertEquals("addon-hifi-box", found.origin)
+        assertEquals("audio/flac", found.mimeType)
+        assertEquals(1592, found.bitrateKbps)
+        assertEquals(AddOnStatus.Working, source.status.value)
+        assertEquals("LOSSLESS", asked.first { it.path!!.startsWith("/stream/t1") }.requestUrl!!.queryParameter("quality"))
+        assertEquals("bytes=0-3", asked.first { it.path!!.startsWith("/file/") }.getHeader("Range"))
+    }
+
+    @Test fun previewIsRefused() = runBlocking {
+        search = { MockResponse().setBody("""{"tracks":[{"id":"t1","title":"Midnight Ferry","artist":"The Low Tides","duration":30}]}""") }
+        assertNull(source.find(song))
+        assertEquals(AddOnStatus.NoMatch, source.status.value)
+        assertEquals(listOf("/search"), paths())
+    }
+
+    @Test fun notFlacIsRefused() = runBlocking {
+        file = { MockResponse().setResponseCode(206).setBody(Buffer().writeUtf8("ID3\u0003....")) }
+        assertNull(source.find(song))
+        val hls = AddOnSource(OkHttpClient(), hifi, { clock })
+        file = { MockResponse().setResponseCode(206).setBody("#EXTM3U\n#EXT-X-VERSION:3") }
+        assertNull(hls.find(song))
+        val noRange = AddOnSource(OkHttpClient(), hifi, { clock })
+        file = { MockResponse().setResponseCode(200).setBody(Buffer().writeUtf8("fLaC and the whole file")) }
+        assertNull(noRange.find(song))
+    }
+
+    @Test fun encryptedIsRefused() = runBlocking {
+        stream = { MockResponse().setBody("""{"url":"${server.url("/file/t1")}","encrypted":true}""") }
+        assertNull(source.find(song))
+        assertFalse(paths().contains("/file/t1"))
+    }
+
+    @Test fun emptyCleanTitleIsRefused() = runBlocking {
+        assertNull(source.find(song.copy(id = "yt2", title = "【】")))
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test fun htmlAnswerIsNoMatch() = runBlocking {
+        search = { MockResponse().setBody("<html><body>Sign in to the Wi-Fi</body></html>") }
+        assertNull(source.find(song))
+        assertEquals(AddOnStatus.NoMatch, source.status.value)
+    }
+
+    @Test fun threeFailuresSkipForTenMinutes() = runBlocking {
+        search = { MockResponse().setResponseCode(500) }
+        repeat(3) { assertNull(source.find(song)) }
+        assertEquals(AddOnStatus.NotAnswering(clock + 600_000), source.status.value)
+        assertTrue(source.skipped())
+        val before = asked.size
+        assertNull(source.find(song))
+        assertEquals(before, asked.size)
+        clock += 600_001
+        assertFalse(source.skipped())
+        source.find(song)
+        assertEquals(before + 1, asked.size)
+    }
+
+    @Test fun sendsNothingExtra() = runBlocking {
+        source.find(song)
+        val r = asked.first()
+        val own = r.headers.names().map { it.lowercase() }.toSet() - setOf("host", "connection", "accept-encoding")
+        assertEquals(setOf("user-agent"), own)
+        assertTrue(r.getHeader("User-Agent")!!.startsWith("Spotifry/"))
+        assertEquals("midnight ferry The Low Tides", r.requestUrl!!.queryParameter("q"))
+        assertEquals(setOf("q"), r.requestUrl!!.queryParameterNames)
+    }
+
+    @Test fun sameSongIsAskedOnce() = runBlocking {
+        val both = listOf(async { source.find(song) }, async { source.find(song) }).awaitAll()
+        assertNotNull(both[0]); assertEquals(both[0], both[1])
+        assertEquals(1, paths().count { it == "/search" })
+        source.find(song)
+        assertEquals(1, paths().count { it == "/search" })
+    }
+}
