@@ -169,7 +169,7 @@ fun productionServices(): Services {
     scope.launch { kotlinx.coroutines.flow.combine(settings.jioSaavn, settings.monochrome, ::Pair).drop(1).collect { resolver.clear() } }
     val brainz = com.spotifry.music.data.spotifried.MusicBrainz(client, userAgent = "Spotifry/$APP_VERSION (https://github.com/Alnyz/spotifry)")
     lateinit var services: Services
-    services = Services(scope, source, library, player, player::setVolume, lyrics = library.lyrics::get, close = { services.mpris?.close(); player.close(); replay.close(); library.db.close() }, sleep = SleepTimer(scope, player), replay = replay, listening = player::listening,
+    services = Services(scope, source, library, player, player::setVolume, lyrics = { library.lyrics.get(it, library.settings.lyricsPick.value[it.id]) }, close = { services.mpris?.close(); player.close(); replay.close(); library.db.close() }, sleep = SleepTimer(scope, player), replay = replay, listening = player::listening,
         lookUpYears = { lookUpSongYears(library, scope, brainz) }, notice = player.notice, output = output, sound = player.sound, betterComing = better.coming)
     services.lookUpYears()
     library.forYou = com.spotifry.music.data.ForYouShelf(library.db, source, library.prefs, settings, library::notSuggested, scope).also { it.start() }

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.spotifry.music.data.LyricLine
 import com.spotifry.music.data.Lyrics
 import com.spotifry.music.data.indexAt
+import com.spotifry.music.data.kind
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.player.RepeatMode
 import kotlinx.coroutines.launch
@@ -217,7 +218,7 @@ private fun FullLyrics(services: Services, song: Song, shiftMs: Int, onBack: () 
                 Text(song.artist, color = Palette.ink2, fontSize = 15.sp, maxLines = 1)
             }
             val from = ((lyrics as? LyricsState.Found)?.lyrics as? Lyrics.Timed)?.from
-            if (from != null) Text("Lyrics from $from", color = Palette.ink.copy(alpha = 0.75f), fontSize = 13.sp)
+            if (lyrics is LyricsState.Found || lyrics == LyricsState.None) LyricsSourceButton(services, song, from)
             // lyrics running ahead of or behind the singing: a tenth of a second a click, kept for this song
             if (from != null) {
                 val set = services.library.settings::setLyricsShift
@@ -234,11 +235,15 @@ private fun FullLyrics(services: Services, song: Song, shiftMs: Int, onBack: () 
     }
 }
 
-/** The lyrics of [song], looked up once per song. */
+/** The lyrics of [song], looked up once per song and again when its source pick changes. */
 @Composable
 internal fun lyricsFor(services: Services, song: Song): LyricsState {
-    val l by produceState<LyricsState>(LyricsState.Loading, song.id) {
-        value = LyricsState.Loading
+    val pick = services.library.settings.lyricsPick.collectAsState().value[song.id]
+    val shownFor = remember { arrayOf<String?>(null) }
+    val l by produceState<LyricsState>(LyricsState.Loading, song.id, pick) {
+        // switching source on the same song keeps the old lyrics up until the new ones are there
+        if (shownFor[0] != song.id) value = LyricsState.Loading
+        shownFor[0] = song.id
         // a station has no lyrics to look up
         value = if (song.isRadio) LyricsState.None else try { services.lyrics(song)?.let { LyricsState.Found(it) } ?: LyricsState.None } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { LyricsState.Failed }
     }
@@ -256,7 +261,7 @@ private fun LyricsPanel(services: Services, song: Song, shiftMs: Int, modifier: 
             is LyricsState.Found -> when (val x = l.lyrics) {
                 is Lyrics.Timed -> TimedLyrics(services, x, shiftMs, big)
                 is Lyrics.Plain -> Column {
-                    Text("Lyrics from ${Lyrics.LRCLIB} · not timed", color = Palette.ink2, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    Text("Not timed", color = Palette.ink2, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
                     LazyColumn(contentPadding = PaddingValues(bottom = if (big) LocalBottomInset.current else 0.dp)) { itemsIndexed(x.lines) { _, line -> Text(line.ifBlank { " " }, fontFamily = Display, fontSize = if (big) 30.sp else 24.sp, lineHeight = if (big) 40.sp else 32.sp, color = Palette.ink.copy(alpha = 0.85f)) } }
                 }
             }
@@ -300,3 +305,63 @@ fun NowPlayingBackdrop(song: Song?, base: Color, modifier: Modifier = Modifier) 
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.6f), 0.18f to Color.Transparent)))
     }
 }
+
+/**
+ * "Lyrics from X ▾": opens a list of the lyrics sources to pick one for this song, as on the phone. Each source in
+ * use is asked when the list opens; those with nothing for the song are greyed out. The pick is kept per song.
+ */
+@Composable
+private fun LyricsSourceButton(services: Services, song: Song, from: String?) {
+    val settings = services.library.settings
+    val pick = settings.lyricsPick.collectAsState().value[song.id]
+    var open by remember { mutableStateOf(false) }
+    // source name to what it has: null while it is being asked, Result.failure when it has nothing
+    val rows = remember(song.id) { mutableStateMapOf<String, Result<Lyrics>?>() }
+    LaunchedEffect(open, song.id) {
+        if (!open) return@LaunchedEffect
+        val names = services.library.lyrics.enabledSources()
+        rows.clear(); names.forEach { rows[it] = null }
+        names.forEach { name ->
+            launch {
+                val l = try { services.library.lyrics.from(song, name) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                rows[name] = l?.let { Result.success(it) } ?: Result.failure(NoSuchElementException())
+            }
+        }
+    }
+    Box {
+        Text(
+            (if (from != null) "Lyrics from $from" else "Lyrics source") + "  ▾", color = Palette.ink.copy(alpha = 0.75f), fontSize = 13.sp,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp)) { open = true }.padding(vertical = 6.dp, horizontal = 6.dp),
+        )
+        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = Palette.surface) {
+            fun choose(name: String?) { open = false; settings.setLyricsPick(song.id, name) }
+            SourceRow("Automatic", "The best match", pick == null, enabled = true) { choose(null) }
+            com.spotifry.music.data.Lyrics.SOURCES.filter { it in rows }.forEach { name ->
+                val r = rows[name]
+                val note = when {
+                    r == null -> "Checking…"
+                    r.isFailure -> "Nothing for this song"
+                    else -> when (r.getOrThrow().kind()) {
+                        com.spotifry.music.data.LyricsKind.WORD -> "Word by word"
+                        com.spotifry.music.data.LyricsKind.LINE -> "Line by line"
+                        com.spotifry.music.data.LyricsKind.PLAIN -> "Plain text"
+                    }
+                }
+                SourceRow(name, note, pick == name, enabled = r?.isSuccess == true) { choose(name) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(name: String, note: String, chosen: Boolean, enabled: Boolean, onClick: () -> Unit) =
+    androidx.compose.material3.DropdownMenuItem(
+        text = {
+            Column {
+                Text(name, color = if (enabled) Palette.ink else Palette.ink.copy(alpha = 0.4f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(note, color = Palette.ink2.copy(alpha = if (enabled) 1f else 0.6f), fontSize = 12.sp)
+            }
+        },
+        trailingIcon = if (chosen) ({ Icon(Icons.Check, "Chosen", Modifier.size(18.dp), tint = Palette.accent) }) else null,
+        onClick = onClick, enabled = enabled,
+    )
