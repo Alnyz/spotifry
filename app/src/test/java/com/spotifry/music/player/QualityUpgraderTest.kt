@@ -4,7 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class QualityUpgraderTest {
     @Test fun `a song kept from YouTube is below Lossless and JioSaavn, a lossless one is below nothing`() {
         assertTrue(isBelow("youtube", 3))
@@ -23,6 +28,29 @@ class QualityUpgraderTest {
         assertFalse(fetchWhole(data.size.toLong(), read(data, 150_000), f) { true }) // cut short
         assertTrue(fetchWhole(-1, read(data, 1_000), f) { true }) // length not announced: what came is taken
         f.delete()
+    }
+
+    @Test fun `a better copy goes in whole, or not at all while the song's old copy is still being written`() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = java.io.File(ctx.cacheDir, "upgrade-cache-test").apply { deleteRecursively() }
+        val cache = androidx.media3.datasource.cache.SimpleCache(dir, androidx.media3.datasource.cache.NoOpCacheEvictor(), androidx.media3.database.StandaloneDatabaseProvider(ctx))
+        val flac = java.io.File.createTempFile("better", ".flac").apply { writeBytes(ByteArray(50_000) { 7 }) }
+        fun note(id: String) = cache.getContentMetadata(id).get(SONG_SOURCE_KEY, null as String?)
+
+        assertTrue(putInCache(cache, "free", flac, "addon:serein"))
+        assertTrue(cache.isCached("free", 0, flac.length()))
+        assertEquals("addon:serein", note("free"))
+
+        // the player came back to the song and is writing YouTube's bytes under its id
+        val writing = cache.startReadWrite("busy", 0, androidx.media3.common.C.LENGTH_UNSET.toLong())!!
+        cache.applyContentMetadataMutations("busy", androidx.media3.datasource.cache.ContentMetadataMutations().set(SONG_SOURCE_KEY, "youtube"))
+        val yt = cache.startFile("busy", 0, 1_000).apply { writeBytes(ByteArray(1_000) { 1 }) }
+        cache.commitFile(yt, 1_000)
+        assertFalse(putInCache(cache, "busy", flac, "addon:serein"))
+        assertEquals("youtube", note("busy")) // the bytes still arriving are YouTube's, and named so
+        assertFalse(cache.isCached("busy", 0, flac.length()))
+        cache.releaseHoleSpan(writing)
+        cache.release(); flac.delete(); dir.deleteRecursively()
     }
 
     @Test fun `whole better copies outlive a restart, cut downloads and copies no better than the stored one go`() {

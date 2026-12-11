@@ -190,16 +190,33 @@ class QualityUpgrader(
      * touches what is stored.
      */
     private fun install(id: String, file: java.io.File, origin: String) {
+        var keep = false
         try {
             cache.removeResource(id)
             cache.removeResource(id + OPUS_SUFFIX)
-            cache.applyContentMetadataMutations(id, ContentMetadataMutations().set(SONG_SOURCE_KEY, origin))
-            val source = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(androidx.media3.datasource.FileDataSource.Factory()).createDataSource()
-            CacheWriter(source, DataSpec.Builder().setUri(android.net.Uri.fromFile(file)).setKey(id).build(), null, null).cache()
+            // the song's old bytes were still being written (it came back on): tried again at the next song change
+            if (!putInCache(cache, id, file, origin)) { keep = true; ready[id] = file to origin; return say("$origin copy of $id not put in place: the song's old copy is in use") }
             this.better.edit().putString(id, origin).apply()
             say("$origin copy of $id in place")
-        } finally { file.delete() }
+        } finally { if (!keep) file.delete() }
     }
+}
+
+/**
+ * Writes [file] into [cache] as song [id]'s copy from [origin]; false when it didn't all go in. The cache skips any part
+ * another reader is still writing (the song's old copy, when the song came back on), so the old bytes would be named
+ * [origin]: then the new bytes go and the song's note goes back to what it was.
+ */
+@UnstableApi
+internal fun putInCache(cache: Cache, id: String, file: java.io.File, origin: String): Boolean {
+    val had = cache.getContentMetadata(id).get(SONG_SOURCE_KEY, null as String?)
+    cache.applyContentMetadataMutations(id, ContentMetadataMutations().set(SONG_SOURCE_KEY, origin))
+    val source = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(androidx.media3.datasource.FileDataSource.Factory()).createDataSource()
+    CacheWriter(source, DataSpec.Builder().setUri(android.net.Uri.fromFile(file)).setKey(id).build(), null, null).cache()
+    if (cache.isCached(id, 0, file.length()) && cache.getContentMetadata(id).get(SONG_SOURCE_KEY, null as String?) == origin) return true
+    cache.removeResource(id)
+    cache.applyContentMetadataMutations(id, ContentMetadataMutations().apply { if (had != null) set(SONG_SOURCE_KEY, had) else remove(SONG_SOURCE_KEY) })
+    return false
 }
 
 private const val LOW_BUFFER_MS = 20_000L
