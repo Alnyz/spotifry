@@ -31,6 +31,8 @@ class SettingsViewModel(
     private val dbDir: File? = null,
     /** Saves the fanart.tv key; a new key also forgets the "no logo found" answers of the old one. */
     val setFanartKey: (String) -> Unit = settings::setFanartKey,
+    /** Monochrome and the add-ons, for the Lossless page; null where there is none. */
+    val addOns: com.spotifry.music.data.source.AddOns? = null,
 ) : ViewModel() {
     private val _storage = MutableStateFlow<Storage?>(null)
     /** Null while counting. Counted each time the page opens and after clearing covers. */
@@ -60,6 +62,11 @@ class SettingsViewModel(
 
     fun setJioSaavn(on: Boolean) { settings.setJioSaavn(on); forgetLinks() }
     fun setMonochrome(on: Boolean) { settings.setMonochrome(on); forgetLinks() }
+    // any change to the lossless list counts from the next song looked up, so links found before are dropped
+    fun addAddOn(a: com.spotifry.music.data.source.AddOn) { settings.addAddOn(a); forgetLinks() }
+    fun removeAddOn(key: String) { settings.removeAddOn(key); forgetLinks() }
+    fun setAddOn(a: com.spotifry.music.data.source.AddOn) { settings.setAddOn(a); forgetLinks() }
+    fun moveLossless(origin: String, to: Int) { settings.moveLossless(origin, to); forgetLinks() }
 
     fun clearSearches() = recentSearches.clear()
 

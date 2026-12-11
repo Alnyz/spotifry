@@ -53,6 +53,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, o
     val eqOn by s.eqOn.collectAsStateWithLifecycle()
     val eqPreset by s.eqPreset.collectAsStateWithLifecycle()
     val monochrome by s.monochrome.collectAsStateWithLifecycle()
+    val addOns by s.addOns.collectAsStateWithLifecycle()
     val theme by s.theme.collectAsStateWithLifecycle()
     val accent by s.accent.collectAsStateWithLifecycle()
     val hideNonMusic by s.hideNonMusic.collectAsStateWithLifecycle()
@@ -64,7 +65,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, o
     val sound = listOfNotNull(
         if (fade > 0) "Crossfade $fade s" else null,
         if (eqOn) "Equalizer: ${eqPreset ?: "Custom"}" else null,
-    ).joinToString(", ").ifEmpty { if (monochrome) "Lossless on" else "Default" }
+    ).joinToString(", ").ifEmpty { if (monochrome || addOns.any { it.on }) "Lossless on" else "Default" }
     val sources = com.spotifry.music.data.Lyrics.SOURCES
     val checked = updates?.lastChecked?.collectAsStateWithLifecycle()?.value ?: 0L
 

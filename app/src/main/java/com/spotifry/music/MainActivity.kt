@@ -136,6 +136,7 @@ object Routes {
     const val EQUALIZER = "settings/equalizer"
     const val STORAGE = "settings/storage"
     const val SETTINGS_SOUND = "settings/sound"
+    const val SETTINGS_LOSSLESS = "settings/lossless"
     const val SETTINGS_LOOK = "settings/look"
     const val SETTINGS_PHONE = "settings/phone"
     const val SETTINGS_LYRICS = "settings/lyrics"
@@ -241,7 +242,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     val plVm: PlaylistsViewModel = viewModel(factory = viewModelFactory { initializer { PlaylistsViewModel(c.db.playlists(), c.db.songs(), c.player, com.spotifry.music.data.PlaylistOrders(c.prefs), playlistCovers, com.spotifry.music.data.NameLogos(java.io.File(c.filesDir, "playlist_logos"))) } })
     val listeningRow: com.spotifry.music.ui.listening.ListeningRowViewModel = viewModel(factory = viewModelFactory { initializer { com.spotifry.music.ui.listening.ListeningRowViewModel(c.db.listens()) } })
     val settingsVm: SettingsViewModel = viewModel(factory = viewModelFactory { initializer {
-        SettingsViewModel(c.settings, c.recentSearches, c.db.history(), c.db.plays(), c.db.listens(), c.db.songs(), java.io.File(c.filesDir, "songs"), c.imageClient.cache, c.songCache, c.resolver::clear, appContext.getDatabasePath("music.db").parentFile, c::setFanartKey)
+        SettingsViewModel(c.settings, c.recentSearches, c.db.history(), c.db.plays(), c.db.listens(), c.db.songs(), java.io.File(c.filesDir, "songs"), c.imageClient.cache, c.songCache, c.resolver::clear, appContext.getDatabasePath("music.db").parentFile, c::setFanartKey, c.addOns)
     } })
     val importVm: ImportViewModel = viewModel(factory = viewModelFactory { initializer { ImportViewModel({ SpotifyImport.fetch(c.client, it) }, c.source, c.db.playlists(), c.db.songs()) } })
     val artistsVm: com.spotifry.music.ui.home.ArtistsHomeViewModel = viewModel(factory = viewModelFactory { initializer { com.spotifry.music.ui.home.ArtistsHomeViewModel(c.settings, com.spotifry.music.data.ArtistSongs(c.source)) } })
@@ -374,7 +375,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
             saveMany = { songs, export, onStarted ->
                 // single-song saves never ask; a bulk one asks first while Lossless is on
                 val toSave = com.spotifry.music.data.plan(songs, home.savedIds.value).toSave.size
-                if (com.spotifry.music.data.shouldWarn(c.settings.monochrome.value, toSave)) bulkAsk = Triple(songs, export, onStarted) else startBulk(songs, export, normalQuality = false, onStarted)
+                if (com.spotifry.music.data.shouldWarn(c.settings.losslessOn(), toSave)) bulkAsk = Triple(songs, export, onStarted) else startBulk(songs, export, normalQuality = false, onStarted)
             },
             saving = { c.downloads.state(it) },
             onSelecting = { selecting = it },
@@ -487,7 +488,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                             com.spotifry.music.ui.spotifried.SpotifriedScreen(vm, { nav.popBackStack() }, navInset, { song -> if (player.current?.id == song.id) c.player.toggle() else plVm.play(listOf(song.toSong()), 0) })
                         }
                         composable(Routes.SETTINGS) { SettingsScreen(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(it) }, updates = c.updates) }
-                        composable(Routes.SETTINGS_SOUND) { com.spotifry.music.ui.settings.SoundSettings(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(Routes.EQUALIZER) }) }
+                        composable(Routes.SETTINGS_SOUND) { com.spotifry.music.ui.settings.SoundSettings(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(Routes.EQUALIZER) }, { nav.navigate(Routes.SETTINGS_LOSSLESS) }) }
+                        composable(Routes.SETTINGS_LOSSLESS) { com.spotifry.music.ui.settings.LosslessSettings(settingsVm, { nav.popBackStack() }, inset) }
                         composable(Routes.SETTINGS_LOOK) { com.spotifry.music.ui.settings.LookSettings(settingsVm, { nav.popBackStack() }, inset) }
                         composable(Routes.SETTINGS_PHONE) { com.spotifry.music.ui.settings.PhoneSettings(settingsVm, { nav.popBackStack() }, inset) }
                         composable(Routes.SETTINGS_LYRICS) { com.spotifry.music.ui.settings.LyricsSettings(settingsVm, { nav.popBackStack() }, inset) }

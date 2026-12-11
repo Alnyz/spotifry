@@ -37,7 +37,7 @@ import com.spotifry.music.ui.theme.AccentChoice
 
 /** The frame every settings sub-page shares: a header with Back, then the cards. */
 @Composable
-private fun Page(title: String, onBack: () -> Unit, bottomInset: Dp, content: @Composable () -> Unit) {
+internal fun Page(title: String, onBack: () -> Unit, bottomInset: Dp, content: @Composable () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 24.dp)) {
         item { ScreenHeader(title, onBack = onBack) }
         item { content() }
@@ -45,14 +45,14 @@ private fun Page(title: String, onBack: () -> Unit, bottomInset: Dp, content: @C
 }
 
 @Composable
-private fun Chevron() = Icon(Icons.Chevron, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Chevron() = Icon(Icons.Chevron, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun SwitchItem(title: String, subtitle: String, on: Boolean, set: (Boolean) -> Unit) =
+internal fun SwitchItem(title: String, subtitle: String, on: Boolean, set: (Boolean) -> Unit) =
     Item(title, subtitle, onClick = { set(!on) }, role = Role.Switch) { Switch(on, null, colors = switchColors()) }
 
 @Composable
-fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, onOpenEqualizer: () -> Unit) {
+fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, onOpenEqualizer: () -> Unit, onOpenLossless: () -> Unit) {
     val s = vm.settings
     val dataSaver by s.dataSaver.collectAsStateWithLifecycle()
     val saveLow by s.saveLow.collectAsStateWithLifecycle()
@@ -61,6 +61,7 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
     val smartTrim by s.smartTrim.collectAsStateWithLifecycle()
     val jioSaavn by s.jioSaavn.collectAsStateWithLifecycle()
     val monochrome by s.monochrome.collectAsStateWithLifecycle()
+    val addOns by s.addOns.collectAsStateWithLifecycle()
     val fade by s.fadeSeconds.collectAsStateWithLifecycle()
     val transition by s.transition.collectAsStateWithLifecycle()
     val mono by s.mono.collectAsStateWithLifecycle()
@@ -71,7 +72,7 @@ fun SoundSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, on
     Page("Sound & playback", onBack, bottomInset) {
         Group("Quality") {
             SwitchItem("Data saver", "Lower quality on mobile data. Wi-Fi stays high.", dataSaver, s::setDataSaver)
-            SwitchItem("Lossless (Monochrome)", "FLAC, 5–10× the data. Unofficial, can stop working any day.", monochrome, vm::setMonochrome)
+            Item("Lossless", com.spotifry.music.data.source.losslessSummary(monochrome, addOns), onClick = onOpenLossless) { Chevron() }
             SwitchItem("JioSaavn 320 kbps", "Unofficial, may not work outside India.", jioSaavn, vm::setJioSaavn)
             Item("Save quality", "Songs you save to the phone", below = true) {
                 Segments(listOf("High", "Low"), if (saveLow) 1 else 0, Modifier.fillMaxWidth(), fill = true) { s.setSaveLow(it == 1) }
