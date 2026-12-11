@@ -25,6 +25,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -76,13 +79,22 @@ fun CoverArt(seed: String, thumbnailUrl: String?, localPath: String?, modifier: 
         // grey stays under a cover that is fading in, so nothing flashes empty in between
         val grey = shelf && !instant && thumbnailUrl != null && client != null && !isFileArt(thumbnailUrl) && (img != null || !failed)
         if (grey) LoadingBox(Modifier.matchParentSize().then(if (img == null) Modifier.testTag("cover_grey") else Modifier), RoundedCornerShape(0.dp))
-        if (img != null) Image(img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().fadeIn(grey))
+        if (img != null) Image(squarePart(img, seed), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().fadeIn(grey))
         else if (isFileArt(thumbnailUrl)) NoCover(Modifier.matchParentSize())
         // a station with no logo (or one that won't load) says so, instead of looking like a cover still loading
         else if (com.spotifry.music.data.source.isRadioId(seed) && (thumbnailUrl == null || failed)) NoLogo(label, Modifier.matchParentSize())
         else if (!grey) Box(Modifier.matchParentSize().background(stripes(seed)))
     }
 }
+
+/**
+ * Song pictures are 16:9 video thumbnails with the square cover in the middle and dark sides; a wide frame would show
+ * those sides, so draw only the middle square. Station logos keep their shape.
+ */
+private fun squarePart(img: ImageBitmap, seed: String) =
+    if (img.width > img.height * 1.2f && !com.spotifry.music.data.source.isRadioId(seed))
+        BitmapPainter(img, IntOffset((img.width - img.height) / 2, 0), IntSize(img.height, img.height))
+    else BitmapPainter(img)
 
 /** A music file with no cover in it: a plain note. */
 @Composable
