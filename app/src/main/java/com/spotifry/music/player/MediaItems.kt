@@ -68,6 +68,9 @@ fun MediaItem.toSong(): Song = Song(
     streamUrl = mediaMetadata.extras?.getString(KEY_STREAM),
 )
 
+/** The item plays a DASH playlist (see DashCopyException), not a song id. */
+val MediaItem.isDash get() = localConfiguration?.mimeType == androidx.media3.common.MimeTypes.APPLICATION_MPD
+
 val MediaItem.isSuggested get() = mediaMetadata.extras?.getBoolean(KEY_SUGGESTED) == true
 
 /** The trim this item was built with, or null when it plays the whole song. */

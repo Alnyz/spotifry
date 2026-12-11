@@ -64,6 +64,7 @@ class SongDataSourceResolver(
                     val stream = resolver.get(s, lowQuality(), prefer = if (opus) "youtube" else kept ?: hoped)
                     if (hoped != null && stream.origin != hoped) forgetBetter(id)
                     keepCacheToOneSource(key, stream.origin)
+                    if (stream.isDash) throw DashCopyException(id, stream.url)
                     dataSpec.withUri(Uri.parse(if (stream.origin == "youtube" && dataSpec.position == 0L) openRange(stream.url) else stream.url))
                 } catch (e: java.io.FileNotFoundException) {
                     throw e // not worth retrying as it is: NoAudioException skips to the next song, SourceChanged starts over
@@ -105,6 +106,23 @@ const val SONG_SOURCE_KEY = "custom_source"
 
 /** A FileNotFoundException, so the player doesn't retry it from the same position; PlaybackService starts the song's loading over. */
 class SourceChangedException(val songId: String) : java.io.FileNotFoundException("$songId now comes from another source")
+
+/**
+ * The song's copy is a DASH playlist, which the song cache's file reader can't play: PlaybackService gives the song's
+ * queue items the playlist's link, and [songSources] sends those to the DASH player.
+ */
+class DashCopyException(val songId: String, val url: String) : java.io.FileNotFoundException("$songId comes as a DASH playlist")
+
+/** Song items go through [songs] (saved file, song cache, lookup); an item holding a DASH playlist goes to the DASH player, straight from [network]. */
+@UnstableApi
+fun songSources(songs: androidx.media3.datasource.DataSource.Factory, network: androidx.media3.datasource.DataSource.Factory): androidx.media3.exoplayer.source.MediaSource.Factory {
+    val plain = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(songs)
+    // its own reader: the parts' links carry tokens that change, so keeping them in the song cache would only fill it
+    val dash = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(network)
+    return object : androidx.media3.exoplayer.source.MediaSource.Factory by plain {
+        override fun createMediaSource(mediaItem: androidx.media3.common.MediaItem) = (if (mediaItem.isDash) dash else plain).createMediaSource(mediaItem)
+    }
+}
 
 /** The error is about another song than [currentId], the next one loading ahead: the current song did nothing wrong. */
 fun sourceChangedOnOtherSong(error: Throwable, currentId: String): Boolean =

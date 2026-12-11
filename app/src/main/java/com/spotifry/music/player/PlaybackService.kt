@@ -18,7 +18,6 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import android.content.Context
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -83,6 +82,7 @@ class PlaybackService : MediaSessionService() {
         // saved songs play from their file and skip the cache, so they aren't stored twice; file:// goes to the file
         // reader, the music:// id of any other song goes to the cache
         val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, cached), SavedFileResolver(c.db.songs()))
+        val sources = songSources(dataSource, DefaultDataSource.Factory(this, http))
         val equalizer = EqualizerProcessor()
         val loudness = LoudnessProcessor(c.spectrum)
         val spatial = SpatialProcessor()
@@ -95,7 +95,7 @@ class PlaybackService : MediaSessionService() {
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).setAudioProcessorChain(SilenceChain(soundChain(equalizer, loudness, spatial, sweep, tune)) { c.settings.silenceDb.value to c.settings.silenceCut.value }).build()
         }
         val player = ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .setMediaSourceFactory(sources)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             // start after 0.75 s of music instead of 2.5 s, and after 2 s (not 5) when it ran dry mid-song
@@ -130,7 +130,7 @@ class PlaybackService : MediaSessionService() {
             while (true) {
                 val fadeMs = c.settings.fadeSeconds.value * 1000L
                 val matching = fadeMs > 0
-                if (matching && join == null) join = newJoin(player, dataSource, equalizer, loudness, levels)
+                if (matching && join == null) join = newJoin(player, dataSource, sources, equalizer, loudness, levels)
                 // null with the setting off, and whenever no join is under way: the fade below goes on as always
                 val joined = join?.tick(matching)
                 if (!matching && join?.idle == true) { join?.release(); join = null }
@@ -231,6 +231,11 @@ class PlaybackService : MediaSessionService() {
                 val id = player.currentMediaItem?.mediaId.orEmpty()
                 // the cause chain says whether YouTube, the network or the file failed: what a bug report needs
                 com.spotifry.music.data.Log.w("player", "song=$id ${error.errorCodeName}: " + generateSequence<Throwable>(error) { it.cause }.joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message}" })
+                // the copy is a DASH playlist: the song plays it through the DASH player from here on
+                generateSequence<Throwable>(error) { it.cause }.filterIsInstance<DashCopyException>().firstOrNull()?.let { dash ->
+                    swapSong(player, dash.songId) { it.buildUpon().setUri(dash.url).setMimeType(androidx.media3.common.MimeTypes.APPLICATION_MPD).build() }
+                    return
+                }
                 // the player stopped all the same, so carry on; the bytes are gone, so the next song loads clean
                 if (sourceChangedOnOtherSong(error, id)) {
                     player.prepare()
@@ -250,6 +255,8 @@ class PlaybackService : MediaSessionService() {
                 val refused = generateSequence(error.cause) { it.cause }.any { it is HttpDataSource.InvalidResponseCodeException || it is SourceChangedException }
                 // prepare only: the player keeps wanting to play or not, so a Pause tapped while the song loaded still holds
                 if (refused && retries.allow(id)) {
+                    // a DASH playlist's link ran out: the song is looked up again, which gives a fresh one
+                    if (player.currentMediaItem?.isDash == true) { swapSong(player, id) { it.toSong().toMediaItem(it.trim) }; return }
                     player.prepare()
                     return
                 }
@@ -361,7 +368,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** Built only when the setting is on, so with it off nothing of this exists. */
-    private fun newJoin(player: ExoPlayer, dataSource: androidx.media3.datasource.DataSource.Factory, equalizer: EqualizerProcessor, loudness: LoudnessProcessor, levels: LoudnessMemory): BeatJoin {
+    private fun newJoin(player: ExoPlayer, dataSource: androidx.media3.datasource.DataSource.Factory, sources: androidx.media3.exoplayer.source.MediaSource.Factory, equalizer: EqualizerProcessor, loudness: LoudnessProcessor, levels: LoudnessMemory): BeatJoin {
         val c = (application as MusicApp).container
         val quiet = Dispatchers.IO.limitedParallelism(1)
         return BeatJoin(
@@ -380,7 +387,7 @@ class PlaybackService : MediaSessionService() {
                             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).setAudioProcessorChain(SilenceChain(soundChain(eq, level, spatial, sweep, tune)) { c.settings.silenceDb.value to c.settings.silenceCut.value }).build()
                 }
                 ExoPlayer.Builder(this, renderers)
-                    .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+                    .setMediaSourceFactory(sources)
                     // no audio focus and no session: to the system and the user there's one player
                     .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
                     .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 20_000, 250, 1_000).build())
@@ -394,7 +401,8 @@ class PlaybackService : MediaSessionService() {
             },
             look = { item, from, to ->
                 val uri = item.localConfiguration?.uri
-                if (uri == null) null else kotlinx.coroutines.withContext(quiet) {
+                // a DASH playlist isn't a file the beat reader can open: no join on the beat for that song
+                if (uri == null || item.isDash) null else kotlinx.coroutines.withContext(quiet) {
                     // never in the way of the song playing; this thread is shared, so it's put back after
                     val was = android.os.Process.getThreadPriority(android.os.Process.myTid())
                     android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
@@ -492,6 +500,26 @@ class PlaybackService : MediaSessionService() {
                 player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.toIntArray(), kotlin.random.Random.nextLong()))
             }
         }
+    }
+
+    /**
+     * Every place of song [id] in the queue gets the item [to] makes of it, the one playing going on from the same moment
+     * and the shuffle order kept; then the player starts again.
+     */
+    private fun swapSong(player: ExoPlayer, id: String, to: (MediaItem) -> MediaItem) {
+        val order = if (player.shuffleModeEnabled) player.order() else null
+        val at = player.currentPosition
+        for (i in 0 until player.mediaItemCount) {
+            val item = player.getMediaItemAt(i)
+            if (item.mediaId != id) continue
+            val current = i == player.currentMediaItemIndex
+            replacingSong = current
+            player.replaceMediaItem(i, to(item))
+            replacingSong = false
+            if (current) player.seekTo(i, at)
+        }
+        if (order != null && order.size == player.mediaItemCount) player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.toIntArray(), kotlin.random.Random.nextLong()))
+        player.prepare()
     }
 
     /** Queue positions in the order they will play, from [from] on, or the whole order. */
