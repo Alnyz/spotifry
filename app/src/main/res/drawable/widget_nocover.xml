@@ -1,0 +1,4 @@
+<!-- tinted with the accent when drawn, so it fades from accent 35% into the card -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#59FFFFFF" android:endColor="#00FFFFFF" />
+</shape>

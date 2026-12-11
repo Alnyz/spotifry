@@ -4,5 +4,5 @@
     android:minWidth="250dp" android:minHeight="110dp"
     android:minResizeWidth="200dp" android:minResizeHeight="50dp"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
-    android:updatePeriodMillis="0" android:initialLayout="@layout/widget_big" android:previewLayout="@layout/widget_big"
+    android:updatePeriodMillis="0" android:initialLayout="@layout/widget_card" android:previewLayout="@layout/widget_card"
     android:description="@string/widget_description" />

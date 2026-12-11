@@ -7,11 +7,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.SizeF
+import android.util.TypedValue
+import android.view.View
 import android.view.KeyEvent
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
@@ -20,11 +21,9 @@ import androidx.media3.session.MediaButtonReceiver
 import com.spotifry.music.MainActivity
 import com.spotifry.music.MusicApp
 import com.spotifry.music.R
-import com.spotifry.music.data.ThemeMode
 import com.spotifry.music.ui.theme.AccentChoice
 import com.spotifry.music.ui.theme.accentFor
 import com.spotifry.music.ui.theme.darkColors
-import com.spotifry.music.ui.theme.lightColors
 import java.io.File
 
 /** The home screen widget. Android asks it to draw when placed or resized; the player redraws it on every change. */
@@ -41,14 +40,38 @@ class MusicWidget : AppWidgetProvider() {
 object Widget {
     private fun prefs(c: Context) = c.getSharedPreferences("widget", Context.MODE_PRIVATE)
     private fun coverFile(c: Context) = File(c.filesDir, "widget_cover.png")
+    private fun blurFile(c: Context) = File(c.filesDir, "widget_blur.png")
+
+    /** One widget size: the launcher shows the biggest entry that fits ([w] x [h] dp). */
+    data class Size(
+        val w: Float, val h: Float, val layout: Int, val prev: Boolean = true, val cover: Boolean = false,
+        val titleSp: Float = 16f, val lines: Int = 2, val artistSp: Float = 13f, val playDp: Float = 52f,
+    )
+
+    // under 150 dp tall the stacked card (text over a button row) doesn't fit, so it uses the side layout
+    val sizes = listOf(
+        Size(200f, 50f, R.layout.widget_row, prev = false, titleSp = 15f, lines = 1, artistSp = 12f, playDp = 44f),
+        Size(300f, 50f, R.layout.widget_row, cover = true, titleSp = 15f, lines = 1, artistSp = 12f, playDp = 44f),
+        Size(200f, 110f, R.layout.widget_card_side, prev = false),
+        Size(300f, 110f, R.layout.widget_card_side, titleSp = 18f),
+        Size(200f, 150f, R.layout.widget_card, lines = 1),
+        Size(200f, 200f, R.layout.widget_card),
+        Size(360f, 200f, R.layout.widget_card_side, titleSp = 18f),
+        Size(200f, 300f, R.layout.widget_card, titleSp = 24f, artistSp = 15f, playDp = 60f),
+    )
 
     /** Called by the player: new song, play or pause. [cover] null keeps the saved one when the song is the same. */
     fun show(c: Context, id: String?, title: String, artist: String, playing: Boolean, cover: Bitmap? = null) {
         val p = prefs(c)
-        if (id != p.getString("id", null)) coverFile(c).delete()
+        if (id != p.getString("id", null)) { coverFile(c).delete(); blurFile(c).delete() }
         p.edit().putString("id", id).putString("title", title).putString("artist", artist).putBoolean("playing", playing).apply()
-        // small enough for the widget's memory limit, sharp enough for a 120 dp cover
+        // small enough for the widget's memory limit across all its sizes
         cover?.let { b -> runCatching { coverFile(c).outputStream().use { Bitmap.createScaledBitmap(b, 300, 300 * b.height / b.width, true).compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+        // shrinking to 24 px and stretching back with filtering is blur enough for the 1-row background
+        cover?.let { b -> runCatching { blurFile(c).outputStream().use {
+            val small = Bitmap.createScaledBitmap(b, 24, maxOf(1, 24 * b.height / b.width), true)
+            Bitmap.createScaledBitmap(small, 96, maxOf(1, 96 * b.height / b.width), true).compress(Bitmap.CompressFormat.PNG, 100, it)
+        } } }
         draw(c)
     }
 
@@ -60,35 +83,36 @@ object Widget {
         if (ids.isEmpty()) return
         val p = prefs(c)
         val settings = (c.applicationContext as MusicApp).container.settings
-        val dark = when (settings.theme.value) {
-            ThemeMode.DARK -> true; ThemeMode.LIGHT -> false
-            ThemeMode.PHONE -> c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        }
-        val accent = accentFor(AccentChoice.of(settings.accent.value), settings.accentColor.value, c)
-        val scheme = if (dark) darkColors(accent, settings.pureBlack.value) else lightColors(accent)
+        // always the dark look; only the accent follows the settings
+        val scheme = darkColors(accentFor(AccentChoice.of(settings.accent.value), settings.accentColor.value, c))
         val cover = coverFile(c).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+        val blur = blurFile(c).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
         val playing = p.getBoolean("playing", false)
+        val accent = ColorStateList.valueOf(scheme.primary.toArgb())
 
-        fun views(layout: Int, coverDp: Float? = null) = RemoteViews(c.packageName, layout).apply {
-            coverDp?.let {
-                setViewLayoutWidth(R.id.widget_cover, it, android.util.TypedValue.COMPLEX_UNIT_DIP)
-                setViewLayoutHeight(R.id.widget_cover, it, android.util.TypedValue.COMPLEX_UNIT_DIP)
-                setViewLayoutHeight(R.id.widget_info, it, android.util.TypedValue.COMPLEX_UNIT_DIP)
-            }
-            setColorStateList(R.id.widget_root, "setBackgroundTintList", ColorStateList.valueOf(scheme.surface.toArgb()))
+        fun RemoteViews.image(id: Int, b: Bitmap?) =
+            if (b != null) { setImageViewBitmap(id, b); setColorStateList(id, "setImageTintList", null) }
+            else { setImageViewResource(id, R.drawable.widget_nocover); setColorStateList(id, "setImageTintList", accent) }
+
+        fun views(s: Size) = RemoteViews(c.packageName, s.layout).apply {
             setTextViewText(R.id.widget_title, p.getString("title", null) ?: "Spotifry")
             setTextViewText(R.id.widget_artist, p.getString("artist", null) ?: "Tap to open")
-            setTextColor(R.id.widget_title, scheme.onSurface.toArgb())
-            setTextColor(R.id.widget_artist, scheme.onSurfaceVariant.toArgb())
-            if (cover != null) setImageViewBitmap(R.id.widget_cover, cover) else setImageViewResource(R.id.widget_cover, R.drawable.widget_cover_bg)
+            setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, s.titleSp)
+            setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_SP, s.artistSp)
+            setInt(R.id.widget_title, "setMaxLines", s.lines)
+            if (s.layout == R.layout.widget_row) {
+                image(R.id.widget_blur, blur)
+                val small = s.cover && cover != null
+                setViewVisibility(R.id.widget_cover, if (small) View.VISIBLE else View.GONE)
+                if (small) setImageViewBitmap(R.id.widget_cover, cover)
+            } else image(R.id.widget_cover, cover)
+            setViewVisibility(R.id.widget_prev, if (s.prev) View.VISIBLE else View.GONE)
+            setViewLayoutWidth(R.id.widget_play, s.playDp, TypedValue.COMPLEX_UNIT_DIP)
+            setViewLayoutHeight(R.id.widget_play, s.playDp, TypedValue.COMPLEX_UNIT_DIP)
             setImageViewResource(R.id.widget_play, if (playing) R.drawable.widget_pause else R.drawable.widget_play)
             setContentDescription(R.id.widget_play, if (playing) "Pause" else "Play")
-            setColorStateList(R.id.widget_play, "setBackgroundTintList", ColorStateList.valueOf(scheme.primary.toArgb()))
+            setColorStateList(R.id.widget_play, "setBackgroundTintList", accent)
             setColorStateList(R.id.widget_play, "setImageTintList", ColorStateList.valueOf(scheme.onPrimary.toArgb()))
-            for (b in listOf(R.id.widget_prev, R.id.widget_next)) {
-                setColorStateList(b, "setBackgroundTintList", ColorStateList.valueOf(scheme.surfaceContainerHigh.toArgb()))
-                setColorStateList(b, "setImageTintList", ColorStateList.valueOf(scheme.onSurface.toArgb()))
-            }
             setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(
                 c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE,
             ))
@@ -96,11 +120,7 @@ object Widget {
             setOnClickPendingIntent(R.id.widget_next, key(c, KeyEvent.KEYCODE_MEDIA_NEXT))
             setOnClickPendingIntent(R.id.widget_prev, key(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
         }
-        // the launcher picks the biggest that fits: one row gets the small layout; taller ones the big layout with a
-        // square cover as tall as the card allows (height less the 28 dp padding), up to 160 dp
-        val sizes = mapOf(SizeF(200f, 50f) to views(R.layout.widget_small)) +
-            listOf(110f, 140f, 170f, 200f).associate { h -> SizeF(200f, h) to views(R.layout.widget_big, minOf(h - 28f, 160f)) }
-        manager.updateAppWidget(ids, RemoteViews(sizes))
+        manager.updateAppWidget(ids, RemoteViews(sizes.associate { SizeF(it.w, it.h) to views(it) }))
     }
 
     /**
