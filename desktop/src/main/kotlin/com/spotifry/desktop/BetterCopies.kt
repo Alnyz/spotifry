@@ -123,6 +123,12 @@ class BetterCopies(
         retrying = scope.launch { repeat(24) { kotlinx.coroutines.delay(5_000); if (installReady(loud = false)) return@launch } }
     }
 
+    /** [id] is about to play: its finished copy goes in place first, so coming back to a song soon after plays the better one. */
+    @Synchronized fun installBeforePlay(id: String) {
+        val (file, origin) = ready[id] ?: return
+        if (replay.install(id, origin, file)) { say("$origin copy of $id in place before playing"); ready.remove(id); offers.remove(id); note() }
+    }
+
     /** Puts the finished copies of songs not busy in place; true when none of those is left. */
     @Synchronized private fun installReady(loud: Boolean): Boolean {
         for (id in ready.keys.toList()) {

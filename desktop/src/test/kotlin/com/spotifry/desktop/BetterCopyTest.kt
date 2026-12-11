@@ -115,6 +115,25 @@ class BetterCopyTest {
         } finally { store.close() }
     }
 
+    @Test fun aWaitingCopyGoesInPlaceRightBeforeItsSongPlays() {
+        val dir = tmp.newFolder("before")
+        File(dir, "abc.youtube").writeText("opus")
+        File(dir, "abc.monochrome.better").writeText("flac")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val store = ReplayStore(OkHttpClient(), scope, dir) { 0 }
+        try {
+            val source = com.spotifry.music.data.source.ChoosingSource(object : com.spotifry.music.data.source.MusicSource {
+                override suspend fun search(query: String) = emptyList<com.spotifry.music.data.source.Song>()
+                override suspend fun resolve(song: com.spotifry.music.data.source.Song, low: Boolean) = error("not asked")
+                override suspend fun related(song: com.spotifry.music.data.source.Song) = emptyList<com.spotifry.music.data.source.Song>()
+            }, { null }, { false })
+            val better = BetterCopies(OkHttpClient(), source, store, { Long.MAX_VALUE }, scope)
+            better.upgradeWhenFree(setOf("abc"))
+            better.installBeforePlay("abc")
+            assertEquals(File(dir, "abc.monochrome").path to "monochrome", store.best("abc"))
+        } finally { store.close() }
+    }
+
     @Test fun theSongBeforeLetsGoOfItsCopyOnceItHasFadedOut() {
         val dir = tmp.newFolder("fade")
         val store = ReplayStore(OkHttpClient(), CoroutineScope(SupervisorJob() + Dispatchers.IO), dir) { 0 }
