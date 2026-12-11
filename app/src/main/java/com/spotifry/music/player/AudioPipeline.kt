@@ -33,6 +33,8 @@ data class PipelineInput(
     val tuning: Boolean = false,
     /** Whose sound is in use while headphones and the speaker each keep their own: [com.spotifry.music.data.Settings.HEADPHONES] or SPEAKER; null when they share one. */
     val soundSet: String? = null,
+    /** An add-on's name by its key, for the Source row. */
+    val addOnLabel: (String) -> String? = { null },
 )
 
 private const val DASH = "—"
@@ -40,7 +42,7 @@ private const val DASH = "—"
 fun pipelineGroups(i: PipelineInput): List<PipelineGroup> {
     val r = i.readings
     val input = PipelineGroup("Input", false, listOf(
-        PipelineRow(PipelineIcon.Source, "Source", sourceName(i.origin), note = "Where the song comes from: YouTube, the lossless server, JioSaavn, or a file on this phone."),
+        PipelineRow(PipelineIcon.Source, "Source", sourceName(i.origin, i.addOnLabel), note = "Where the song comes from: YouTube, Monochrome, one of your add-ons, JioSaavn, or a file on this phone."),
         PipelineRow(PipelineIcon.File, codecName(r.mime), formatDetail(r, i.bitrateKbps), note = "The file as it arrives, before anything touches it."),
         PipelineRow(PipelineIcon.Decoder, "Decoder", decoderDetail(r), note = "The part of Android that turns the file into raw sound."),
     ))
@@ -102,10 +104,8 @@ fun pipelineVerdict(i: PipelineInput): String {
     return if (direct) "Bit-perfect: Yes, the sound skips the phone's mixer" else "Bit-perfect: Not guaranteed, the sound goes through the phone's mixer"
 }
 
-internal fun sourceName(origin: String?) = when (origin) {
-    "monochrome" -> "Lossless server"; "saavn" -> "JioSaavn"; "youtube" -> "YouTube"
-    "local" -> "A file on this phone"; "saved" -> "Saved on this phone"; else -> "Not known yet"
-}
+internal fun sourceName(origin: String?, addOnLabel: (String) -> String? = { null }) =
+    com.spotifry.music.data.source.originName(origin, "A file on this phone", "Saved on this phone", addOnLabel)
 
 /**
  * Where the song playing comes from, for [sourceName]: a file on the phone, a saved copy, else the service its cached bytes

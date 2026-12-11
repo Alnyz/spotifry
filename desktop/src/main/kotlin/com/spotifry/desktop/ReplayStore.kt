@@ -72,7 +72,7 @@ class ReplayStore(private val client: OkHttpClient, private val scope: Coroutine
     private fun safe(id: String) = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
     /** The whole kept copies of song [id], by source. */
-    private fun keptOf(id: String) = dir.listFiles { f -> f.isFile && f.name.substringBeforeLast('.') == safe(id) && f.extension in ORIGINS }.orEmpty().toList()
+    private fun keptOf(id: String) = dir.listFiles { f -> f.isFile && f.name.substringBeforeLast('.') == safe(id) && (f.extension in ORIGINS || com.spotifry.music.data.source.isAddOnOrigin(f.extension)) }.orEmpty().toList()
 
     /**
      * Song [id]'s best whole kept copy and its source, played with no internet and no waiting, or null. The copies before

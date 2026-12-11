@@ -27,7 +27,9 @@ class AudioPipelineTest {
     @Test fun `the source says where the song really comes from`() {
         assertEquals("A file on this phone", sourceName(songSource("local:12", saved = false, cached = null, known = null)))
         assertEquals("Saved on this phone", sourceName(songSource("abc", saved = true, cached = "youtube", known = null)))
-        assertEquals("Lossless server", sourceName(songSource("abc", saved = false, cached = "monochrome", known = "youtube")))
+        assertEquals("Monochrome", sourceName(songSource("abc", saved = false, cached = "monochrome", known = "youtube")))
+        assertEquals("Hi-Fi Box · add-on", sourceName(songSource("abc", saved = false, cached = "addon-hifi", known = null)) { if (it == "hifi") "Hi-Fi Box · add-on" else null })
+        assertEquals("Removed add-on", sourceName("addon-gone"))
         assertEquals("JioSaavn", sourceName(songSource("abc", saved = false, cached = null, known = "saavn")))
         // streamed, not saved, not in the cache yet: it is not on this phone
         assertEquals("Not known yet", sourceName(songSource("abc", saved = false, cached = null, known = null)))
