@@ -33,6 +33,7 @@ class AddOnSourceTest {
                     p.startsWith("/search") -> search()
                     p.startsWith("/stream/") -> stream()
                     p.startsWith("/file/") -> file()
+                    p.startsWith("/m.mpd") -> MockResponse().setBody(playlist)
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -55,6 +56,31 @@ class AddOnSourceTest {
         assertEquals(AddOnStatus.Working, source.status.value)
         assertEquals("LOSSLESS", asked.first { it.path!!.startsWith("/stream/t1") }.requestUrl!!.queryParameter("quality"))
         assertEquals("bytes=0-3", asked.first { it.path!!.startsWith("/file/") }.getHeader("Range"))
+    }
+
+    private var playlist = ""
+
+    @Test fun takesADashPlaylistOfFlac() = runBlocking {
+        playlist = mpd("https://cdn.example/t1")
+        stream = { MockResponse().setBody("""{"url":"${server.url("/m.mpd")}","format":"dash","manifest":"dash","codec":"flac","encrypted":false}""") }
+        val found = source.find(song)!!
+        assertTrue(found.isDash)
+        assertEquals(DASH_MIME, found.mimeType)
+        assertEquals(1011, found.bitrateKbps)
+        assertEquals(AddOnStatus.Working, source.status.value)
+    }
+
+    @Test fun aPlaylistIsKnownByItsFirstBytesToo() = runBlocking {
+        playlist = mpd("https://cdn.example/t1")
+        stream = { MockResponse().setBody("""{"url":"${server.url("/m.mpd")}"}""") }
+        assertTrue(source.find(song)!!.isDash)
+    }
+
+    @Test fun aLossyDashPlaylistIsNoMatch() = runBlocking {
+        playlist = mpd("https://cdn.example/t1", codecs = "mp4a.40.2")
+        stream = { MockResponse().setBody("""{"url":"${server.url("/m.mpd")}","format":"dash"}""") }
+        assertNull(source.find(song))
+        assertEquals(AddOnStatus.NoMatch, source.status.value)
     }
 
     @Test fun previewIsRefused() = runBlocking {

@@ -8,7 +8,11 @@ data class ResolvedStream(
 ) {
     /** Which service the file is from; the song cache keeps one origin per song. */
     val origin get() = when { addOn != null -> "addon-$addOn"; fromSaavn -> "saavn"; fromMonochrome -> "monochrome"; else -> "youtube" }
+    /** The link is a DASH playlist, not a file: the phone plays it as DASH, and a save joins its parts into one FLAC file. */
+    val isDash get() = mimeType == DASH_MIME
 }
+
+const val DASH_MIME = "application/dash+xml"
 
 /** What a search looks for. The choice lasts while the app is open; recent searches don't keep it. */
 enum class SearchType(val label: String) {

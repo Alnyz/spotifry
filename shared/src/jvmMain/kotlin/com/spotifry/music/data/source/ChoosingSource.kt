@@ -20,7 +20,8 @@ fun qualityRank(origin: String?): Int = when {
 }
 
 /**
- * Every place a song can come from is asked at once, the lossless and JioSaavn ones given [BACKGROUND_WAIT_MS] to answer.
+ * Every place a song can come from is asked at once, the lossless and JioSaavn ones given [BACKGROUND_WAIT_MS] to answer
+ * (an add-on [ADDON_WAIT_MS]).
  * The lossless ones ([lossless]: Monochrome and the add-ons that may be asked now, in the listener's order) race as an
  * [OrderedRace]: the highest in the list with a copy wins.
  * A song being played now starts from whichever answers first (usually YouTube); if a better copy arrives later,
@@ -99,14 +100,17 @@ class ChoosingSource(
     /** One lossless source in the race: Monochrome waits for its check first when nobody is listening yet. */
     private suspend fun lookUp(l: Lossless, song: Song, patient: Boolean): ResolvedStream? {
         if (patient && l.origin == MONOCHROME) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
-        return ask(l.find, song, BACKGROUND_WAIT_MS)
+        return ask(l.find, song, waitOf(l))
     }
+
+    /** An add-on's lookup is three calls of up to 20 s each (search, stream, check), and some take 15 s a call: it gets a minute. */
+    private fun waitOf(l: Lossless) = if (isAddOnOrigin(l.origin)) ADDON_WAIT_MS else BACKGROUND_WAIT_MS
 
     /** A better copy of a song kept at quality [than] (an origin), or null. For a song already playing; YouTube is not asked. */
     suspend fun findBetter(song: Song, than: String?): ResolvedStream? {
         if (song.isLocal) return null
         // nobody waits for this one, so the slow lossless servers get longer than a tap would give them
-        val ll = lossless().takeIf { it.isNotEmpty() && qualityRank(than) < 3 }?.let { list -> OrderedRace(scope, list.map { l -> suspend { ask(l.find, song, BACKGROUND_WAIT_MS) } }) }
+        val ll = lossless().takeIf { it.isNotEmpty() && qualityRank(than) < 3 }?.let { list -> OrderedRace(scope, list.map { l -> suspend { ask(l.find, song, waitOf(l)) } }) }
         val jio = if (enabled() && qualityRank(than) < 2) scope.async { ask(saavn, song, BACKGROUND_WAIT_MS) } else null
         return ll?.winner?.await() ?: jio?.await()
     }
@@ -130,6 +134,6 @@ class ChoosingSource(
 
     private companion object {
         const val MONOCHROME = "monochrome"
-        const val WAIT_MS = 5_000L; const val BACKGROUND_WAIT_MS = 25_000L; const val CHECK_WAIT_MS = 90_000L
+        const val WAIT_MS = 5_000L; const val BACKGROUND_WAIT_MS = 25_000L; const val ADDON_WAIT_MS = 60_000L; const val CHECK_WAIT_MS = 90_000L
     }
 }

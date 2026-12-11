@@ -58,7 +58,10 @@ class StreamResolver(
         (cache[songId] ?: cache["$songId|low"])?.takeIf { origin == null || it.origin == origin }?.bitrateKbps?.takeIf { it > 0 }
 
     /** The source of the link last used for a song, whatever the cache holds: a song playing its first time has no stored bytes yet. */
-    fun knownOrigin(songId: String): String? = (cache[songId] ?: cache["$songId|low"])?.origin
+    fun knownOrigin(songId: String): String? = known(songId)?.origin
+
+    /** The link last used for a song, or null. */
+    fun known(songId: String): ResolvedStream? = cache[songId] ?: cache["$songId|low"]
 
     fun invalidate(songId: String) { cache.remove(songId); cache.remove("$songId|low") }
 
