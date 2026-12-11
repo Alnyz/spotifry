@@ -62,6 +62,8 @@ fun SettingsPage(services: Services, flow: BackupFlow, onEqualizer: () -> Unit =
     val fade by settings.fadeSeconds.collectAsState()
     val eqOn by settings.eqOn.collectAsState()
     val eqPreset by settings.eqPreset.collectAsState()
+    val monochrome by settings.monochrome.collectAsState()
+    val addOns by settings.addOns.collectAsState()
     val hide by settings.hideNonMusic.collectAsState()
     val lyricsOff by settings.lyricsOff.collectAsState()
     val checked by lib.updates.lastChecked.collectAsState()
@@ -82,7 +84,7 @@ fun SettingsPage(services: Services, flow: BackupFlow, onEqualizer: () -> Unit =
     }
 
     fun summary(g: SettingsGroup) = when (g) {
-        SettingsGroup.Sound -> "Crossfade ${if (fade == 0) "off" else "$fade s"}, Equalizer: ${if (eqOn) eqPreset?.removePrefix(com.spotifry.music.player.AUTOEQ_PREFIX) ?: "Custom" else "Off"}"
+        SettingsGroup.Sound -> (if (monochrome || addOns.any { it.on }) "Lossless on, " else "") + "Crossfade ${if (fade == 0) "off" else "$fade s"}, Equalizer: ${if (eqOn) eqPreset?.removePrefix(com.spotifry.music.player.AUTOEQ_PREFIX) ?: "Custom" else "Off"}"
         SettingsGroup.Look -> "${when (theme) { ThemeMode.PHONE -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }}, ${AccentChoice.of(accent).label} accent"
         SettingsGroup.Music -> if (hide) "Hiding clips and voice notes" else "Showing all audio"
         SettingsGroup.Lyrics -> "${com.spotifry.music.data.Lyrics.SOURCES.count { it !in lyricsOff }} of ${com.spotifry.music.data.Lyrics.SOURCES.size} sources on"

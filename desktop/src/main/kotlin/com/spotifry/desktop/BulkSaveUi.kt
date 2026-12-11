@@ -45,7 +45,7 @@ fun Services.showToast(text: String, action: Pair<String, () -> Unit>? = null) {
 fun Services.saveMany(songs: List<Song>, export: Boolean, done: () -> Unit = {}) {
     scope.launch {
         val toSave = plan(songs, library.db.songs().savedSongs().map { it.id }.toSet()).toSave
-        if (shouldWarn(library.settings.monochrome.value, toSave.size)) losslessAsk = LosslessAsk(songs, export, toSave, done)
+        if (shouldWarn(library.settings.losslessOn(), toSave.size)) losslessAsk = LosslessAsk(songs, export, toSave, done)
         else { startBulk(songs, export, normalQuality = false); done() }
     }
 }

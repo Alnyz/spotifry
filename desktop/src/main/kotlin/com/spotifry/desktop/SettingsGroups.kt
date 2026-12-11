@@ -120,6 +120,9 @@ private val TRANSITIONS = listOf("Silk blend", "Bass swap", "Filter sweep", "Aut
 internal fun SoundGroup(services: Services, onEqualizer: () -> Unit) {
     val lib = services.library
     val s = lib.settings
+    var lossless by remember { mutableStateOf(false) }
+    val addOns by s.addOns.collectAsState()
+    if (lossless && services.addOns != null) { LosslessSettings(services, services.addOns) { lossless = false }; return }
     val saveLow by s.saveLow.collectAsState()
     val monochrome by s.monochrome.collectAsState()
     val jioSaavn by s.jioSaavn.collectAsState()
@@ -135,7 +138,10 @@ internal fun SoundGroup(services: Services, onEqualizer: () -> Unit) {
     val keep by lib.keepInTray.collectAsState()
     Section("Quality") {
         Item("Save quality", "Songs you save to this computer") { Segments(listOf("High", "Low"), if (saveLow) 1 else 0) { s.setSaveLow(it == 1) } }
-        Toggle("Lossless (Monochrome)", "FLAC, 5–10× the data. Unofficial, can stop working any day.", monochrome, s::setMonochrome)
+        if (services.addOns != null) Item("Lossless", com.spotifry.music.data.source.losslessSummary(monochrome, addOns), onClick = { lossless = true }) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Action("Open"); Icon(Icons.Chevron, null, Modifier.size(20.dp), tint = Palette.accent) }
+        }
+        else Toggle("Lossless (Monochrome)", "FLAC, 5–10× the data. Unofficial, can stop working any day.", monochrome, s::setMonochrome)
         Toggle("JioSaavn 320 kbps", "Unofficial, may not work outside India.", jioSaavn, s::setJioSaavn)
     }
     Section("Volume") {
