@@ -76,6 +76,8 @@ class Services(
     /** Short playlist links: make one from a playlist, open one from its code. Tests swap in fakes. */
     val linkMake: suspend (String, List<com.spotifry.music.data.source.Song>) -> com.spotifry.music.data.PlaylistLink.Made = { name, songs -> com.spotifry.music.data.PlaylistLink.make(library.client, name, songs) },
     val linkOpen: suspend (String) -> com.spotifry.music.data.ShareText.Shared? = { com.spotifry.music.data.PlaylistLink.open(library.client, it) },
+    /** Monochrome and the listener's add-ons; null in tests. */
+    val addOns: com.spotifry.music.data.source.AddOns? = null,
 ) {
     /** Set by the window: bring it to the front (the media widget's "open"), and quit. */
     var raise: () -> Unit = {}
@@ -112,14 +114,19 @@ fun productionServices(): Services {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     lateinit var library: Library
     // a song's sound from Monochrome (lossless) or JioSaavn when turned on and sure of the match, else YouTube
+    // set once the settings are open, a few lines down
+    var addOns: com.spotifry.music.data.source.AddOns? = null
     val source = com.spotifry.music.data.source.ChoosingSource(
-        NewPipeSource(), com.spotifry.music.data.source.JioSaavnSource(client)::find, { library.settings.jioSaavn.value },
-        com.spotifry.music.data.source.MonochromeSource(client, log = { System.err.println("${java.time.LocalTime.now().withNano(0)} lossless: $it") })::find, { library.settings.monochrome.value },
+        NewPipeSource(), com.spotifry.music.data.source.JioSaavnSource(client)::find, { library.settings.jioSaavn.value }, { addOns?.inOrder().orEmpty() },
     )
     val resolver = StreamResolver(source, scope)
     val dir = dataDir()
     library = Library.open(dir, client, resolver)
     val settings = library.settings
+    addOns = com.spotifry.music.data.source.AddOns(
+        client, settings, com.spotifry.music.data.source.MonochromeSource(client, log = { System.err.println("${java.time.LocalTime.now().withNano(0)} lossless: $it") })::find,
+        metered = { false }, log = { System.err.println("${java.time.LocalTime.now().withNano(0)} add-on: $it") },
+    )
     // SPOTIFRY_MPV_ARGS="--ao=null" turns the sound off, for tests
     val args = System.getenv("SPOTIFRY_MPV_ARGS")?.split(' ')?.filter { it.isNotBlank() }.orEmpty()
     val replay = ReplayStore(client, scope, File(dir, "replay")) { settings.cacheMb.value }
@@ -166,11 +173,11 @@ fun productionServices(): Services {
             .conflate().collect { player.setFilter("quiet", it); kotlinx.coroutines.delay(100) }
     }
     // a song already looked up keeps its old source; forget the links so the next play asks again
-    scope.launch { kotlinx.coroutines.flow.combine(settings.jioSaavn, settings.monochrome, ::Pair).drop(1).collect { resolver.clear() } }
+    scope.launch { kotlinx.coroutines.flow.combine(settings.jioSaavn, settings.monochrome, settings.addOns, ::Triple).drop(1).collect { resolver.clear() } }
     val brainz = com.spotifry.music.data.spotifried.MusicBrainz(client, userAgent = "Spotifry/$APP_VERSION (https://github.com/Alnyz/spotifry)")
     lateinit var services: Services
     services = Services(scope, source, library, player, player::setVolume, lyrics = { library.lyrics.get(it, library.settings.lyricsPick.value[it.id]) }, close = { services.mpris?.close(); player.close(); replay.close(); library.db.close() }, sleep = SleepTimer(scope, player), replay = replay, listening = player::listening,
-        lookUpYears = { lookUpSongYears(library, scope, brainz) }, notice = player.notice, output = output, sound = player.sound, betterComing = better.coming)
+        lookUpYears = { lookUpSongYears(library, scope, brainz) }, notice = player.notice, output = output, sound = player.sound, betterComing = better.coming, addOns = addOns)
     services.lookUpYears()
     library.forYou = com.spotifry.music.data.ForYouShelf(library.db, source, library.prefs, settings, library::notSuggested, scope).also { it.start() }
     scope.launch { library.musicFolder.refresh() }

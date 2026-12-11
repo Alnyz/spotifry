@@ -1,6 +1,7 @@
 package com.spotifry.music.data
 
 import com.spotifry.music.data.source.ChoosingSource
+import com.spotifry.music.data.source.Lossless
 import com.spotifry.music.data.source.MonochromeSource
 import com.spotifry.music.data.source.MusicSource
 import com.spotifry.music.data.source.PlaybackSession
@@ -233,20 +234,21 @@ class ChoosingLosslessTest {
     private val flac = ResolvedStream("https://x/flac", "audio/flac", 900, Long.MAX_VALUE, fromMonochrome = true)
     private val aac = ResolvedStream("https://x/aac", "audio/mp4", 320, Long.MAX_VALUE, fromSaavn = true)
     private val yt = FakeMusicSource()
+    private fun mono(find: suspend (Song) -> ResolvedStream?): () -> List<Lossless> = { listOf(Lossless("monochrome", find)) }
 
     @Test fun losslessComesFirst() = runBlocking {
-        assertEquals(flac, ChoosingSource(yt, { aac }, { true }, { flac }, { true }).resolve(song, false, true, null))
+        assertEquals(flac, ChoosingSource(yt, { aac }, { true }, mono { flac }).resolve(song, false, true, null))
     }
     @Test fun aMissFallsToSaavnThenYoutube() = runBlocking {
-        assertEquals(aac, ChoosingSource(yt, { aac }, { true }, { null }, { true }).resolve(song, false, true, null))
-        assertEquals("youtube", ChoosingSource(yt, { null }, { true }, { error("down") }, { true }).resolve(song, false, true, null).origin)
+        assertEquals(aac, ChoosingSource(yt, { aac }, { true }, mono { null }).resolve(song, false, true, null))
+        assertEquals("youtube", ChoosingSource(yt, { null }, { true }, mono { error("down") }).resolve(song, false, true, null).origin)
     }
     @Test fun switchedOffLowAndPhoneFilesNeverAsk() = runBlocking {
         val asked = mutableListOf<String>()
         val lossless: suspend (Song) -> ResolvedStream? = { asked += it.id; flac }
-        ChoosingSource(yt, { null }, { false }, lossless, { false }).resolve(song)
-        ChoosingSource(yt, { null }, { false }, lossless, { true }).resolve(song, low = true)
-        ChoosingSource(yt, { null }, { false }, lossless, { true }).resolve(song.copy(id = "local:5"))
+        ChoosingSource(yt, { null }, { false }, { emptyList() }).resolve(song)
+        ChoosingSource(yt, { null }, { false }, mono(lossless)).resolve(song, low = true)
+        ChoosingSource(yt, { null }, { false }, mono(lossless)).resolve(song.copy(id = "local:5"))
         assertEquals(emptyList<String>(), asked)
         assertFalse(flac.fromSaavn)
     }
@@ -254,13 +256,13 @@ class ChoosingLosslessTest {
     @Test fun aSongPlayedNowStartsFromTheFastestAndHearsOfTheBetterOne() = runBlocking {
         val slowFlac: suspend (Song) -> ResolvedStream? = { delay(300); flac }
         val better = CompletableDeferred<ResolvedStream>()
-        val src = ChoosingSource(yt, { null }, { true }, slowFlac, { true }).also { it.onBetter = { _, s -> better.complete(s) } }
+        val src = ChoosingSource(yt, { null }, { true }, mono(slowFlac)).also { it.onBetter = { _, s -> better.complete(s) } }
         assertEquals("youtube", src.resolve(song).origin)
         assertEquals(flac, withTimeout(2_000) { better.await() })
     }
     @Test fun aSongTappedWhileLookedUpAheadDoesNotWaitForTheBestAnswer() = runBlocking {
         val slowFlac: suspend (Song) -> ResolvedStream? = { delay(800); flac }
-        val src = ChoosingSource(yt, { null }, { true }, slowFlac, { true })
+        val src = ChoosingSource(yt, { null }, { true }, mono(slowFlac))
         val ahead = async { src.resolve(song, false, true, null) }
         delay(100)
         val started = System.currentTimeMillis()
@@ -272,34 +274,34 @@ class ChoosingLosslessTest {
         // past the 5 s a lookup ahead waits: it settles for YouTube, and that link is what plays
         val lateFlac: suspend (Song) -> ResolvedStream? = { delay(6_000); flac }
         val better = CompletableDeferred<ResolvedStream>()
-        val src = ChoosingSource(yt, { null }, { true }, lateFlac, { true }).also { it.onBetter = { _, s -> better.complete(s) } }
+        val src = ChoosingSource(yt, { null }, { true }, mono(lateFlac)).also { it.onBetter = { _, s -> better.complete(s) } }
         assertEquals("youtube", src.resolve(song, false, true, null).origin)
         assertEquals(flac, withTimeout(3_000) { better.await() })
     }
     @Test fun aSaveWaitsForTheCheck() = runBlocking {
         var ready = false
-        val src = ChoosingSource(yt, { null }, { true }, { if (ready) flac else null }, { true }, losslessReady = { delay(6_000); ready = true })
+        val src = ChoosingSource(yt, { null }, { true }, mono { if (ready) flac else null }, losslessReady = { delay(6_000); ready = true })
         assertEquals(flac, src.resolve(song, false, true, null))
     }
     @Test fun aTapDoesNotWait() = runBlocking {
         var waited = false
-        val src = ChoosingSource(yt, { null }, { true }, { flac }, { true }, losslessReady = { waited = true; delay(6_000) })
+        val src = ChoosingSource(yt, { null }, { true }, mono { flac }, losslessReady = { waited = true; delay(6_000) })
         src.resolve(song)
         assertFalse(waited)
     }
     @Test fun aTapOnASongWithKeptLosslessBytesDoesNotWait() = runBlocking {
         var waited = false
-        val src = ChoosingSource(yt, { null }, { true }, { flac }, { true }, losslessReady = { waited = true; delay(6_000) })
+        val src = ChoosingSource(yt, { null }, { true }, mono { flac }, losslessReady = { waited = true; delay(6_000) })
         assertEquals(flac, src.resolve(song, false, false, "monochrome"))
         assertFalse(waited)
     }
     @Test fun aSongLookedUpAheadWaitsForTheBestAnswer() = runBlocking {
         val slowFlac: suspend (Song) -> ResolvedStream? = { delay(300); flac }
-        assertEquals(flac, ChoosingSource(yt, { aac }, { true }, slowFlac, { true }).resolve(song, false, true, null))
+        assertEquals(flac, ChoosingSource(yt, { aac }, { true }, mono(slowFlac)).resolve(song, false, true, null))
     }
     @Test fun keptBytesOfOneSourceAreCarriedOnFromThatSource() = runBlocking {
         val asked = mutableListOf<String>()
-        val src = ChoosingSource(yt, { asked += "saavn"; aac }, { true }, { asked += "lossless"; flac }, { true })
+        val src = ChoosingSource(yt, { asked += "saavn"; aac }, { true }, mono { asked += "lossless"; flac })
         assertEquals("youtube", src.resolve(song, false, false, "youtube").origin)
         assertEquals(emptyList<String>(), asked)
         assertEquals(aac, src.resolve(song, false, false, "saavn"))
@@ -311,7 +313,7 @@ class ChoosingLosslessTest {
     }
     @Test fun whenEveryoneFailsTheSongFails() {
         yt.failResolve = true
-        assertTrue(runCatching { runBlocking { ChoosingSource(yt, { null }, { true }, { null }, { true }).resolve(song) } }.isFailure)
+        assertTrue(runCatching { runBlocking { ChoosingSource(yt, { null }, { true }, mono { null }).resolve(song) } }.isFailure)
     }
     @Test fun anUpgradeIsLookedForOnlyWhenTheStoredCopyIsNotTheBestAllowed() {
         assertTrue(com.spotifry.music.player.shouldLook("youtube", 3, null, null, 0))

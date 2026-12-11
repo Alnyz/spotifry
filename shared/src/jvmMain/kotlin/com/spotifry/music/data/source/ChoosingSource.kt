@@ -11,11 +11,18 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** How good a source's sound is: lossless, then JioSaavn's 320 kbps, then YouTube. 0 for a song not kept anywhere. */
-fun qualityRank(origin: String?): Int = when (origin) { "monochrome" -> 3; "saavn" -> 2; "youtube" -> 1; else -> 0 }
+/** How good a source's sound is: lossless (Monochrome or an add-on), then JioSaavn's 320 kbps, then YouTube. 0 for a song not kept anywhere. */
+fun qualityRank(origin: String?): Int = when {
+    origin == "monochrome" || isAddOnOrigin(origin) -> 3
+    origin == "saavn" -> 2
+    origin == "youtube" -> 1
+    else -> 0
+}
 
 /**
  * Every place a song can come from is asked at once, the lossless and JioSaavn ones given [BACKGROUND_WAIT_MS] to answer.
+ * The lossless ones ([lossless]: Monochrome and the add-ons that may be asked now, in the listener's order) race as an
+ * [OrderedRace]: the highest in the list with a copy wins.
  * A song being played now starts from whichever answers first (usually YouTube); if a better copy arrives later,
  * [onBetter] hears of it so the stored copy can be upgraded between plays. A song looked up ahead of time
  * ([patient]) waits for the best answer instead, because nobody is waiting for it yet.
@@ -26,41 +33,41 @@ class ChoosingSource(
     private val youtube: MusicSource,
     private val saavn: suspend (Song) -> ResolvedStream?,
     private val enabled: () -> Boolean,
-    private val lossless: suspend (Song) -> ResolvedStream? = { null },
-    private val losslessEnabled: () -> Boolean = { false },
+    private val lossless: () -> List<Lossless> = { emptyList() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     /** Set after construction: the storage that upgrades songs is built from things this is built with. */
     var onBetter: (Song, ResolvedStream) -> Unit = { _, _ -> },
-    /** Ends when the lossless server's playback pass is ready (or no check can run); a save waits for it, a tap does not. */
+    /** Ends when Monochrome's playback pass is ready (or no check can run); a save waits for it, a tap does not. Add-ons never wait for it. */
     private val losslessReady: suspend () -> Unit = {},
 ) : MusicSource by youtube {
-    /** The best [qualityRank] the switches allow right now. */
-    override val waitsForBest: Boolean get() = losslessEnabled() || enabled()
+    override val waitsForBest: Boolean get() = lossless().isNotEmpty() || enabled()
 
-    fun bestRank(): Int = if (losslessEnabled()) 3 else if (enabled()) 2 else 1
+    /** The best [qualityRank] the switches allow right now. */
+    fun bestRank(): Int = if (lossless().isNotEmpty()) 3 else if (enabled()) 2 else 1
 
     override suspend fun resolve(song: Song, low: Boolean): ResolvedStream = resolve(song, low, patient = false, prefer = null)
 
     override suspend fun resolve(song: Song, low: Boolean, patient: Boolean, prefer: String?): ResolvedStream {
-        val llOn = losslessEnabled()
+        val ll = lossless()
         val jioOn = enabled()
-        if (low || song.isLocal || (!llOn && !jioOn) || prefer == "youtube") return youtube.resolve(song, low)
-        if (prefer != null) return carryOn(song, prefer, llOn, jioOn, patient)
-        if (patient && llOn) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
-        val r = races.computeIfAbsent(song.id) { start(song, low, llOn, jioOn) }
+        if (low || song.isLocal || (ll.isEmpty() && !jioOn) || prefer == "youtube") return youtube.resolve(song, low)
+        if (prefer != null) return carryOn(song, prefer, ll, jioOn, patient)
+        val r = races.computeIfAbsent(song.id) { start(song, low, ll, jioOn, patient) }
         if (patient) {
-            val chosen = r.ll?.let { withTimeoutOrNull(WAIT_MS) { it.await() } }
+            // the save waits for Monochrome's check as before; the add-ons were asked already and don't wait for it
+            if (ll.any { it.origin == MONOCHROME }) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
+            val chosen = r.ll?.let { withTimeoutOrNull(WAIT_MS) { it.winner.await() } ?: it.bestSoFar() }
                 ?: r.jio?.let { withTimeoutOrNull(WAIT_MS) { it.await() } }
                 ?: r.yt.await().getOrThrow()
-            // a lookup ahead settles for YouTube after 5 s, and that link is what plays: a lossless answer coming later must still be heard of
+            // a lookup ahead settles after 5 s, and that link is what plays: a better answer coming later must still be heard of
             offerLater(song, r, chosen)
             return chosen
         }
         val first = CompletableDeferred<ResolvedStream>()
-        r.ll?.let { scope.launch { it.await()?.let(first::complete) } }
+        r.ll?.let { scope.launch { it.first.await()?.let(first::complete) } }
         r.jio?.let { scope.launch { it.await()?.let(first::complete) } }
         scope.launch {
-            r.yt.await().onSuccess(first::complete).onFailure { e -> if (r.ll?.await() == null && r.jio?.await() == null) first.completeExceptionally(e) }
+            r.yt.await().onSuccess(first::complete).onFailure { e -> if (r.ll?.first?.await() == null && r.jio?.await() == null) first.completeExceptionally(e) }
         }
         val chosen = first.await()
         offerLater(song, r, chosen)
@@ -69,41 +76,47 @@ class ChoosingSource(
 
     /** The best copy better than [chosen] that answers later is passed to [onBetter], for the next play. */
     private fun offerLater(song: Song, r: Race, chosen: ResolvedStream) = scope.launch {
-        listOfNotNull(r.ll, r.jio).mapNotNull { it.await() }.filter { qualityRank(it.origin) > qualityRank(chosen.origin) }
+        listOfNotNull(r.ll?.winner, r.jio).mapNotNull { it.await() }.filter { qualityRank(it.origin) > qualityRank(chosen.origin) }
             .maxByOrNull { qualityRank(it.origin) }?.let { onBetter(song, it) }
     }
 
-    private class Race(val ll: Deferred<ResolvedStream?>?, val jio: Deferred<ResolvedStream?>?, val yt: Deferred<Result<ResolvedStream>>)
+    private class Race(val ll: OrderedRace?, val jio: Deferred<ResolvedStream?>?, val yt: Deferred<Result<ResolvedStream>>)
 
     /** The lookups running for a song, shared: a song tapped while one is running takes whatever answers first, not the whole wait. */
     private val races = ConcurrentHashMap<String, Race>()
 
-    private fun start(song: Song, low: Boolean, llOn: Boolean, jioOn: Boolean): Race {
+    private fun start(song: Song, low: Boolean, ll: List<Lossless>, jioOn: Boolean, patient: Boolean): Race {
         val race = Race(
             // a late answer still counts: the song starts from whoever is first, and a better copy arriving later is offered as the upgrade
-            if (llOn) scope.async { ask(lossless, song, BACKGROUND_WAIT_MS) } else null,
+            if (ll.isNotEmpty()) OrderedRace(scope, ll.map { l -> suspend { lookUp(l, song, patient) } }) else null,
             if (jioOn) scope.async { ask(saavn, song, BACKGROUND_WAIT_MS) } else null,
             scope.async { runCatching { youtube.resolve(song, low) } },
         )
-        scope.launch { race.ll?.await(); race.jio?.await(); race.yt.await(); races.remove(song.id) }
+        scope.launch { race.ll?.winner?.await(); race.jio?.await(); race.yt.await(); races.remove(song.id) }
         return race
+    }
+
+    /** One lossless source in the race: Monochrome waits for its check first when nobody is listening yet. */
+    private suspend fun lookUp(l: Lossless, song: Song, patient: Boolean): ResolvedStream? {
+        if (patient && l.origin == MONOCHROME) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
+        return ask(l.find, song, BACKGROUND_WAIT_MS)
     }
 
     /** A better copy of a song kept at quality [than] (an origin), or null. For a song already playing; YouTube is not asked. */
     suspend fun findBetter(song: Song, than: String?): ResolvedStream? {
         if (song.isLocal) return null
-        // nobody waits for this one, so the slow lossless server gets longer than a tap would give it
-        val ll = if (losslessEnabled() && qualityRank(than) < 3) scope.async { ask(lossless, song, BACKGROUND_WAIT_MS) } else null
+        // nobody waits for this one, so the slow lossless servers get longer than a tap would give them
+        val ll = lossless().takeIf { it.isNotEmpty() && qualityRank(than) < 3 }?.let { list -> OrderedRace(scope, list.map { l -> suspend { ask(l.find, song, BACKGROUND_WAIT_MS) } }) }
         val jio = if (enabled() && qualityRank(than) < 2) scope.async { ask(saavn, song, BACKGROUND_WAIT_MS) } else null
-        return ll?.await() ?: jio?.await()
+        return ll?.winner?.await() ?: jio?.await()
     }
 
     /** Bytes of [prefer] are already kept: ask that one first, then the ones below it, the rest being YouTube. */
-    private suspend fun carryOn(song: Song, prefer: String, llOn: Boolean, jioOn: Boolean, patient: Boolean): ResolvedStream {
-        if (prefer == "monochrome" && llOn) {
+    private suspend fun carryOn(song: Song, prefer: String, ll: List<Lossless>, jioOn: Boolean, patient: Boolean): ResolvedStream {
+        ll.firstOrNull { it.origin == prefer }?.let { l ->
             // a tap plays from ExoPlayer's loading thread: only a save waits for the check
-            if (patient) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
-            ask(lossless, song)?.let { return it }
+            if (patient && l.origin == MONOCHROME) withTimeoutOrNull(CHECK_WAIT_MS) { losslessReady() }
+            ask(l.find, song)?.let { return it }
         }
         if (prefer != "youtube" && jioOn) ask(saavn, song)?.let { return it }
         return youtube.resolve(song, false)
@@ -115,5 +128,8 @@ class ChoosingSource(
         throw e
     } catch (_: Exception) { null }
 
-    private companion object { const val WAIT_MS = 5_000L; const val BACKGROUND_WAIT_MS = 25_000L; const val CHECK_WAIT_MS = 90_000L }
+    private companion object {
+        const val MONOCHROME = "monochrome"
+        const val WAIT_MS = 5_000L; const val BACKGROUND_WAIT_MS = 25_000L; const val CHECK_WAIT_MS = 90_000L
+    }
 }

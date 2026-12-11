@@ -33,7 +33,7 @@ class LosslessLiveTest {
         }
         val mono = MonochromeSource(client, log = { say("lossless: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val source = ChoosingSource(youtube, { null }, { false }, lossless = { s -> mono.find(s).also { say("lossless answers ${it?.origin}") } }, losslessEnabled = { true }, scope = scope,
+        val source = ChoosingSource(youtube, { null }, { false }, lossless = { listOf(com.spotifry.music.data.source.Lossless("monochrome") { s -> mono.find(s).also { say("lossless answers ${it?.origin}") } }) }, scope = scope,
             onBetter = { _, b -> say("better offered: ${b.origin}") })
         val resolver = StreamResolver(source, scope)
         val song = Song("7f_mlKlOLMo", "So Easy (To Fall In Love)", "Olivia Dean", 169, null)

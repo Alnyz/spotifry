@@ -60,8 +60,7 @@ class BetterCopyTest {
         }
         // the server says "not now" once, then finds it
         val source = com.spotifry.music.data.source.ChoosingSource(youtube, { null }, { false },
-            lossless = { if (++asked == 1) null else com.spotifry.music.data.source.ResolvedStream("http://127.0.0.1:1/x", "audio/flac", 1000, Long.MAX_VALUE, fromMonochrome = true) },
-            losslessEnabled = { true })
+            lossless = { listOf(com.spotifry.music.data.source.Lossless("monochrome") { if (++asked == 1) null else com.spotifry.music.data.source.ResolvedStream("http://127.0.0.1:1/x", "audio/flac", 1000, Long.MAX_VALUE, fromMonochrome = true) }) })
         val test = kotlinx.coroutines.test.TestScope()
         val store = ReplayStore(OkHttpClient(), test, tmp.newFolder("r")) { 0 }
         val better = BetterCopies(OkHttpClient(), source, store, { Long.MAX_VALUE }, test, now = { 0L })

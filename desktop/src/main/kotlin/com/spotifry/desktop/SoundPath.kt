@@ -90,10 +90,8 @@ internal fun serverFormat(spec: String?): Pair<Int, String>? {
 /** 48000 becomes "48 kHz", 44100 "44.1 kHz". */
 internal fun khz(hz: Int): String = (if (hz % 1000 == 0) "${hz / 1000}" else "%.1f".format(java.util.Locale.US, hz / 1000.0).trimEnd('0').trimEnd('.')) + " kHz"
 
-private fun sourceName(origin: String?) = when (origin) {
-    "monochrome" -> "Lossless server"; "saavn" -> "JioSaavn"; "youtube" -> "YouTube"
-    "local" -> "A file on this computer"; "saved" -> "Saved"; else -> "Not known yet"
-}
+private fun sourceName(origin: String?, addOnLabel: (String) -> String?) =
+    com.spotifry.music.data.source.originName(origin, "A file on this computer", "Saved", addOnLabel)
 
 private fun codecName(codec: String?) = when (codec?.lowercase()) {
     null -> DASH; "opus" -> "Opus"; "aac" -> "AAC"; "flac" -> "FLAC"; "alac" -> "ALAC"; "mp3" -> "MP3"; "vorbis" -> "Vorbis"
@@ -124,17 +122,17 @@ private fun rateChanged(m: MpvSound, out: SoundOutput?): Boolean? {
 }
 
 /** The rows of the Sound path panel: only what mpv and the sound server really report. */
-fun soundPathGroups(m: MpvSound, s: PathSettings, out: SoundOutput?, coming: String? = null): List<PathGroup> {
+fun soundPathGroups(m: MpvSound, s: PathSettings, out: SoundOutput?, coming: String? = null, addOnLabel: (String) -> String? = { null }): List<PathGroup> {
     val d = m.decoded
     val file = listOfNotNull(
         d?.rate?.let(::khz), d?.channels?.let { when (it) { 0 -> null; 1 -> "Mono"; 2 -> "Stereo"; else -> "$it channels" } },
         if (m.codec?.lowercase() in setOf("flac", "alac")) qualityLabel(m.codec, null, d?.rate, d?.format) else m.bitrateBps?.takeIf { it > 0 }?.let { "${((it + 500) / 1000).toInt()} kbps" },
     ).joinToString(" · ")
     val input = PathGroup("Input", false, listOfNotNull(
-        PathRow(PathIcon.Source, "Source", sourceName(m.origin) + if (m.fellBack) "\nThe better copy was too slow, so it went on from here" else "",
-            note = "Where the song comes from: YouTube, the lossless server, JioSaavn, or a file on this computer."),
+        PathRow(PathIcon.Source, "Source", sourceName(m.origin, addOnLabel) + if (m.fellBack) "\nThe better copy was too slow, so it went on from here" else "",
+            note = "Where the song comes from: YouTube, Monochrome, one of your add-ons, JioSaavn, or a file on this computer."),
         coming?.let {
-            PathRow(PathIcon.Source, "Next play", "${sourceName(it)} copy, downloading in the background",
+            PathRow(PathIcon.Source, "Next play", "${sourceName(it, addOnLabel)} copy, downloading in the background",
                 note = "A better copy than this one is fetched while you listen. The next time the song plays, it comes from that copy, with no waiting.")
         },
         PathRow(PathIcon.File, codecName(m.codec), if (m.codec == null) "Nothing playing yet" else file.ifEmpty { DASH }, note = "The file as it arrives, before anything touches it."),
@@ -216,7 +214,7 @@ fun SoundPathPanel(services: Services, width: Dp, onClose: () -> Unit, onEqualiz
     // Compare takes the equalizer and the tuning out of what is heard
     val s = PathSettings(eqOn && !compare, eqName, leveling, fade, speed, pitch, state.trim, mono, silence, spatial != null, set.takeIf { perDevice }, !tune.neutral && !compare)
     val coming by services.betterComing.collectAsState()
-    val groups = soundPathGroups(m, s, out, state.current?.id?.let(coming::get))
+    val groups = soundPathGroups(m, s, out, state.current?.id?.let(coming::get)) { services.addOns?.label(it) }
     val reason = soundPathReason(m, s, out)
     val rail = Palette.ink.copy(alpha = .14f)
     Column(modifier.width(width).fillMaxHeight().padding(top = 14.dp, start = 24.dp, end = 12.dp)) {

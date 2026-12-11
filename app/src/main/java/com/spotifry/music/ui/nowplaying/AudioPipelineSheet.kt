@@ -151,7 +151,7 @@ fun AudioPipelineHost(c: com.spotifry.music.AppContainer, songId: String, wholeM
             trimText = trimText(trim), skipSilence = silence, spatial = spatial,
             mixerRateHz = com.spotifry.music.player.mixerRateHz(context), directSupport = com.spotifry.music.player.directSupport(context, readings),
             output = com.spotifry.music.player.outputInfo(context, codec), tuning = !tune.neutral,
-            soundSet = soundSet.takeIf { perDevice },
+            soundSet = soundSet.takeIf { perDevice }, addOnLabel = c.addOns::label,
         )
     AudioPipelineSheet(com.spotifry.music.player.pipelineGroups(input), onClose, com.spotifry.music.player.pipelineVerdict(input))
 }

@@ -54,9 +54,16 @@ class AppContainer(private val context: Context) {
     val playbackSession = com.spotifry.music.data.source.PlaybackSession(
         client, context.getSharedPreferences("lossless_session", Context.MODE_PRIVATE).asPrefs(), losslessCheck::token,
     )
+    /** Monochrome and the listener's add-ons, in their order. Lazy: settings are made further down. */
+    val addOns by lazy {
+        com.spotifry.music.data.source.AddOns(
+            client, settings, com.spotifry.music.data.source.MonochromeSource(client, log = { android.util.Log.i("lossless", it) }, session = playbackSession)::find,
+            metered = { connectivity.isActiveNetworkMetered }, log = { android.util.Log.i("addons", it) },
+        )
+    }
     private val choosing = com.spotifry.music.data.source.ChoosingSource(
         NewPipeSource(), com.spotifry.music.data.source.JioSaavnSource(client)::find, { settings.jioSaavn.value },
-        com.spotifry.music.data.source.MonochromeSource(client, log = { android.util.Log.i("lossless", it) }, session = playbackSession)::find, { settings.monochrome.value },
+        { addOns.inOrder() },
         losslessReady = { if (settings.monochrome.value) playbackSession.get() },
     )
     val source: MusicSource = choosing
@@ -131,7 +138,7 @@ class AppContainer(private val context: Context) {
     init {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
             var before: Int? = null
-            kotlinx.coroutines.flow.combine(settings.monochrome, settings.jioSaavn) { _, _ -> choosing.bestRank() }.distinctUntilChanged().collect { now ->
+            kotlinx.coroutines.flow.combine(settings.monochrome, settings.jioSaavn, settings.addOns) { _, _, _ -> choosing.bestRank() }.distinctUntilChanged().collect { now ->
                 val was = before
                 if (was != null) { resolver.clear(); if (now > was) upgrader.forgetBelow(now) }
                 before = now
