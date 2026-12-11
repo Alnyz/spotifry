@@ -69,7 +69,7 @@ private fun Toggle(title: String, subtitle: String, on: Boolean, set: (Boolean) 
 private fun Value(text: String) = Text(text, color = Palette.ink2, fontSize = 14.sp)
 
 @Composable
-internal fun Action(text: String, danger: Boolean = false) = Text(text, color = if (danger) Palette.danger else Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+internal fun Action(text: String, danger: Boolean = false) = Text(text, color = if (danger) Palette.danger else Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
 
 @Composable
 private fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {

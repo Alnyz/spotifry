@@ -128,7 +128,7 @@ internal fun LosslessSettings(services: Services, addOns: AddOns, onBack: () -> 
                         }
                         val on = a?.on ?: monochrome
                         Box(Modifier.press(shape = CircleShape) { if (a != null) s.setAddOn(a.copy(on = !on)) else s.setMonochrome(!on) }) { OnOffSwitch(on) }
-                        Box(Modifier.width(64.dp), contentAlignment = Alignment.CenterEnd) {
+                        Box(Modifier.widthIn(min = 64.dp), contentAlignment = Alignment.CenterEnd) {
                             if (a != null) Box(Modifier.clip(RoundedCornerShape(8.dp)).press(shape = RoundedCornerShape(8.dp)) { s.removeAddOn(a.key) }.padding(horizontal = 6.dp, vertical = 4.dp)) { Action("Remove", danger = true) }
                         }
                     }
