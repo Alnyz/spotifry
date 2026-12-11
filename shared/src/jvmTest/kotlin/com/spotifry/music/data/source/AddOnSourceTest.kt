@@ -142,7 +142,7 @@ class AddOnSourceTest {
     }
 
     @Test fun slowIsNotAFailure() = runBlocking {
-        val slow = AddOnSource(OkHttpClient.Builder().readTimeout(100, java.util.concurrent.TimeUnit.MILLISECONDS).build(), hifi, { clock })
+        val slow = AddOnSource(OkHttpClient(), hifi, { clock }, limitMs = 100)
         search = { MockResponse().setBody("""{"tracks":[]}""").setHeadersDelay(1, java.util.concurrent.TimeUnit.SECONDS) }
         repeat(3) { assertNull(slow.find(song.copy(id = "yt-$it"))) }
         assertFalse(slow.skipped())

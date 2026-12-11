@@ -35,9 +35,11 @@ class AddOnSource(
     val addOn: AddOn,
     private val now: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = {},
+    /** Per call, and for the reply to start: some add-ons take 15 s. */
+    limitMs: Long = 20_000,
 ) {
     // some add-ons take 4-15 s a call; the race gives an add-on's whole lookup (three calls) a minute, see ChoosingSource
-    private val client = client.newBuilder().callTimeout(20, TimeUnit.SECONDS).build()
+    private val client = client.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).readTimeout(limitMs, TimeUnit.MILLISECONDS).build()
     private val _status = MutableStateFlow<AddOnStatus>(AddOnStatus.Unknown)
     val status: StateFlow<AddOnStatus> = _status
     private val failures = AtomicInteger()
