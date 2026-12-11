@@ -118,18 +118,35 @@ class AddOnSourceTest {
         assertEquals(AddOnStatus.NoMatch, source.status.value)
     }
 
-    @Test fun threeFailuresSkipForTenMinutes() = runBlocking {
+    @Test fun threeSongsFailingSkipForThreeMinutes() = runBlocking {
         search = { MockResponse().setResponseCode(500) }
-        repeat(3) { assertNull(source.find(song)) }
-        assertEquals(AddOnStatus.NotAnswering(clock + 600_000), source.status.value)
+        repeat(3) { assertNull(source.find(song.copy(id = "yt-$it"))) }
+        assertEquals(AddOnStatus.NotAnswering(clock + 180_000), source.status.value)
         assertTrue(source.skipped())
         val before = asked.size
         assertNull(source.find(song))
         assertEquals(before, asked.size)
-        clock += 600_001
+        clock += 180_001
         assertFalse(source.skipped())
         source.find(song)
         assertEquals(before + 1, asked.size)
+    }
+
+    @Test fun oneSongFailingAgainIsOneFailure() = runBlocking {
+        search = { MockResponse().setResponseCode(500) }
+        repeat(5) { assertNull(source.find(song)) }
+        assertFalse(source.skipped())
+        assertNull(source.find(song.copy(id = "yt-b")))
+        assertNull(source.find(song.copy(id = "yt-c")))
+        assertTrue(source.skipped())
+    }
+
+    @Test fun slowIsNotAFailure() = runBlocking {
+        val slow = AddOnSource(OkHttpClient.Builder().readTimeout(100, java.util.concurrent.TimeUnit.MILLISECONDS).build(), hifi, { clock })
+        search = { MockResponse().setBody("""{"tracks":[]}""").setHeadersDelay(1, java.util.concurrent.TimeUnit.SECONDS) }
+        repeat(3) { assertNull(slow.find(song.copy(id = "yt-$it"))) }
+        assertFalse(slow.skipped())
+        assertEquals(AddOnStatus.Unknown, slow.status.value)
     }
 
     @Test fun sendsNothingExtra() = runBlocking {

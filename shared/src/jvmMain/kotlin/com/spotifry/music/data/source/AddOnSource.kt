@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -19,7 +20,7 @@ sealed interface AddOnStatus {
     data object Unknown : AddOnStatus
     data object Working : AddOnStatus
     data object NoMatch : AddOnStatus
-    /** Failed three times in a row: not asked until [retryAtMs]. */
+    /** Three songs in a row failed: not asked until [retryAtMs]. */
     data class NotAnswering(val retryAtMs: Long) : AddOnStatus
 }
 
@@ -40,12 +41,14 @@ class AddOnSource(
     private val _status = MutableStateFlow<AddOnStatus>(AddOnStatus.Unknown)
     val status: StateFlow<AddOnStatus> = _status
     private val failures = AtomicInteger()
+    /** Songs that already counted a failure since the last answer: one song asked again and again is one failure. */
+    private val failed = ConcurrentHashMap.newKeySet<String>()
 
     private class Seen(val at: Long, val stream: ResolvedStream?)
     private val seen = ConcurrentHashMap<String, Seen>()
     private val locks = ConcurrentHashMap<String, Mutex>()
 
-    /** True while it is left alone after failing three times in a row. */
+    /** True while it is left alone after three songs in a row failed. */
     fun skipped(): Boolean = (_status.value as? AddOnStatus.NotAnswering)?.let { now() < it.retryAtMs } == true
 
     suspend fun find(song: Song): ResolvedStream? {
@@ -94,9 +97,13 @@ class AddOnSource(
             val sec = hit.optDouble("duration", 0.0)
             val kbps = if (total > 0 && sec > 0) (total * 8 / (sec * 1000)).toInt() else 0
             return answered(ResolvedStream(url.toString(), "audio/flac", kbps, now() + LINK_LIFE_MS, addOn = addOn.key).also { seen[song.id] = Seen(now(), it) })
+        } catch (e: InterruptedIOException) {
+            // slow is not broken: some add-ons take 15 s a call and answer the next time
+            log("${addOn.key}: ${song.id} too slow ($e)")
+            return null
         } catch (e: IOException) {
-            // a slow, unreachable or broken server; three in a row and it is left alone for a while
-            if (failures.incrementAndGet() >= 3) { failures.set(0); _status.value = AddOnStatus.NotAnswering(now() + SKIP_MS) }
+            // unreachable or answering with errors; three songs in a row and it is left alone for a while
+            if (failed.add(song.id) && failures.incrementAndGet() >= 3) { failures.set(0); failed.clear(); _status.value = AddOnStatus.NotAnswering(now() + SKIP_MS) }
             log("${addOn.key}: ${song.id} failed ($e)")
             return null
         }
@@ -120,6 +127,7 @@ class AddOnSource(
 
     private fun answered(found: ResolvedStream?): ResolvedStream? {
         failures.set(0)
+        failed.clear()
         _status.value = if (found != null) AddOnStatus.Working else AddOnStatus.NoMatch
         return found
     }
@@ -135,7 +143,7 @@ class AddOnSource(
     private companion object {
         const val LINK_LIFE_MS = 30 * 60 * 1000L
         const val NOT_FOUND_MS = 3 * 60 * 1000L
-        const val SKIP_MS = 10 * 60 * 1000L
+        const val SKIP_MS = 3 * 60 * 1000L
         /** The Range probe's answer for a DASH playlist. */
         const val DASH = -2L
     }
