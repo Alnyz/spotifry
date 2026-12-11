@@ -215,6 +215,20 @@ class BackupTest {
         assertEquals("Ali", app.getString(Settings.NAME, null))
     }
 
+    @Test fun addOnsGoIntoTheBackupAndComeBack() = runBlocking {
+        Settings(app).apply {
+            addAddOn(com.spotifry.music.data.source.AddOn("box", "https://box.example", "Box"))
+            moveLossless("addon-box", 0)
+        }
+        val b = readBackup(ByteArrayInputStream(zipped(backups.build())))
+        app.edit().clear().commit()
+        backups.restore(b)
+        val again = Settings(app)
+        assertEquals(listOf("addon-box", "monochrome"), again.losslessOrder.value)
+        assertEquals("Box", again.addOns.value.single().name)
+        assertEquals(mapOf("box" to "Box"), again.addOnNames.value)
+    }
+
     @Test fun aBackupWithoutANameKeepsThisPhonesName() = runBlocking {
         app.edit().putString(Settings.NAME, "Ali").commit()
         backups.restore(file(settings = mapOf<String, Any>("pitch" to (2 as Any))))

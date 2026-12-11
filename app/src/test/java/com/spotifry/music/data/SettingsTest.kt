@@ -26,6 +26,25 @@ class SettingsTest {
         assertEquals(ThemeMode.DARK, again.theme.value)
     }
 
+    @Test fun addOnsAndTheLosslessOrderSurviveARestart() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("add-ons", 0)
+        val a = com.spotifry.music.data.source.AddOn("a", "https://a.example", "Box A")
+        val b = com.spotifry.music.data.source.AddOn("b", "https://b.example", "Box B", wifiOnly = true)
+        Settings(prefs).apply {
+            assertEquals(listOf("monochrome"), losslessOrder.value)
+            addAddOn(a); addAddOn(b)
+            assertEquals(listOf("monochrome", "addon-a", "addon-b"), losslessOrder.value)
+            moveLossless("addon-b", 0)
+            removeAddOn("a")
+            setAddOn(b.copy(on = false))
+        }
+        val again = Settings(prefs)
+        assertEquals(listOf("addon-b", "monochrome"), again.losslessOrder.value)
+        assertEquals(listOf(b.copy(on = false)), again.addOns.value)
+        assertEquals(mapOf("a" to "Box A", "b" to "Box B"), again.addOnNames.value)
+        assertFalse(again.losslessOn())
+    }
+
     @Test fun replayStorageIsOneGbUntilChosenAndSurvivesARestart() {
         val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("cache-mb", 0)
         assertEquals(1024, Settings(prefs).cacheMb.value)

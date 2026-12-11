@@ -35,7 +35,7 @@ fun plan(songs: List<Song>, savedIds: Set<String>): BulkPlan {
 }
 
 /** Warn only when Lossless is on and there is something to save. */
-fun shouldWarn(monochrome: Boolean, toSave: Int): Boolean = monochrome && toSave > 0
+fun shouldWarn(lossless: Boolean, toSave: Int): Boolean = lossless && toSave > 0
 
 /** The one message when a bulk save ends. [retry]: the songs "Try again" saves again (empty: no button). */
 data class BatchDone(val text: String, val retry: List<Song> = emptyList())

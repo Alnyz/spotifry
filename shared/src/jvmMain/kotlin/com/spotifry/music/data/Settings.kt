@@ -5,6 +5,7 @@ import com.spotifry.music.player.EqShape
 import com.spotifry.music.player.EQ_PRESETS
 import com.spotifry.music.player.AUTOEQ_PREFIX
 import com.spotifry.music.player.eqFromOldBands
+import com.spotifry.music.data.source.AddOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -270,6 +271,64 @@ class Settings(private val prefs: Prefs) {
     val jioSaavn: StateFlow<Boolean> = _jioSaavn
     fun setJioSaavn(on: Boolean) { _jioSaavn.value = on; prefs.edit().putBoolean(JIOSAAVN, on).apply() }
 
+    private val _addOns = MutableStateFlow(readAddOns())
+    /** The add-ons the listener added, in the order added. */
+    val addOns: StateFlow<List<AddOn>> = _addOns
+    private val _addOnNames = MutableStateFlow(readAddOnNames())
+    /** Each add-on's name by key, kept after it is removed so songs saved from it can still say where they came from. */
+    val addOnNames: StateFlow<Map<String, String>> = _addOnNames
+    private val _losslessOrder = MutableStateFlow(fullOrder(readOrder()))
+    /** Monochrome's and the add-ons' origins, in the order they win; Monochrome first until moved. */
+    val losslessOrder: StateFlow<List<String>> = _losslessOrder
+
+    /** Monochrome on, or any add-on on: lossless may be asked for. */
+    fun losslessOn(): Boolean = _monochrome.value || _addOns.value.any { it.on }
+
+    /** A new add-on goes to the bottom of the list. */
+    fun addAddOn(a: AddOn) = saveAddOns(_addOns.value.filter { it.key != a.key } + a)
+    fun removeAddOn(key: String) = saveAddOns(_addOns.value.filter { it.key != key })
+    /** Its switch and "Only on Wi-Fi". */
+    fun setAddOn(a: AddOn) = saveAddOns(_addOns.value.map { if (it.key == a.key) a else it })
+    fun moveLossless(origin: String, to: Int) {
+        val rest = _losslessOrder.value - origin
+        if (rest.size == _losslessOrder.value.size) return
+        saveOrder(rest.toMutableList().apply { add(to.coerceIn(0, rest.size), origin) })
+    }
+
+    private fun saveAddOns(list: List<AddOn>) {
+        _addOns.value = list
+        _addOnNames.value = _addOnNames.value + list.associate { it.key to it.name }
+        val json = org.json.JSONArray(list.map { a ->
+            org.json.JSONObject().put("key", a.key).put("base", a.base).put("name", a.name).put("version", a.version).put("on", a.on).put("wifiOnly", a.wifiOnly)
+        })
+        prefs.edit().putString(ADD_ONS, json.toString()).putString(ADD_ON_NAMES, org.json.JSONObject(_addOnNames.value).toString()).apply()
+        saveOrder(_losslessOrder.value)
+    }
+    private fun saveOrder(order: List<String>) {
+        _losslessOrder.value = fullOrder(order)
+        prefs.edit().putString(LOSSLESS_ORDER, org.json.JSONArray(_losslessOrder.value).toString()).apply()
+    }
+    /** [order] without removed add-ons, with anything missing at the end. */
+    private fun fullOrder(order: List<String>): List<String> {
+        val all = listOf(MONOCHROME) + _addOns.value.map { it.origin }
+        return (order.filter { it in all } + all).distinct()
+    }
+    // a value that doesn't read is treated as none, so a bad backup can't stop the app opening
+    private fun readAddOns(): List<AddOn> = runCatching {
+        val a = org.json.JSONArray(prefs.getString(ADD_ONS, null) ?: return emptyList())
+        List(a.length()) { a.getJSONObject(it) }.map { o ->
+            AddOn(o.getString("key"), o.getString("base"), o.getString("name"), o.optString("version"), o.optBoolean("on", true), o.optBoolean("wifiOnly"))
+        }
+    }.getOrDefault(emptyList())
+    private fun readAddOnNames(): Map<String, String> = runCatching {
+        val o = org.json.JSONObject(prefs.getString(ADD_ON_NAMES, null) ?: return emptyMap())
+        o.keys().asSequence().associateWith { o.getString(it) }
+    }.getOrDefault(emptyMap())
+    private fun readOrder(): List<String> = runCatching {
+        val a = org.json.JSONArray(prefs.getString(LOSSLESS_ORDER, null) ?: return emptyList())
+        List(a.length()) { a.getString(it) }
+    }.getOrDefault(emptyList())
+
     private val _cacheMb = MutableStateFlow(prefs.getInt(CACHE_MB, 1024))
     /** Most megabytes of played songs kept for replay. Read when the app starts, so a change counts from the next start. */
     val cacheMb: StateFlow<Int> = _cacheMb
@@ -351,6 +410,10 @@ class Settings(private val prefs: Prefs) {
         const val CACHE_MB = "cache_mb"
         const val JIOSAAVN = "jiosaavn"
         const val MONOCHROME = "monochrome"
+        /** The add-ons (a JSON list), their names by key including removed ones (a JSON object), and the lossless order (a JSON list of origins). */
+        const val ADD_ONS = "add_ons"
+        const val ADD_ON_NAMES = "add_on_names"
+        const val LOSSLESS_ORDER = "lossless_order"
         const val HIDE_NON_MUSIC = "hide_non_music"
         const val LYRICS_OFF = "lyrics_off"
         /** Followed by a song id. */
