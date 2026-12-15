@@ -17,13 +17,19 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.spotifry.music.R
+import com.spotifry.music.data.FrameId
 import com.spotifry.music.ui.components.blurOf
 import com.spotifry.music.ui.share.CardBackground
 import com.spotifry.music.ui.share.CardInk
@@ -123,6 +129,12 @@ fun drawProfilePicture(
         if (state.name.isNotEmpty()) {
             val p = textPaint(l.sans, 120f, 700).apply { color = ink.text.toArgb(); textAlign = Paint.Align.CENTER }
             c.drawText(state.name.first().uppercase(), cx, cy - (p.descent() + p.ascent()) / 2, p)
+        }
+    }
+    // the chosen frame, still (time 0), on top of the photo and outside its clip; none keeps the ring above. 3 px per dp: the ring's 12 px is 4 dp
+    if (state.frame != FrameId.NONE) {
+        CanvasDrawScope().draw(Density(3f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(c), Size(W, H)) {
+            drawFrame(state.frame, Offset(cx, cy), AVATAR / 2, accent, ink.text, ink.top, 0f)
         }
     }
 
