@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +50,7 @@ fun rememberProfilePicture(pictures: ProfilePictures, name: String): ImageBitmap
 fun ProfileCard(state: ProfileState, photo: ImageBitmap?, onOpen: () -> Unit, modifier: Modifier = Modifier, banner: ImageBitmap? = null) {
     val scheme = MaterialTheme.colorScheme
     val setUp = state.name.isNotEmpty() || state.photo.isNotEmpty()
+    val named = state.name.isNotEmpty()
     val count = state.earned.size
     val badges = if (count == 1) "1 badge" else "$count badges"
     val line = if (!setUp) "Add a name, a photo and a banner" else state.title?.let { "$it · $badges" } ?: badges
@@ -69,8 +69,8 @@ fun ProfileCard(state: ProfileState, photo: ImageBitmap?, onOpen: () -> Unit, mo
                 }
             }
             Column(Modifier.weight(1f).padding(bottom = 2.dp)) {
-                Text(if (setUp) state.name else "Your profile", color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontFamily = if (setUp) FontFamily.Serif else null, fontWeight = FontWeight.SemiBold, fontSize = if (setUp) 28.sp else 20.sp)
+                Text(if (named) state.name else "Your profile", color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontFamily = if (named) com.spotifry.music.ui.home.Bodoni else null, fontWeight = FontWeight.SemiBold, fontSize = if (named) 28.sp else 20.sp)
                 Text(line, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
             Icon(Icons.Chevron, null, Modifier.align(Alignment.CenterVertically), tint = scheme.onSurfaceVariant)
