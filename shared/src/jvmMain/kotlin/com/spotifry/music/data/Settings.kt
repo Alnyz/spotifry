@@ -381,6 +381,21 @@ class Settings(private val prefs: Prefs) {
     /** Saves [raw] as the name, cleaned and cut to [NAME_MAX] characters ([cleanName]); empty removes it. */
     fun setName(raw: String) { val n = cleanName(raw); _name.value = n; prefs.edit().putString(NAME, n).apply() }
 
+    private val _bio = MutableStateFlow(cleanName(prefs.getString(BIO, "").orEmpty(), BIO_MAX))
+    /** One line about the listener, shown on the profile; empty when none. */
+    val bio: StateFlow<String> = _bio
+    fun setBio(raw: String) { val b = cleanName(raw, BIO_MAX); _bio.value = b; prefs.edit().putString(BIO, b).apply() }
+
+    private val _photo = MutableStateFlow(prefs.getString(PHOTO, "").orEmpty())
+    /** File name of the profile photo (see ProfilePictures); empty when none. */
+    val photo: StateFlow<String> = _photo
+    fun setPhoto(name: String) { _photo.value = name; prefs.edit().putString(PHOTO, name).apply() }
+
+    private val _banner = MutableStateFlow(prefs.getString(BANNER, "").orEmpty())
+    /** File name of the profile banner; empty when none. */
+    val banner: StateFlow<String> = _banner
+    fun setBanner(name: String) { _banner.value = name; prefs.edit().putString(BANNER, name).apply() }
+
     private val _artists = MutableStateFlow(readArtists())
     /** Artists picked for Home, in the order picked. */
     val artists: StateFlow<List<PickedArtist>> = _artists
@@ -429,6 +444,9 @@ class Settings(private val prefs: Prefs) {
         /** The listener's fanart.tv account key: never in backups. */
         const val FANART_KEY = "fanart_key"
         const val NAME = "user_name"
+        const val BIO = "user_bio"
+        const val PHOTO = "user_photo"
+        const val BANNER = "user_banner"
         const val DATA_SAVER = "data_saver"
         const val SAVE_LOW = "save_low"
         const val KEEP_SCREEN_ON = "keep_screen_on"

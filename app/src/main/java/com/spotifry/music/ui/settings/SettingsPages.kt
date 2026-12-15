@@ -113,13 +113,10 @@ fun LookSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val pureBlack by s.pureBlack.collectAsStateWithLifecycle()
     val accent by s.accent.collectAsStateWithLifecycle()
     val accentColor by s.accentColor.collectAsStateWithLifecycle()
-    val userName by s.name.collectAsStateWithLifecycle()
     var pickAccent by remember { mutableStateOf(false) }
-    var editName by remember { mutableStateOf<String?>(null) }
     val fanartKey by s.fanartKey.collectAsStateWithLifecycle()
     var editKey by remember { mutableStateOf<String?>(null) }
     Page("Look", onBack, bottomInset) {
-        Group("") { Item("Name", userName.ifEmpty { "Not set" }, onClick = { editName = userName }) { Chevron() } }
         Group("Colours") {
             Item("Theme", below = true) {
                 Segments(listOf("Phone", "Light", "Dark"), theme.ordinal, Modifier.fillMaxWidth(), fill = true) { s.setTheme(ThemeMode.entries[it]) }
@@ -160,21 +157,6 @@ fun LookSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
             },
             confirmButton = { TextButton({ vm.setFanartKey(text); editKey = null }) { Text("Save") } },
             dismissButton = { TextButton({ editKey = null }) { Text("Cancel") } },
-        )
-    }
-    editName?.let { text ->
-        AlertDialog(
-            onDismissRequest = { editName = null },
-            title = { Text("Your name") },
-            text = {
-                androidx.compose.material3.OutlinedTextField(
-                    text, { editName = com.spotifry.music.data.cutName(it.replace('\n', ' ')) }, singleLine = true,
-                    placeholder = { Text("Name or nickname") },
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, autoCorrectEnabled = false),
-                )
-            },
-            confirmButton = { TextButton({ s.setName(text); editName = null }) { Text("Save") } },
-            dismissButton = { TextButton({ editName = null }) { Text("Cancel") } },
         )
     }
 }

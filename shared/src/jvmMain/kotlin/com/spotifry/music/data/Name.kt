@@ -3,6 +3,7 @@ package com.spotifry.music.data
 import java.text.BreakIterator
 
 const val NAME_MAX = 20
+const val BIO_MAX = 100
 /** A note on a song: one quiet line on Now playing. */
 const val NOTE_MAX = 140
 
