@@ -2,6 +2,7 @@ package com.spotifry.music.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import com.spotifry.music.ui.components.GlassOnPhoto
 import com.spotifry.music.ui.theme.Ember
 import com.spotifry.music.ui.theme.GlassTint
 import com.spotifry.music.ui.theme.contrastRatio
@@ -33,6 +34,15 @@ class GlassContrastTest {
             val glass = GlassTint.light.compositeOver(b)
             assertTrue("light text contrast over $b", contrastRatio(lightColors.onSurface, glass) >= 4.5)
             assertTrue("light secondary contrast over $b", contrastRatio(lightColors.onSurfaceVariant, glass) >= 4.5)
+        }
+    }
+
+    @Test fun glassButtonsOnPhotosKeepTheWhiteIconReadable() {
+        // the buttons sit in the photo's top shade, which is at least a quarter black where they are
+        backdrops.forEach { b ->
+            val photo = Color.Black.copy(alpha = .25f).compositeOver(b)
+            val glass = GlassOnPhoto.fillTop.compositeOver(GlassOnPhoto.under.compositeOver(photo))
+            assertTrue("glass icon contrast over $b", contrastRatio(GlassOnPhoto.ink, glass) >= 3.0)
         }
     }
 }

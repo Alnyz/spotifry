@@ -80,6 +80,13 @@ import com.spotifry.music.player.OutputInfo
 import com.spotifry.music.player.RepeatMode
 import com.spotifry.music.player.PlayerUiState
 import com.spotifry.music.ui.Icons
+import com.spotifry.music.ui.components.GlassButton
+import com.spotifry.music.ui.components.GlassOnPhoto
+import com.spotifry.music.ui.components.glassOnPage
+import com.spotifry.music.ui.components.glass
+import com.spotifry.music.ui.components.drawCoverBackdrop
+import com.spotifry.music.ui.components.pale
+import com.spotifry.music.ui.components.GlassLook
 import com.spotifry.music.ui.components.Cover
 import com.spotifry.music.ui.components.LocalImageClient
 import com.spotifry.music.ui.components.coverTint
@@ -180,16 +187,7 @@ fun NowPlayingContent(
         .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(45_000, easing = androidx.compose.animation.core.LinearEasing)), label = "t") else null
     val blobs = remember(top, dark) { listOf(hueShift(top, -40f), hueShift(top, 40f), lerp(top, if (dark) Color.Black else Color.White, .55f)) }
     Box(modifier.fillMaxSize().drawBehind {
-        drawRect(Brush.verticalGradient(listOf(veilTop, veilBottom)))
-        blur?.let { b ->
-            val scale = maxOf(size.width / b.width, size.height / b.height)
-            val w = b.width * scale; val h = b.height * scale
-            drawImage(
-                b, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()),
-                dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-            )
-            drawRect(Brush.verticalGradient(listOf(veilTop.copy(alpha = .8f), veilBottom.copy(alpha = .92f))))
-        }
+        drawCoverBackdrop(blur, veilTop, veilBottom)
         val k = amount.value
         if (k > 0f) {
             val a = (drift?.value ?: 0f) * 2f * Math.PI.toFloat()
@@ -233,11 +231,6 @@ fun NowPlayingContent(
     }
 }
 
-/** [c]'s hue, light: its saturation times [keep] at brightness [value], so a light page still carries the cover's colour. */
-private fun pale(c: Color, keep: Float, value: Float): Color {
-    val hsv = FloatArray(3); android.graphics.Color.colorToHSV(c.toArgb(), hsv)
-    return Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], hsv[1] * keep, value)))
-}
 
 /**
  * The cover, slightly wider than the screen and as tall as the room allows, fading into the page at the bottom. A dark
@@ -349,7 +342,7 @@ private fun TitleRow(song: com.spotifry.music.data.source.Song, save: SaveUi, no
 @Composable
 private fun RoundMore(onMore: () -> Unit) {
     Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onMore).semantics { contentDescription = "More options" }, Alignment.Center) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Dim), Alignment.Center) { Icon(Icons.Dots, null, Modifier.size(24.dp)) }
+        Box(Modifier.size(40.dp).glass(glassOnPage()), Alignment.Center) { Icon(Icons.Dots, null, Modifier.size(24.dp)) }
     }
 }
 
@@ -530,18 +523,19 @@ internal fun KeepScreenOn(on: Boolean) {
 private fun SaveButton(save: SaveUi, onSave: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val label = saveLabel(save)
+    val glass = Modifier.size(40.dp).glass(glassOnPage())
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(enabled = save is SaveUi.Unsaved || save is SaveUi.Failed, onClick = onSave)
             .semantics { contentDescription = label },
         Alignment.Center,
     ) {
         when (save) {
-            SaveUi.Unsaved -> Box(Modifier.size(40.dp).clip(CircleShape).background(Dim), Alignment.Center) { Icon(Icons.Download, null, Modifier.size(22.dp)) }
-            is SaveUi.Saving -> Box(Modifier.size(40.dp).clip(CircleShape).background(Dim), Alignment.Center) {
+            SaveUi.Unsaved -> Box(glass, Alignment.Center) { Icon(Icons.Download, null, Modifier.size(22.dp)) }
+            is SaveUi.Saving -> Box(glass, Alignment.Center) {
                 CircularProgressIndicator(progress = { save.progress }, modifier = Modifier.size(30.dp), strokeWidth = 2.5.dp, color = LocalContentColor.current)
             }
-            SaveUi.Saved -> Box(Modifier.size(40.dp).clip(CircleShape).background(Dim), Alignment.Center) { Icon(Icons.Check, null, Modifier.size(22.dp)) }
-            SaveUi.Failed -> Box(Modifier.size(40.dp).clip(CircleShape).background(scheme.error.copy(alpha = .18f)), Alignment.Center) { Icon(Icons.Download, null, Modifier.size(22.dp), tint = scheme.error) }
+            SaveUi.Saved -> Box(glass, Alignment.Center) { Icon(Icons.Check, null, Modifier.size(22.dp)) }
+            SaveUi.Failed -> Box(Modifier.size(40.dp).glass(GlassLook(scheme.error.copy(alpha = .26f), scheme.error.copy(alpha = .12f), Color.Transparent, scheme.error.copy(alpha = .6f), scheme.error.copy(alpha = .3f), scheme.error)), Alignment.Center) { Icon(Icons.Download, null, Modifier.size(22.dp), tint = scheme.error) }
         }
     }
 }

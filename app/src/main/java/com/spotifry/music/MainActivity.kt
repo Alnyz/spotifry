@@ -225,7 +225,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     val backEntry by nav.currentBackStackEntryAsState()
     val route = backEntry?.destination?.route
     // an artist's photo and a playlist's cover run up under the status bar, so those pages get no top padding and no orange glow
-    val artistPage = route == Routes.PLAYLIST || (route == Routes.PAGE && backEntry?.arguments?.getString("type") == SearchType.ARTISTS.name)
+    // pages with a photo or cover across the top run under the status bar
+    val artistPage = route == Routes.PLAYLIST || route == Routes.PAGE
 
     val home: HomeViewModel = viewModel(factory = viewModelFactory { initializer { HomeViewModel(c.source, c.db.history(), c.db.songs(), c.player, c.recentSearches, c.db.plays().observeMostPlayed(5), c.localMusic.songs, c::warm, c.db.listens().observeAll(), c.forYou) } })
     val savedVm: SavedViewModel = viewModel(factory = viewModelFactory { initializer { SavedViewModel(c.db.songs(), c.downloads, c.player, c.localMusic, c.db.history(), c.restoreQueue) } })

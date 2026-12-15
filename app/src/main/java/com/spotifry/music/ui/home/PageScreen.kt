@@ -1,5 +1,26 @@
 package com.spotifry.music.ui.home
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import com.spotifry.music.ui.components.LocalImageClient
+import com.spotifry.music.ui.components.coverBitmap
+import com.spotifry.music.ui.components.tintOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,13 +36,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.activity.compose.BackHandler
@@ -52,12 +71,14 @@ import com.spotifry.music.data.source.SearchType
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.player.clockText
 import com.spotifry.music.ui.Icons
-import com.spotifry.music.ui.components.Cover
+import com.spotifry.music.ui.components.GlassButton
+import com.spotifry.music.ui.components.GlassOnPhoto
+import com.spotifry.music.ui.components.glassOnPage
+import com.spotifry.music.ui.components.CoverBackdrop
+import com.spotifry.music.ui.components.fadeOutBottom
 import com.spotifry.music.ui.components.ErrorRow
-import com.spotifry.music.ui.components.LoadingBox
 import com.spotifry.music.ui.components.LoadingRow
 import com.spotifry.music.ui.components.LoadingShapes
-import com.spotifry.music.ui.components.PlayButtons
 import com.spotifry.music.ui.components.SectionTitle
 import com.spotifry.music.ui.components.SelectBottomBar
 import com.spotifry.music.ui.components.SelectTopBar
@@ -140,35 +161,57 @@ fun PageScreen(
     val pick = picked
     SelectMode(pick != null, actions.onSelecting) { picked = null }
     val songs = p?.songs.orEmpty()
+    val scheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val statusH = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    val client = LocalImageClient.current
+    val files = LocalContext.current.contentResolver
+    val art = p?.thumbnailUrl ?: link.thumbnailUrl
+    val photo by produceState<ImageBitmap?>(null, art, client) {
+        value = withContext(Dispatchers.IO) { fetchHero(client, art) } ?: coverBitmap(client, art, null, files)?.asImageBitmap()
+    }
+    val cover = remember(photo) { photo?.let { tintOf(it.asAndroidBitmap()) } }
+    val tint = remember(cover, scheme.background) { pageTint(cover, scheme.background, scheme.surfaceContainerHigh) }
+    val ink = if (scheme.background.luminance() < .5f) Color.White else scheme.onBackground
+    // a square cover: as tall as the screen is wide, but never more than about half the screen
+    val heroH = LocalConfiguration.current.let { minOf(it.screenWidthDp.toFloat(), it.screenHeightDp * .55f) }.dp
     Box(Modifier.fillMaxSize()) {
+        // the page stands still behind the list, the cover blurred under its colour, so the cover fades into it with no band
+        CoverBackdrop(photo, cover, Modifier.matchParentSize())
         Column(Modifier.fillMaxSize()) {
-            if (pick != null) SelectTopBar(pick.size, songs.isNotEmpty() && pick.size == songs.size, { picked = null }, { picked = if (pick.size == songs.size) emptySet() else songs.map { it.id }.toSet() })
+            if (pick != null) SelectTopBar(pick.size, songs.isNotEmpty() && pick.size == songs.size, { picked = null }, { picked = if (pick.size == songs.size) emptySet() else songs.map { it.id }.toSet() }, Modifier.padding(top = statusH))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = if (pick != null) SELECT_BAR_ROOM else bottomInset + 16.dp)) {
-                item {
-                    if (pick == null) Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        IconButton(onBack, Modifier.size(48.dp)) { Icon(Icons.Back, "Back") }
-                        Box {
-                            IconButton({ menu = true }, Modifier.size(48.dp)) { Icon(Icons.More, "More options") }
-                            PageMenu(menu, { menu = false }, link, actions, p?.songs?.takeIf { it.isNotEmpty() }, savedIds) { picked = emptySet() }
+                // the cover across the top with the name on it, then Shuffle, Play and Save as playlist, as on playlist and artist pages
+                if (pick == null) item {
+                    com.spotifry.music.ui.theme.WhiteStatusIcons()
+                    Box(Modifier.fillMaxWidth().height(heroH)) {
+                        val img = photo
+                        if (img != null) Image(img, null, Modifier.matchParentSize().fadeOutBottom(), contentScale = ContentScale.Crop)
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .45f), .2f to Color.Transparent)))
+                        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = statusH + 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            GlassButton(onBack, true, 48.dp, GlassOnPhoto) { Icon(Icons.Back, "Back", Modifier.size(22.dp)) }
+                            Box {
+                                GlassButton({ menu = true }, true, 48.dp, GlassOnPhoto) { Icon(Icons.More, "More options", Modifier.size(22.dp)) }
+                                PageMenu(menu, { menu = false }, link, actions, p?.songs?.takeIf { it.isNotEmpty() }, savedIds) { picked = emptySet() }
+                            }
+                        }
+                        Column(Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = 18.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                            com.spotifry.music.ui.names.StyledName(p?.name ?: link.name, com.spotifry.music.data.Shown.Text(com.spotifry.music.data.NameStyle.CLASSIC), null, ink, tint, 40.sp)
+                            com.spotifry.music.ui.names.NameMeta(pageLine(link, p).replace("\n", " · "), ink)
                         }
                     }
-                    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
-                        Cover(link.url, p?.thumbnailUrl ?: link.thumbnailUrl, null, 132.dp, shape = RoundedCornerShape(14.dp))
-                        Column {
-                            Text(p?.name ?: link.name, style = MaterialTheme.typography.headlineLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            Text(pageLine(link, p), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                    val ready = songs.isNotEmpty()
+                    val glass = glassOnPage()
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                        GlassButton({ onShuffle(songs, p!!.name) }, ready, 52.dp, glass) { Icon(Icons.Shuffle, "Shuffle", Modifier.size(23.dp)) }
+                        GlassButton({ onPlay(songs, 0, p!!.name) }, ready, 88.dp, glassOnPage(strong = true)) { Icon(Icons.Play, "Play", Modifier.size(38.dp)) }
+                        GlassButton({ actions.save(link, songs.takeIf { it.isNotEmpty() }) }, true, 52.dp, glass) { Icon(Icons.Plus, "Save as playlist", Modifier.size(23.dp)) }
                     }
-                    if (!p?.songs.isNullOrEmpty() && pick == null) PlayButtons({ onPlay(p!!.songs, 0, p.name) }, { onShuffle(p!!.songs, p.name) }, Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp))
                 }
                 when {
                     // what the header and first rows will be, so the rows land where the shapes are
                     state == null -> item {
                         LoadingShapes(Modifier.padding(start = 20.dp, end = 8.dp)) {
-                            Row(Modifier.padding(top = 18.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp)) {
-                                LoadingBox(Modifier.size(93.dp, 48.dp), CircleShape)
-                                LoadingBox(Modifier.size(111.dp, 48.dp), CircleShape)
-                            }
                             repeat(5) { if (album) LoadingRow(width = 28.dp, height = 14.dp) else LoadingRow() }
                         }
                     }

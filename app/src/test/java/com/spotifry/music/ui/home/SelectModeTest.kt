@@ -89,7 +89,7 @@ class SelectModeTest {
         show()
         startSelecting()
         compose.onNodeWithText("0 selected").assertExists()
-        compose.onNodeWithText("Play").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Play").assertDoesNotExist()
         listOf("Song 2", "Song 3", "Song 4").forEach { compose.onNodeWithText(it).performClick() }
         compose.onNodeWithText("3 selected").assertExists()
         compose.onNodeWithText("1 of these is already saved. It won’t be saved again.").assertExists()
@@ -106,7 +106,7 @@ class SelectModeTest {
         compose.onNodeWithText("0 selected").assertExists()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("0 selected").assertDoesNotExist()
-        compose.onNodeWithText("Play").assertExists()
+        compose.onNodeWithContentDescription("Play").assertExists()
         assertEquals(false, selecting.last())
         // and × does the same
         startSelecting()
@@ -147,7 +147,7 @@ class SelectModeTest {
         onPage = true
         compose.waitForIdle()
         compose.onNodeWithText("1 selected").assertDoesNotExist()
-        compose.onNodeWithText("Play").assertExists()
+        compose.onNodeWithContentDescription("Play").assertExists()
         assertEquals(false, selecting.last())
     }
 

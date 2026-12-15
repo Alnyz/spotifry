@@ -55,6 +55,11 @@ import com.spotifry.music.data.matches
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.ui.Icons
 import com.spotifry.music.ui.moved
+import com.spotifry.music.ui.components.GlassButton
+import com.spotifry.music.ui.components.GlassOnPhoto
+import com.spotifry.music.ui.components.glassOnPage
+import com.spotifry.music.ui.components.CoverBackdrop
+import com.spotifry.music.ui.components.fadeOutBottom
 import com.spotifry.music.ui.components.Cover
 import com.spotifry.music.ui.components.EmptyState
 import com.spotifry.music.ui.components.LoadingBox
@@ -83,6 +88,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
@@ -103,7 +110,6 @@ import com.spotifry.music.ui.components.coverBitmap
 import com.spotifry.music.ui.components.playlistCoverPath
 import com.spotifry.music.ui.components.tintOf
 import com.spotifry.music.ui.home.Bodoni
-import com.spotifry.music.ui.home.RoundButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -245,6 +251,18 @@ fun PlaylistDetailScreen(
     )
 }
 
+/** The picture blurred behind the page: the chosen cover, or the first song of the default cover. */
+// shortcut: the default cover's four songs blur as its first song only; blur the drawn mosaic if the colours look off
+@Composable
+private fun rememberCoverPicture(songs: List<SongEntity>, coverPath: String?): ImageBitmap? {
+    val client = LocalImageClient.current
+    val files = LocalContext.current.contentResolver
+    val first = if (coverPath != null) null else defaultCoverSongs(songs).firstOrNull()
+    return produceState<ImageBitmap?>(null, coverPath, first?.id, client) {
+        value = withContext(Dispatchers.Default) { (if (coverPath != null) coverBitmap(client, null, coverPath, files) else first?.let { coverBitmap(client, it.thumbnailUrl, it.thumbPath, files) })?.asImageBitmap() }
+    }.value
+}
+
 /** The page colour for the fade under the cover: the colour of the chosen picture, or the average of the default cover's songs. */
 @Composable
 private fun rememberCoverTint(songs: List<SongEntity>, coverPath: String?): Color? {
@@ -278,17 +296,15 @@ private fun PlaylistHero(name: String, subtitle: String?, coverSongs: List<SongE
     val density = LocalDensity.current
     val heroH = LocalConfiguration.current.screenHeightDp.dp * .55f
     val statusH = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
-    val toned = fadeColor(tint, scheme.background, scheme.surfaceContainerHigh)
     val ink = if (scheme.background.luminance() < .5f) Color.White else scheme.onBackground
     com.spotifry.music.ui.theme.WhiteStatusIcons()
     Box(Modifier.fillMaxWidth().height(heroH)) {
-        CoverMosaic(coverSongs, Modifier.matchParentSize(), custom = coverPath)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(colorStops = arrayOf(0f to Color.Black.copy(alpha = .45f), .2f to Color.Transparent, .55f to Color.Transparent, .68f to toned.copy(alpha = .25f), .8f to toned.copy(alpha = .6f), .92f to toned.copy(alpha = .88f), 1f to toned))))
+        CoverMosaic(coverSongs, Modifier.matchParentSize().fadeOutBottom(), custom = coverPath)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .45f), .2f to Color.Transparent)))
         if (buttons) Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = statusH + 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            val pill = Color.Black.copy(alpha = .45f)
-            RoundButton(onBack, true, 48.dp, pill) { Icon(Icons.Back, "Back", Modifier.size(22.dp)) }
+            GlassButton(onBack, true, 48.dp, GlassOnPhoto) { Icon(Icons.Back, "Back", Modifier.size(22.dp)) }
             Box {
-                RoundButton(onMenu, true, 48.dp, pill) { Icon(Icons.More, "Playlist options", Modifier.size(22.dp)) }
+                GlassButton(onMenu, true, 48.dp, GlassOnPhoto) { Icon(Icons.More, "Playlist options", Modifier.size(22.dp)) }
                 menuHost()
             }
         }
@@ -324,22 +340,22 @@ fun PlaylistDetailContent(
     val searching = query.isNotBlank()
     val shown = remember(songs, query) { if (searching) songs.indices.filter { songs[it].matches(query) } else songs.indices.toList() }
     val tint = rememberCoverTint(coverSongs, coverPath)
-    val toned = fadeColor(tint, scheme.background, scheme.surfaceContainerHigh)
     val ready = songs.isNotEmpty()
     SelectMode(picked != null, actions.onSelecting) { onPicked(null) }
     // read at tap time: a row that didn't change keeps its first tap handler
     val pickedNow by rememberUpdatedState(picked)
     Box(modifier.fillMaxSize()) {
+        // the page stands still behind the list, the cover blurred under its colour, so the cover fades into it with no band
+        CoverBackdrop(rememberCoverPicture(coverSongs, coverPath), tint, Modifier.matchParentSize())
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (picked != null) SELECT_BAR_ROOM else bottomInset + 16.dp)) {
             item { PlaylistHero(name, subtitle, coverSongs, coverPath, tint, onBack, onMenu, menuHost, look, logo, buttons = picked == null) }
             // Play, Shuffle, search and order hide while picking
             if (picked == null) item {
-                val glass = scheme.onBackground.copy(alpha = .1f)
-                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(toned, scheme.background))).padding(top = 6.dp, bottom = 22.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                    val ink = scheme.onBackground
-                    RoundButton({ onShuffle(all) }, ready, 52.dp, glass, ink) { Icon(Icons.Shuffle, "Shuffle", Modifier.size(23.dp)) }
-                    RoundButton({ onPlay(all, 0) }, ready, 88.dp, ink, scheme.background) { Icon(Icons.Play, "Play", Modifier.size(38.dp)) }
-                    RoundButton(onEdit, true, 52.dp, glass, ink) { Icon(Icons.Edit, "Rename or change cover", Modifier.size(23.dp)) }
+                val glass = glassOnPage()
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 22.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    GlassButton({ onShuffle(all) }, ready, 52.dp, glass) { Icon(Icons.Shuffle, "Shuffle", Modifier.size(23.dp)) }
+                    GlassButton({ onPlay(all, 0) }, ready, 88.dp, glassOnPage(strong = true)) { Icon(Icons.Play, "Play", Modifier.size(38.dp)) }
+                    GlassButton(onEdit, true, 52.dp, glass) { Icon(Icons.Edit, "Rename or change cover", Modifier.size(23.dp)) }
                 }
                 if (songs.size > 1 || searching) Row(Modifier.padding(start = 20.dp, end = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     SearchField(query, onQuery, {}, Modifier.weight(1f), hint = "Search in $name")
@@ -387,7 +403,7 @@ private fun OrderButton(order: PlaylistOrder, onOrder: (PlaylistOrder) -> Unit, 
     val scheme = MaterialTheme.colorScheme
     Box {
         // icon only, so the search box gets the room; the menu shows which order is picked
-        IconButton({ open = true }, Modifier.size(48.dp), colors = androidx.compose.material3.IconButtonDefaults.iconButtonColors(containerColor = scheme.surface, contentColor = scheme.onSurface)) {
+        GlassButton({ open = true }, true, 48.dp, glassOnPage()) {
             Icon(Icons.Sort, "Order: ${order.label}", Modifier.size(20.dp))
         }
         DropdownMenu(open, { open = false }, shape = RoundedCornerShape(16.dp)) {

@@ -77,6 +77,12 @@ import com.spotifry.music.data.source.PageLink
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.player.clockText
 import com.spotifry.music.ui.Icons
+import com.spotifry.music.ui.components.GlassButton
+import com.spotifry.music.ui.components.GlassOnPhoto
+import com.spotifry.music.ui.components.glassOnPage
+import com.spotifry.music.ui.components.CoverBackdrop
+import com.spotifry.music.ui.components.fadeOutBottom
+import com.spotifry.music.ui.components.glass
 import com.spotifry.music.ui.components.Cover
 import com.spotifry.music.ui.components.ErrorRow
 import com.spotifry.music.ui.components.LoadingBox
@@ -120,7 +126,7 @@ internal fun playsText(n: Int) = "$n ${if (n == 1) "play" else "plays"}"
 /** "Album · 12 songs", or just "Album" when the search didn't say how many. */
 internal fun albumLine(a: PageLink) = "Album" + (a.songs?.let { " · $it ${if (it == 1) "song" else "songs"}" } ?: "")
 
-private fun fetchHero(client: OkHttpClient?, url: String?): ImageBitmap? {
+internal fun fetchHero(client: OkHttpClient?, url: String?): ImageBitmap? {
     val big = heroArt(url) ?: return null
     return runCatching {
         client?.newCall(Request.Builder().url(big).build())?.execute()?.use { r ->
@@ -155,8 +161,9 @@ internal fun ArtistPage(
     val page = scheme.background
     val darkPage = page.luminance() < .5f
     val ink = if (darkPage) Color.White else scheme.onBackground
-    val glass = scheme.onBackground.copy(alpha = .1f)
-    val tint = remember(photo, page) { pageTint(photo?.let { tintOf(it.asAndroidBitmap()) }, page, scheme.surfaceContainerHigh) }
+    val glass = glassOnPage()
+    val cover = remember(photo) { photo?.let { tintOf(it.asAndroidBitmap()) } }
+    val tint = remember(cover, page) { pageTint(cover, page, scheme.surfaceContainerHigh) }
     val songs = p?.songs.orEmpty()
     val ordered = remember(songs, counts) { topSongsOrder(songs, counts) }
     var allSongs by remember { mutableStateOf(false) }
@@ -173,7 +180,9 @@ internal fun ArtistPage(
     val statusH = with(density) { statusPx.toDp() }
 
     // the screen hands this page the whole height, status bar included, so the photo starts at the very top
-    Box(Modifier.fillMaxSize().background(page)) {
+    Box(Modifier.fillMaxSize()) {
+        // the page stands still behind the list, the photo blurred under its colour, so the photo fades into it with no band
+        CoverBackdrop(photo, cover, Modifier.matchParentSize())
         LazyColumn(
             Modifier.fillMaxSize(),
             state = list, contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
@@ -183,17 +192,16 @@ internal fun ArtistPage(
                 com.spotifry.music.ui.theme.WhiteStatusIcons()
                 Box(Modifier.fillMaxWidth().height(heroH)) {
                     val img = photo
-                    if (img != null) Image(img, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) else Box(Modifier.matchParentSize().background(tint))
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(colorStops = arrayOf(0f to Color.Black.copy(alpha = .45f), .2f to Color.Transparent, .55f to Color.Transparent, .68f to tint.copy(alpha = .25f), .8f to tint.copy(alpha = .6f), .92f to tint.copy(alpha = .88f), 1f to tint))))
+                    if (img != null) Image(img, null, Modifier.matchParentSize().fadeOutBottom(), contentScale = ContentScale.Crop)
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .45f), .2f to Color.Transparent)))
                     // Back and the menu belong to the photo: they scroll away with it
                     Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = statusH + 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        val pill = Color.Black.copy(alpha = .45f)
-                        RoundButton(onBack, true, 48.dp, pill) { Icon(Icons.Back, "Back", Modifier.size(22.dp)) }
+                        GlassButton(onBack, true, 48.dp, GlassOnPhoto) { Icon(Icons.Back, "Back", Modifier.size(22.dp)) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             // only favourite artists keep a look of their own
-                            if (starred && names != null) RoundButton({ nameSheet = true }, true, 48.dp, pill) { Icon(Icons.Edit, "Change name style", Modifier.size(22.dp)) }
+                            if (starred && names != null) GlassButton({ nameSheet = true }, true, 48.dp, GlassOnPhoto) { Icon(Icons.Edit, "Change name style", Modifier.size(22.dp)) }
                             Box {
-                                RoundButton({ menu = true }, true, 48.dp, pill) { Icon(Icons.More, "More options", Modifier.size(22.dp)) }
+                                GlassButton({ menu = true }, true, 48.dp, GlassOnPhoto) { Icon(Icons.More, "More options", Modifier.size(22.dp)) }
                                 PageMenu(menu, { menu = false }, link, actions, null)
                             }
                         }
@@ -206,11 +214,10 @@ internal fun ArtistPage(
             }
             item {
                 val ready = songs.isNotEmpty()
-                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(tint, page))).padding(top = 6.dp, bottom = 22.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                    RoundButton({ onShuffle(songs, name) }, ready, 52.dp, glass, ink) { Icon(Icons.Shuffle, "Shuffle", Modifier.size(23.dp)) }
-                    // white, not the accent: the page takes the photo's colour, and an accent picked for the app can clash with it
-                    RoundButton({ onPlay(ordered, 0, name) }, ready, 88.dp, ink, page) { Icon(Icons.Play, "Play", Modifier.size(38.dp)) }
-                    RoundButton(onStar, true, 52.dp, glass, ink) {
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 22.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    GlassButton({ onShuffle(songs, name) }, ready, 52.dp, glass) { Icon(Icons.Shuffle, "Shuffle", Modifier.size(23.dp)) }
+                    GlassButton({ onPlay(ordered, 0, name) }, ready, 88.dp, glassOnPage(strong = true)) { Icon(Icons.Play, "Play", Modifier.size(38.dp)) }
+                    GlassButton(onStar, true, 52.dp, glass) {
                         Icon(if (starred) Icons.Star else Icons.StarOutline, if (starred) "Remove from your artists" else "Add to your artists", Modifier.size(23.dp))
                     }
                 }
@@ -281,15 +288,6 @@ class ArtistNameUi(
 )
 
 @Composable
-internal fun RoundButton(onClick: () -> Unit, enabled: Boolean, size: Dp, fill: Color, ink: Color = Color.White, icon: @Composable () -> Unit) {
-    // the circle is the button itself, so the tap area is the circle and nothing around it is drawn
-    Box(
-        Modifier.size(size).clip(CircleShape).background(fill).clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
-        Alignment.Center,
-    ) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides if (enabled) ink else ink.copy(alpha = .4f)) { icon() } }
-}
-
-@Composable
 private fun Heading(text: String) =
     Text(text, Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 8.dp), fontFamily = Bodoni, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, letterSpacing = (-.26).sp)
 
@@ -298,7 +296,7 @@ private fun Heading(text: String) =
 private fun AlbumCard(a: PageLink, actions: PageActions) {
     val shape = RoundedCornerShape(26.dp)
     Row(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = .06f)).border(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = .06f), shape)
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().glass(glassOnPage(), shape)
             .clickable(onClickLabel = "Open album") { actions.open(a) }.padding(12.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
@@ -307,7 +305,7 @@ private fun AlbumCard(a: PageLink, actions: PageActions) {
             Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(albumLine(a), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        RoundButton({ actions.save(a, null) }, true, 44.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = .1f), MaterialTheme.colorScheme.onBackground) { Icon(Icons.Plus, "Save as playlist", Modifier.size(22.dp)) }
+        GlassButton({ actions.save(a, null) }, true, 44.dp, glassOnPage()) { Icon(Icons.Plus, "Save as playlist", Modifier.size(22.dp)) }
     }
 }
 
