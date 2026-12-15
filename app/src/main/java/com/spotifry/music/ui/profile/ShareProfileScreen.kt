@@ -96,11 +96,12 @@ fun ShareProfileScreen(state: ProfileState, pictures: ProfilePictures, onBack: (
                 Segments(listOf("From banner", "Your colour", "Black"), bg.ordinal, Modifier.fillMaxWidth(), fill = true) { bg = CardBackground.entries[it] }
                 val scheme = MaterialTheme.colorScheme
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
-                    // saving to the gallery without a permission needs Android 10
-                    if (Build.VERSION.SDK_INT >= 29) Pill(Icons.Download, "Save", scheme.surfaceContainerHigh, scheme.onSurface, {
+                    Pill(Icons.Download, "Save", scheme.surfaceContainerHigh, scheme.onSurface, {
                         card?.let { b ->
                             scope.launch {
-                                val ok = try { if (Build.VERSION.SDK_INT >= 29) savePicture(context, b, "spotifry-profile"); true } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+                                // saving to the gallery without a permission needs Android 10; before that the share list offers it
+                                if (Build.VERSION.SDK_INT < 29) { sharePicture(context, b); return@launch }
+                                val ok = try { savePicture(context, b, "spotifry-profile"); true } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
                                 Toast.makeText(context, if (ok) "Saved to your photos" else "Couldn't save the picture", Toast.LENGTH_SHORT).show()
                             }
                         }

@@ -3,6 +3,8 @@ package com.spotifry.music.ui.profile
 import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.test.core.app.ApplicationProvider
+import com.spotifry.music.data.Badge
+import com.spotifry.music.data.BadgeId
 import com.spotifry.music.data.TopSong
 import com.spotifry.music.data.badges
 import com.spotifry.music.data.db.SongEntity
@@ -39,7 +41,7 @@ class ProfilePictureTest {
         val s = state("W".repeat(20), "Rainy-day playlists and far too many late nights with the same five songs, over and over again ok.".padEnd(100, 'x'))
         assertEquals(100, s.bio.length)
         val l = profilePictureLayout(ctx, s)
-        assertTrue(l.nameSize <= 150f)
+        assertTrue("name shrinks to fit, at ${l.nameSize}", l.nameSize < 150f)
         assertTrue(l.name!! < l.line!!)
         assertTrue(l.line!! < l.bio!!)
         assertTrue("bio ends at ${l.bioBottom}, numbers at ${l.stats}", l.bioBottom < l.stats)
@@ -51,5 +53,11 @@ class ProfilePictureTest {
 
     @Test fun noBannerFallsBack() {
         assertNotNull(drawProfilePicture(ctx, state(), null, null, CardBackground.COVER, null, accent))
+    }
+
+    // every pin's drawable is found, in both the dark and the light set
+    @Test fun earnedPinsDraw() {
+        val s = state().copy(badges = BadgeId.entries.map { Badge(it, 1L, it.goal, "") })
+        for (bg in CardBackground.entries) drawProfilePicture(ctx, s, null, null, bg, null, Color(0xFFFFE082))
     }
 }

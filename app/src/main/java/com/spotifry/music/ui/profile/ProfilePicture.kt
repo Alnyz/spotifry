@@ -18,11 +18,13 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.spotifry.music.R
+import com.spotifry.music.ui.components.blurOf
 import com.spotifry.music.ui.share.CardBackground
 import com.spotifry.music.ui.share.CardInk
 import com.spotifry.music.ui.share.cardInk
@@ -96,12 +98,18 @@ fun drawProfilePicture(
     covers: List<Bitmap?> = emptyList(),
 ): Bitmap {
     val back = if (bg == CardBackground.COVER && banner == null) CardBackground.ACCENT else bg
-    val ink = cardInk(back, tint, accent)
+    // the mockup's banner veil ends 60% of the way to black, deeper than the song pictures'
+    val ink = cardInk(back, tint, accent).let { if (back == CardBackground.COVER) it.copy(bottom = lerp(it.top, Color.Black, .6f)) else it }
     val l = profilePictureLayout(context, state)
     val out = Bitmap.createBitmap(W.toInt(), H.toInt(), Bitmap.Config.ARGB_8888)
     val c = Canvas(out)
     c.drawRect(0f, 0f, W, H, Paint().apply { shader = LinearGradient(0f, 0f, 0f, H, ink.top.toArgb(), ink.bottom.toArgb(), Shader.TileMode.CLAMP) })
-    if (back == CardBackground.COVER && banner != null) drawBanner(c, banner, ink)
+    if (back == CardBackground.COVER && banner != null) {
+        // the whole page: the banner blurred under a veil of its colour, then the banner itself at the top
+        drawCropped(c, blurOf(banner), RectF(0f, 0f, W, H), 0f)
+        c.drawRect(0f, 0f, W, H, Paint().apply { shader = LinearGradient(0f, 0f, 0f, H, ink.top.copy(alpha = .8f).toArgb(), ink.bottom.copy(alpha = .92f).toArgb(), Shader.TileMode.CLAMP) })
+        drawBanner(c, banner, ink)
+    }
     drawWatermark(c, l.sans, W / 20, SIDE, SIDE, ink)
 
     // the photo in a ring of the background's colour; no photo: the name's first letter
@@ -184,13 +192,13 @@ private fun drawBanner(c: Canvas, banner: Bitmap, ink: CardInk) {
     val h = 700f
     c.saveLayer(0f, 0f, W, h, null)
     drawCropped(c, banner, RectF(0f, 0f, W, h), 0f)
-    val clear = android.graphics.Color.TRANSPARENT
+    // the clear stops keep their neighbour's colour, so the fades don't pass through grey
     c.drawRect(0f, 0f, W, h, Paint().apply {
-        shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.Black.copy(alpha = .28f).toArgb(), clear, clear, ink.top.copy(alpha = .85f).toArgb()),
+        shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.Black.copy(alpha = .28f).toArgb(), Color.Black.copy(alpha = 0f).toArgb(), ink.top.copy(alpha = 0f).toArgb(), ink.top.copy(alpha = .85f).toArgb()),
             floatArrayOf(0f, .26f, .45f, 1f), Shader.TileMode.CLAMP)
     })
     c.drawRect(0f, 0f, W, h, Paint().apply {
-        shader = LinearGradient(0f, h / 2, 0f, h, android.graphics.Color.BLACK, clear, Shader.TileMode.CLAMP)
+        shader = LinearGradient(0f, h / 2, 0f, h, android.graphics.Color.BLACK, android.graphics.Color.TRANSPARENT, Shader.TileMode.CLAMP)
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     })
     c.restore()
