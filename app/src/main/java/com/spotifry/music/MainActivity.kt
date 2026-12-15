@@ -115,7 +115,10 @@ import com.spotifry.music.ui.share.MakePicturePage
 import com.spotifry.music.ui.share.SharePlaylistSheet
 import com.spotifry.music.ui.share.ShareSongSheet
 import com.spotifry.music.ui.share.ShareTarget
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.spotifry.music.data.bannerCrop
 import com.spotifry.music.ui.saved.SavedScreen
 import com.spotifry.music.data.source.isLocal
 import com.spotifry.music.data.source.isRadio
@@ -501,11 +504,39 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                         }
                         composable(Routes.PROFILE) {
                             val profile by profileVm.state.collectAsStateWithLifecycle()
+                            var editing by remember { mutableStateOf(false) }
+                            val bannerPic = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.banner)
+                            val photoPic = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.photo)
+                            val scope = androidx.compose.runtime.rememberCoroutineScope()
+                            val files = androidx.compose.ui.platform.LocalContext.current.contentResolver
+                            var cropping by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+                            var picking by remember { mutableStateOf("photo") }
+                            val gallery = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+                                if (uri != null) scope.launch {
+                                    val pic = com.spotifry.music.data.decodePicked(files, uri) ?: return@launch
+                                    if (picking == "photo") cropping = pic else withContext(Dispatchers.IO) {
+                                        val old = c.settings.banner.value
+                                        c.settings.setBanner(profilePictures.save("banner", pic.bannerCrop())); profilePictures.delete(old)
+                                    }
+                                }
+                            }
+                            fun pick(kind: String) { picking = kind; gallery.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                            fun remove(kind: String) = scope.launch(Dispatchers.IO) {
+                                if (kind == "photo") { val old = c.settings.photo.value; c.settings.setPhoto(""); profilePictures.delete(old) }
+                                else { val old = c.settings.banner.value; c.settings.setBanner(""); profilePictures.delete(old) }
+                            }
                             com.spotifry.music.ui.profile.ProfileScreen(profile, player.current, player.isPlaying, position, player.durationMs,
-                                banner = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.banner),
-                                photo = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.photo),
-                                onBack = { nav.popBackStack() }, onEdit = {}, onShare = { nav.navigate(Routes.PROFILE_SHARE) }, onBadges = { nav.navigate(Routes.PROFILE_BADGES) },
+                                banner = bannerPic, photo = photoPic,
+                                onBack = { nav.popBackStack() }, onEdit = { editing = true }, onShare = { nav.navigate(Routes.PROFILE_SHARE) }, onBadges = { nav.navigate(Routes.PROFILE_BADGES) },
                                 onOpenNowPlaying = { showPlayer = true }, onListening = { nav.navigate(Routes.LISTENING) { launchSingleTop = true } }, bottomInset = inset, onPlayPause = c.player::toggle)
+                            if (editing) com.spotifry.music.ui.profile.EditProfileSheet(profile.name, profile.bio, photoPic, bannerPic,
+                                onSave = { n, b -> c.settings.setName(n); c.settings.setBio(b); editing = false },
+                                onPickPhoto = { pick("photo") }, onRemovePhoto = { remove("photo") }, onPickBanner = { pick("banner") }, onRemoveBanner = { remove("banner") },
+                                onDismiss = { editing = false })
+                            cropping?.let { pic -> com.spotifry.music.ui.playlists.CropScreen(pic, { sq ->
+                                cropping = null
+                                scope.launch(Dispatchers.IO) { val old = c.settings.photo.value; c.settings.setPhoto(profilePictures.save("photo", sq)); profilePictures.delete(old) }
+                            }, { cropping = null }, inset) }
                         }
                         composable(Routes.SETTINGS_SOUND) { com.spotifry.music.ui.settings.SoundSettings(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(Routes.EQUALIZER) }, { nav.navigate(Routes.SETTINGS_LOSSLESS) }) }
                         composable(Routes.SETTINGS_LOSSLESS) { com.spotifry.music.ui.settings.LosslessSettings(settingsVm, { nav.popBackStack() }, inset) }
