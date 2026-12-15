@@ -499,6 +499,14 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                                 profilePhoto = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.photo),
                                 profileBanner = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.banner))
                         }
+                        composable(Routes.PROFILE) {
+                            val profile by profileVm.state.collectAsStateWithLifecycle()
+                            com.spotifry.music.ui.profile.ProfileScreen(profile, player.current, player.isPlaying, position, player.durationMs,
+                                banner = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.banner),
+                                photo = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.photo),
+                                onBack = { nav.popBackStack() }, onEdit = {}, onShare = { nav.navigate(Routes.PROFILE_SHARE) }, onBadges = { nav.navigate(Routes.PROFILE_BADGES) },
+                                onOpenNowPlaying = { showPlayer = true }, onListening = { nav.navigate(Routes.LISTENING) { launchSingleTop = true } }, bottomInset = inset)
+                        }
                         composable(Routes.SETTINGS_SOUND) { com.spotifry.music.ui.settings.SoundSettings(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(Routes.EQUALIZER) }, { nav.navigate(Routes.SETTINGS_LOSSLESS) }) }
                         composable(Routes.SETTINGS_LOSSLESS) { com.spotifry.music.ui.settings.LosslessSettings(settingsVm, { nav.popBackStack() }, inset) }
                         composable(Routes.SETTINGS_LOOK) { com.spotifry.music.ui.settings.LookSettings(settingsVm, { nav.popBackStack() }, inset) }
