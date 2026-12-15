@@ -133,6 +133,9 @@ object Routes {
     const val LISTEN = "listen"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
+    const val PROFILE = "profile"
+    const val PROFILE_BADGES = "profile/badges"
+    const val PROFILE_SHARE = "profile/share"
     const val EQUALIZER = "settings/equalizer"
     const val STORAGE = "settings/storage"
     const val SETTINGS_SOUND = "settings/sound"
@@ -226,7 +229,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     val route = backEntry?.destination?.route
     // an artist's photo and a playlist's cover run up under the status bar, so those pages get no top padding and no orange glow
     // pages with a photo or cover across the top run under the status bar
-    val artistPage = route == Routes.PLAYLIST || route == Routes.PAGE
+    val artistPage = route == Routes.PLAYLIST || route == Routes.PAGE || route == Routes.PROFILE
 
     val home: HomeViewModel = viewModel(factory = viewModelFactory { initializer { HomeViewModel(c.source, c.db.history(), c.db.songs(), c.player, c.recentSearches, c.db.plays().observeMostPlayed(5), c.localMusic.songs, c::warm, c.db.listens().observeAll(), c.forYou) } })
     val savedVm: SavedViewModel = viewModel(factory = viewModelFactory { initializer { SavedViewModel(c.db.songs(), c.downloads, c.player, c.localMusic, c.db.history(), c.restoreQueue) } })
@@ -240,6 +243,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     } }))
     val artistNames = remember { com.spotifry.music.ui.names.ArtistNames(c.settings, com.spotifry.music.data.NameLogos(java.io.File(c.filesDir, "artist_logos")), c.artistLogos) }
     val playlistCovers = remember { com.spotifry.music.data.PlaylistCovers(java.io.File(c.filesDir, "playlist_covers")) }
+    val profilePictures = remember { com.spotifry.music.data.ProfilePictures(java.io.File(c.filesDir, "profile")) }
+    val profileVm: com.spotifry.music.ui.profile.ProfileViewModel = viewModel(factory = viewModelFactory { initializer { com.spotifry.music.ui.profile.ProfileViewModel(c.db.listens(), c.db.songs(), c.db.playlists(), c.settings) } })
     val plVm: PlaylistsViewModel = viewModel(factory = viewModelFactory { initializer { PlaylistsViewModel(c.db.playlists(), c.db.songs(), c.player, com.spotifry.music.data.PlaylistOrders(c.prefs), playlistCovers, com.spotifry.music.data.NameLogos(java.io.File(c.filesDir, "playlist_logos"))) } })
     val listeningRow: com.spotifry.music.ui.listening.ListeningRowViewModel = viewModel(factory = viewModelFactory { initializer { com.spotifry.music.ui.listening.ListeningRowViewModel(c.db.listens()) } })
     val settingsVm: SettingsViewModel = viewModel(factory = viewModelFactory { initializer {
@@ -488,7 +493,12 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                             LaunchedEffect(Unit) { com.spotifry.music.data.spotifried.enqueueYearLookup(context) }
                             com.spotifry.music.ui.spotifried.SpotifriedScreen(vm, { nav.popBackStack() }, navInset, { song -> if (player.current?.id == song.id) c.player.toggle() else plVm.play(listOf(song.toSong()), 0) })
                         }
-                        composable(Routes.SETTINGS) { SettingsScreen(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(it) }, updates = c.updates) }
+                        composable(Routes.SETTINGS) {
+                            val profile by profileVm.state.collectAsStateWithLifecycle()
+                            SettingsScreen(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(it) }, updates = c.updates, profile = profile,
+                                profilePhoto = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.photo),
+                                profileBanner = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.banner))
+                        }
                         composable(Routes.SETTINGS_SOUND) { com.spotifry.music.ui.settings.SoundSettings(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(Routes.EQUALIZER) }, { nav.navigate(Routes.SETTINGS_LOSSLESS) }) }
                         composable(Routes.SETTINGS_LOSSLESS) { com.spotifry.music.ui.settings.LosslessSettings(settingsVm, { nav.popBackStack() }, inset) }
                         composable(Routes.SETTINGS_LOOK) { com.spotifry.music.ui.settings.LookSettings(settingsVm, { nav.popBackStack() }, inset) }
@@ -742,7 +752,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
 }
 
 /** Pages that start with a photo under the status bar: fading their top would show the window colour (white in light mode) as a pale strip over it. */
-private fun photoOnTop(route: String?) = route == Routes.PAGE || route == Routes.PLAYLIST
+private fun photoOnTop(route: String?) = route == Routes.PAGE || route == Routes.PLAYLIST || route == Routes.PROFILE
 
 /** A soft wash of the accent in the top right corner, behind the status bar and the screen title. */
 /** Fades the page out over its top 16 dp, so content scrolled up softens away under the status bar instead of being cut flat. */

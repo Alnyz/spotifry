@@ -47,7 +47,8 @@ import com.spotifry.music.data.UpdateState
 
 /** The main Settings page: category rows with a live line each. Every option lives on the page behind its row. */
 @Composable
-fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, onOpen: (String) -> Unit, modifier: Modifier = Modifier, updates: com.spotifry.music.data.Updates? = null) {
+fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, onOpen: (String) -> Unit, modifier: Modifier = Modifier, updates: com.spotifry.music.data.Updates? = null,
+    profile: com.spotifry.music.ui.profile.ProfileState? = null, profilePhoto: androidx.compose.ui.graphics.ImageBitmap? = null, profileBanner: androidx.compose.ui.graphics.ImageBitmap? = null) {
     val s = vm.settings
     val fade by s.fadeSeconds.collectAsStateWithLifecycle()
     val eqOn by s.eqOn.collectAsStateWithLifecycle()
@@ -72,6 +73,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp, o
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 24.dp)) {
         item { ScreenHeader("Settings", onBack = onBack) }
         if (updates != null) item { UpdateBanner(updates) }
+        if (profile != null) item { com.spotifry.music.ui.profile.ProfileCard(profile, profilePhoto, { onOpen(Routes.PROFILE) }, Modifier.padding(top = 4.dp), profileBanner) }
         item {
             Group("") {
                 NavRow(com.spotifry.music.ui.Icons.Mix, "Sound & playback", sound) { onOpen(Routes.SETTINGS_SOUND) }
