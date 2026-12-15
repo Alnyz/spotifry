@@ -40,7 +40,7 @@ private fun plainSettingTypes(): Map<String, String> =
         listOf(Settings.PITCH, Settings.FADE, Settings.TRANSITION, Settings.SILENCE_DB, Settings.SILENCE_CUT, Settings.ACCENT_COLOR, Settings.SPATIAL_HZ, Settings.SPATIAL_DB, Settings.SPATIAL_AMOUNT,
             Settings.TUNE_BALANCE, Settings.TUNE_WIDTH, Settings.TUNE_GAIN, Settings.TUNE_HIGH_PASS, Settings.TUNE_LOW_PASS, Settings.TUNE_NIGHT).associateWith { "int" } +
         (Settings.SPEED to "float") +
-        listOf(Settings.ARTISTS, Settings.NAME, Settings.BIO, Settings.THEME, Settings.EQ_PRESET, Settings.EQ_LEVELS, Settings.EQ_BANDS_KEY, Settings.EQ_BEFORE, Settings.EQ_SHAPE, Settings.EQ_BASE, Settings.SOUND_SET, Settings.ACCENT, Settings.ARTIST_NAMES, Settings.ADD_ONS, Settings.ADD_ON_NAMES, Settings.LOSSLESS_ORDER, "recent_searches").associateWith { "string" } +
+        listOf(Settings.ARTISTS, Settings.NAME, Settings.BIO, Settings.FRAME, Settings.THEME, Settings.EQ_PRESET, Settings.EQ_LEVELS, Settings.EQ_BANDS_KEY, Settings.EQ_BEFORE, Settings.EQ_SHAPE, Settings.EQ_BASE, Settings.SOUND_SET, Settings.ACCENT, Settings.ARTIST_NAMES, Settings.ADD_ONS, Settings.ADD_ON_NAMES, Settings.LOSSLESS_ORDER, "recent_searches").associateWith { "string" } +
         ("not_suggested" to "set")
 
 /** Makes a [BackupFile] from this phone, and merges one into it. */
@@ -105,7 +105,7 @@ class Backups(
         val unusable = unusableSettings(b)
         check(app.edit().apply {
             // a backup without a name leaves this phone's name alone
-            app.all.keys.filterNot { aboutThisPhone(it) || it in unusable || (it in setOf(Settings.NAME, Settings.BIO) && it !in b.settings) }.forEach { remove(it) }
+            app.all.keys.filterNot { aboutThisPhone(it) || it in unusable || (it in setOf(Settings.NAME, Settings.BIO, Settings.FRAME) && it !in b.settings) }.forEach { remove(it) }
             b.settings.filterKeys { !aboutThisPhone(it) && it !in unusable }.forEach { (k, v) ->
                 when (v) {
                     is Boolean -> putBoolean(k, v); is Int -> putInt(k, v); is Long -> putLong(k, v); is Float -> putFloat(k, v)

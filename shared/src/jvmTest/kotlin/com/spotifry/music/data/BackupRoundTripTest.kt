@@ -69,4 +69,12 @@ class BackupRoundTripTest {
         val b = backups.build()
         assertEquals(true, b.settings["keep_screen_on"]); assertEquals("x", b.settings["some_future_key"])
     }
+
+    @Test fun frameComesBackWithABackup() = runBlocking {
+        val (_, app1, backups1) = device()
+        app1.edit().putString(Settings.FRAME, "gold").apply()
+        val (_, app2, backups2) = device()
+        backups2.restore(backups1.build())
+        assertEquals("gold", app2.getString(Settings.FRAME, ""))
+    }
 }

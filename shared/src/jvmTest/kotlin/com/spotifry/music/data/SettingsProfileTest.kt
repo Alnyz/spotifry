@@ -19,4 +19,10 @@ class SettingsProfileTest {
         assertEquals("photo-1.jpg", again.photo.value)
         assertEquals("banner-1.jpg", again.banner.value)
     }
+
+    @Test fun frameIsKept() {
+        val prefs = MemoryPrefs()
+        Settings(prefs).setFrame(FrameId.VINYL)
+        assertEquals(FrameId.VINYL, Settings(prefs).frame.value)
+    }
 }

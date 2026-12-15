@@ -386,6 +386,11 @@ class Settings(private val prefs: Prefs) {
     val bio: StateFlow<String> = _bio
     fun setBio(raw: String) { val b = cleanName(raw, BIO_MAX); _bio.value = b; prefs.edit().putString(BIO, b).apply() }
 
+    private val _frame = MutableStateFlow(frameOf(prefs.getString(FRAME, "").orEmpty()))
+    /** The frame around the profile photo; [FrameId.NONE] when none. */
+    val frame: StateFlow<FrameId> = _frame
+    fun setFrame(f: FrameId) { _frame.value = f; prefs.edit().putString(FRAME, f.id).apply() }
+
     private val _photo = MutableStateFlow(prefs.getString(PHOTO, "").orEmpty())
     /** File name of the profile photo (see ProfilePictures); empty when none. */
     val photo: StateFlow<String> = _photo
@@ -445,6 +450,7 @@ class Settings(private val prefs: Prefs) {
         const val FANART_KEY = "fanart_key"
         const val NAME = "user_name"
         const val BIO = "user_bio"
+        const val FRAME = "user_frame"
         const val PHOTO = "user_photo"
         const val BANNER = "user_banner"
         const val DATA_SAVER = "data_saver"
