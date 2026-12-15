@@ -7,6 +7,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.spotifry.music.ui.theme.MusicTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.spotifry.music.data.BIO_MAX
+import com.spotifry.music.data.cleanName
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -20,7 +26,9 @@ class EditProfileSheetTest {
     @get:Rule val compose = createComposeRule()
 
     private fun show(name: String = "", bio: String = "", onSave: (String, String) -> Unit = { _, _ -> }) = compose.setContent {
-        MusicTheme { EditProfileContent(name, bio, null, null, onSave, {}, {}, {}, {}, {}) }
+        var n by remember { mutableStateOf(name) }
+        var b by remember { mutableStateOf(bio) }
+        MusicTheme { EditProfileContent(n, b, null, null, { n = it }, { b = it }, { onSave(cleanName(n), cleanName(b, BIO_MAX)) }, {}, {}, {}, {}, {}) }
     }
 
     @Test fun countersFollowInput() {
