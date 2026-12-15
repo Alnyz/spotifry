@@ -23,7 +23,7 @@ import java.io.InputStream
 const val DESKTOP_KEY_PREFIX = "desktop_"
 
 /** Keys in the `app` prefs that describe this phone or this install, not the listener's choices. */
-private fun aboutThisPhone(key: String) = key.startsWith(DESKTOP_KEY_PREFIX) || key == FIRST_LAUNCH_SEEN || key == UPDATE_LAST_CHECK || key == UPDATE_LATER || key.startsWith(PlaylistOrders.KEY_PREFIX) || key == Settings.FOR_YOU || key == Settings.FANART_KEY
+private fun aboutThisPhone(key: String) = key.startsWith(DESKTOP_KEY_PREFIX) || key == FIRST_LAUNCH_SEEN || key == UPDATE_LAST_CHECK || key == UPDATE_LATER || key.startsWith(PlaylistOrders.KEY_PREFIX) || key == Settings.FOR_YOU || key == Settings.FANART_KEY || key == Settings.PHOTO || key == Settings.BANNER
 
 /**
  * What the app reads each setting as. Reading a pref as another type throws, and Settings reads them all as the app starts,
@@ -105,7 +105,7 @@ class Backups(
         val unusable = unusableSettings(b)
         check(app.edit().apply {
             // a backup without a name leaves this phone's name alone
-            app.all.keys.filterNot { aboutThisPhone(it) || it in unusable || (it == Settings.NAME && Settings.NAME !in b.settings) }.forEach { remove(it) }
+            app.all.keys.filterNot { aboutThisPhone(it) || it in unusable || (it in setOf(Settings.NAME, Settings.BIO) && it !in b.settings) }.forEach { remove(it) }
             b.settings.filterKeys { !aboutThisPhone(it) && it !in unusable }.forEach { (k, v) ->
                 when (v) {
                     is Boolean -> putBoolean(k, v); is Int -> putInt(k, v); is Long -> putLong(k, v); is Float -> putFloat(k, v)

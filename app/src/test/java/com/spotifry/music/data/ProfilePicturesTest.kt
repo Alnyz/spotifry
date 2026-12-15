@@ -2,7 +2,6 @@ package com.spotifry.music.data
 
 import android.graphics.Bitmap
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,6 +36,5 @@ class ProfilePicturesTest {
         assertEquals(1000, b.width); assertEquals(500, b.height)
         val big = Bitmap.createBitmap(4000, 1000, Bitmap.Config.ARGB_8888).bannerCrop()
         assertEquals(1600, big.width); assertEquals(800, big.height)
-        assertNotNull(big)
     }
 }
