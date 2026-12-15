@@ -1,7 +1,7 @@
 package com.spotifry.music.ui.profile
 
 import android.content.Context
-import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -24,7 +24,7 @@ class BadgeArtTest {
             val name = "badge_$id$suffix"
             val res = context.resources.getIdentifier(name, "drawable", context.packageName)
             assertNotEquals(name, 0, res)
-            assertTrue(name, AppCompatResources.getDrawable(context, res)!!.intrinsicWidth > 0)
+            assertTrue(name, ContextCompat.getDrawable(context, res)!!.intrinsicWidth > 0)
         }
     }
 }
