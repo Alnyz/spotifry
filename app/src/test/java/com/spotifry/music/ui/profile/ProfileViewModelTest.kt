@@ -11,6 +11,7 @@ import com.spotifry.music.data.db.SongEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,11 +25,14 @@ import org.robolectric.annotation.Config
 class ProfileViewModelTest {
     private val ctx = ApplicationProvider.getApplicationContext<Context>()
     private val db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
-    private fun vm() = ProfileViewModel(db.listens(), db.songs(), db.playlists(), Settings(MemoryPrefs()))
+    private val settings = Settings(MemoryPrefs())
+    private fun vm() = ProfileViewModel(db.listens(), db.songs(), db.playlists(), settings)
+    @After fun close() = db.close()
     private suspend fun ProfileViewModel.loaded(wait: (ProfileState) -> Boolean) = withTimeout(10_000) { state.first(wait) }
 
     @Test fun emptyLogGivesZeros() = runBlocking {
-        val s = vm().loaded { true }
+        settings.setName("Sam") // the placeholder has no name, so seeing it proves the real combine ran
+        val s = vm().loaded { it.name == "Sam" }
         assertNull(s.title)
         assertEquals(0, s.plays)
         assertEquals(12, s.badges.size)
@@ -46,5 +50,17 @@ class ProfileViewModelTest {
         assertEquals(3, s.plays)
         assertEquals(2, s.songs)
         assertEquals(2, s.artists)
+    }
+
+    @Test fun topSongsAreSixByPlays() = runBlocking {
+        val now = System.currentTimeMillis()
+        var t = now - 100_000
+        for (i in 1..7) {
+            db.songs().upsert(SongEntity("s$i", "S$i", "A$i", 200, null, null, null, null))
+            repeat(i) { db.listens().insert(ListenEntity(t++, "s$i", 60)) }
+        }
+        val s = vm().loaded { it.plays > 0 }
+        assertEquals(listOf("s7", "s6", "s5", "s4", "s3", "s2"), s.topSongs.map { it.song.id })
+        assertEquals(listOf(7, 6, 5, 4, 3, 2), s.topSongs.map { it.plays })
     }
 }

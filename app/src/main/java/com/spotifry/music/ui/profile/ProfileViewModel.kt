@@ -3,12 +3,14 @@ package com.spotifry.music.ui.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spotifry.music.data.Badge
+import com.spotifry.music.data.LISTEN_SEC
 import com.spotifry.music.data.PeriodId
 import com.spotifry.music.data.Settings
 import com.spotifry.music.data.TopArtist
 import com.spotifry.music.data.TopSong
 import com.spotifry.music.data.badges
 import com.spotifry.music.data.db.ListenDao
+import com.spotifry.music.data.db.ListenRow
 import com.spotifry.music.data.db.PlaylistDao
 import com.spotifry.music.data.db.SongDao
 import com.spotifry.music.data.listeningStats
@@ -34,6 +36,13 @@ data class ProfileState(
     val earned get() = badges.filter { it.earnedAt != null }.sortedByDescending { it.earnedAt }
 }
 
+/** The six songs played most (30 s or more counts as a play); more seconds wins a tie. */
+internal fun topSongsByPlays(rows: List<ListenRow>): List<TopSong> =
+    rows.filter { it.song != null }.groupBy { it.songId }.values.mapNotNull { l ->
+        val plays = l.count { it.secondsHeard >= LISTEN_SEC }
+        if (plays == 0) null else TopSong(l.last().song!!, l.sumOf { it.secondsHeard.toLong() }, plays)
+    }.sortedWith(compareByDescending<TopSong> { it.plays }.thenByDescending { it.seconds }).take(6)
+
 class ProfileViewModel(listens: ListenDao, songs: SongDao, playlists: PlaylistDao, settings: Settings) : ViewModel() {
     private val who = combine(settings.name, settings.bio, settings.photo, settings.banner) { n, b, p, bn -> listOf(n, b, p, bn) }
     private val empty = ProfileState("", "", "", "", null, null, 0, 0, 0, 0, 0, emptyList(), emptyList(), badges(emptyList(), emptyList(), emptyList()))
@@ -47,8 +56,7 @@ class ProfileViewModel(listens: ListenDao, songs: SongDao, playlists: PlaylistDa
             stats?.firstDate,
             all?.plays ?: 0, all?.songs ?: 0, all?.artistCount ?: 0, stats?.daysPlayed ?: 0, stats?.longestRun ?: 0,
             all?.artists.orEmpty().take(3),
-            // shortcut: ListeningStats keeps five songs by time, so six are never reached; raise its cap if six are wanted
-            all?.topSongs.orEmpty().sortedByDescending { it.plays }.take(6),
+            topSongsByPlays(rows),
             badges(rows, saved.mapNotNull { it.savedAt }, lists.map { it.createdAt }),
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), empty)
