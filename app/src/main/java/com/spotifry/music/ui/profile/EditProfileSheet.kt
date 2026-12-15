@@ -82,7 +82,7 @@ internal fun EditProfileContent(
             Box(Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(18.dp)).background(scheme.surfaceVariant)) {
                 banner?.let { Image(it, null, Modifier.fillMaxWidth().height(140.dp), contentScale = ContentScale.Crop) }
             }
-            PicMenu(Modifier.align(Alignment.BottomEnd).padding(10.dp), "Your banner", "Remove banner", banner != null, onPickBanner, onRemoveBanner) { open ->
+            PicMenu(Modifier.align(Alignment.TopEnd).padding(top = 90.dp, end = 10.dp), "Your banner", "Remove banner", banner != null, onPickBanner, onRemoveBanner) { open ->
                 Row(Modifier.height(40.dp).glass(GlassOnPhoto).clickable(role = Role.Button, onClick = open).padding(start = 12.dp, end = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Icon(Icons.Camera, null, Modifier.size(18.dp), tint = Color.White)
                     Text("Change banner", color = Color.White, style = MaterialTheme.typography.labelLarge)
@@ -98,7 +98,7 @@ internal fun EditProfileContent(
                 }
             }
         }
-        Field("Name", name, NAME_MAX, "Shown here and in Spotifried", Modifier.padding(top = 64.dp), singleLine = true) { onName(cutName(it.replace('\n', ' '))) }
+        Field("Name", name, NAME_MAX, "Shown here and in Spotifried", Modifier.padding(top = 20.dp), singleLine = true) { onName(cutName(it.replace('\n', ' '))) }
         Field("Bio", bio, BIO_MAX, "A line or two about you and your music", Modifier.padding(top = 18.dp), singleLine = false) { onBio(cutName(it.replace('\n', ' '), BIO_MAX)) }
         Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Lock, null, Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
