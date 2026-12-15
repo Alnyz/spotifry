@@ -7,7 +7,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNode
 import com.spotifry.music.data.Badge
 import com.spotifry.music.data.BadgeId
 import com.spotifry.music.ui.theme.MusicTheme

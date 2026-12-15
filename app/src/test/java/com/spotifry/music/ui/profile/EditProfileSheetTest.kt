@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.spotifry.music.ui.theme.MusicTheme
@@ -35,7 +36,7 @@ class EditProfileSheetTest {
         show()
         compose.onNodeWithText("Name").performTextInput("Ali")
         compose.onNodeWithText("3 / 20").assertIsDisplayed()
-        compose.onNodeWithText("0 / 100").assertIsDisplayed()
+        compose.onNodeWithText("0 / 100").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun nameIsCutAt20() {
@@ -49,9 +50,9 @@ class EditProfileSheetTest {
         show("Old", "x") { n, b -> saved = n to b }
         compose.onNodeWithText("Name").performTextClearance()
         compose.onNodeWithText("Name").performTextInput("  Ali  ")
-        compose.onNodeWithText("Bio").performTextClearance()
+        compose.onNodeWithText("Bio").performScrollTo().performTextClearance()
         compose.onNodeWithText("Bio").performTextInput("rain")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Save").performScrollTo().performClick()
         assertEquals("Ali" to "rain", saved)
     }
 }

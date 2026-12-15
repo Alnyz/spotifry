@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.spotifry.music.ui.profile
 
 import androidx.compose.foundation.Image
@@ -49,7 +51,7 @@ import com.spotifry.music.data.NAME_MAX
 import com.spotifry.music.data.cutName
 import com.spotifry.music.ui.Icons
 
-/** One sheet for the banner, photo, name and bio. Nothing is kept until Save; picking or removing a picture applies at once. */
+/** One sheet for the banner, photo, name and bio. Nothing is kept until Save, pictures included. */
 @Composable
 fun EditProfileSheet(
     name: String, bio: String, photo: ImageBitmap?, banner: ImageBitmap?,
