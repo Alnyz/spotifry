@@ -76,7 +76,7 @@ import com.spotifry.music.ui.names.StyledName
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private fun num(n: Int) = String.format(Locale.US, "%,d", n)
+internal fun num(n: Int) = String.format(Locale.US, "%,d", n)
 
 /**
  * The full profile, built like an album page: the banner across the top and blurred behind the page, the photo over its

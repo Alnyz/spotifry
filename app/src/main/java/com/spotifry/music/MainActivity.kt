@@ -503,6 +503,10 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                                 profilePhoto = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.photo),
                                 profileBanner = com.spotifry.music.ui.profile.rememberProfilePicture(profilePictures, profile.banner))
                         }
+                        composable(Routes.PROFILE_SHARE) {
+                            val profile by profileVm.state.collectAsStateWithLifecycle()
+                            com.spotifry.music.ui.profile.ShareProfileScreen(profile, profilePictures, { nav.popBackStack() }, Modifier.padding(bottom = inset))
+                        }
                         composable(Routes.PROFILE_BADGES) {
                             val profile by profileVm.state.collectAsStateWithLifecycle()
                             com.spotifry.music.ui.profile.BadgesScreen(profile.badges, { nav.popBackStack() }, Modifier.padding(bottom = inset))
