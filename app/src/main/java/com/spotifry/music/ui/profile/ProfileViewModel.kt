@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 
@@ -45,9 +46,10 @@ internal fun topSongsByPlays(rows: List<ListenRow>): List<TopSong> =
 
 class ProfileViewModel(listens: ListenDao, songs: SongDao, playlists: PlaylistDao, settings: Settings) : ViewModel() {
     private val who = combine(settings.name, settings.bio, settings.photo, settings.banner) { n, b, p, bn -> listOf(n, b, p, bn) }
-    private val empty = ProfileState("", "", "", "", null, null, 0, 0, 0, 0, 0, emptyList(), emptyList(), badges(emptyList(), emptyList(), emptyList()))
+    // name, bio and pictures come straight from settings; only the counts wait for the listening log
+    private val empty = ProfileState(settings.name.value, settings.bio.value, settings.photo.value, settings.banner.value, null, null, 0, 0, 0, 0, 0, emptyList(), emptyList(), badges(emptyList(), emptyList(), emptyList()))
 
-    val state: StateFlow<ProfileState> = combine(who, listens.observeAll(), songs.observeSaved(), playlists.observePlaylists()) { w, rows, saved, lists ->
+    val state: StateFlow<ProfileState> = combine(who, listens.observeAll().onStart { emit(emptyList()) }, songs.observeSaved().onStart { emit(emptyList()) }, playlists.observePlaylists().onStart { emit(emptyList()) }) { w, rows, saved, lists ->
         val stats = listeningStats(rows)
         val all = stats?.periods?.firstOrNull { it.id == PeriodId.ALL }
         ProfileState(

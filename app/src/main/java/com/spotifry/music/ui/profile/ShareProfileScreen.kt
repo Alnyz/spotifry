@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -67,7 +66,7 @@ fun ShareProfileScreen(state: ProfileState, pictures: ProfilePictures, onBack: (
     val scope = rememberCoroutineScope()
     var bg by remember { mutableStateOf(CardBackground.COVER) }
 
-    val art by produceState<Art?>(null, state.photo, state.banner, state.topSongs) {
+    val art by produceState<Art?>(null, state.photo, state.banner, state.topSongs.take(3).map { it.song.id }) {
         value = withContext(Dispatchers.IO) {
             fun load(name: String) = pictures.file(name)?.let { BitmapFactory.decodeFile(it.path) }
             val banner = load(state.banner)
@@ -75,14 +74,17 @@ fun ShareProfileScreen(state: ProfileState, pictures: ProfilePictures, onBack: (
             Art(load(state.photo), banner, banner?.let(::tintOf), covers)
         }
     }
-    val card by produceState<Bitmap?>(null, art, state, bg, accent) {
+    // only what the picture draws; the 10 s listening ticks change the seconds, not the picture
+    val drawn = listOf(state.name, state.bio, state.title, state.since, state.plays, state.songs, state.artists, state.daysPlayed,
+        state.earned.take(6).map { it.id }, state.topSongs.take(3).map { it.song.id to it.song.title })
+    val card by produceState<Bitmap?>(null, art, drawn, bg, accent) {
         val a = art ?: return@produceState
         value = withContext(Dispatchers.Default) { drawProfilePicture(context, state, a.photo, a.banner, bg, a.tint, accent, a.covers) }
     }
 
     BackHandler(onBack = onBack)
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.statusBarsPadding()) { // the bottom gap comes from the caller's inset, which already holds the navigation bar
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 IconButton(onBack, Modifier.size(48.dp)) { Icon(Icons.Close, "Close") }
                 Text("Share your profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
