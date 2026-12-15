@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -96,16 +100,20 @@ fun ProfileScreen(
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val statusH = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
-    val cover = remember(banner) { banner?.let { tintOf(it.asAndroidBitmap()) } }
+    val art = rememberPageArt(banner, state)
+    val cover = remember(art) { art?.let { tintOf(it.asAndroidBitmap()) } }
+    val list = rememberLazyListState()
+    // once the photo has scrolled away, a band of the page colour keeps the clock readable
+    val shade by animateFloatAsState(if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 400) 1f else 0f, label = "status shade")
     val veilTop = veilColors(cover ?: scheme.primary).first
     val ink = if (scheme.background.luminance() < .5f) Color.White else scheme.onBackground
     val sub = ink.copy(alpha = .74f)
     val named = state.name.isNotEmpty()
     val earned = state.earned
     Box(modifier.fillMaxSize()) {
-        // no banner: the page takes the accent colour instead
-        CoverBackdrop(banner, cover ?: scheme.primary, Modifier.matchParentSize())
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 16.dp)) {
+        // no banner: the page is coloured from the cover of the song played most
+        CoverBackdrop(art, cover ?: scheme.primary, Modifier.matchParentSize())
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = bottomInset + 16.dp)) {
             item { Box {
                 com.spotifry.music.ui.theme.WhiteStatusIcons()
                 Box(Modifier.fillMaxWidth().height(212.dp)) {
@@ -172,7 +180,7 @@ fun ProfileScreen(
                             Icon(if (isPlaying) Icons.Pause else Icons.Play, if (isPlaying) "Pause" else "Play", Modifier.size(22.dp))
                         }
                     }
-                    Progress(position, durationMs, ink, sub)
+                    if (durationMs > 0) Progress(position, durationMs, ink, sub)
                 }
 
                 Card {
@@ -246,6 +254,7 @@ fun ProfileScreen(
                 }
             } }
         }
+        Box(Modifier.fillMaxWidth().height(statusH + 20.dp).graphicsLayer { alpha = shade }.background(Brush.verticalGradient(0f to veilTop, .6f to veilTop.copy(alpha = .85f), 1f to veilTop.copy(alpha = 0f))))
     }
 }
 
