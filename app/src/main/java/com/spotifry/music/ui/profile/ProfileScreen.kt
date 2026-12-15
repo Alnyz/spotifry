@@ -123,7 +123,7 @@ fun ProfileScreen(
                 // the 112 dp photo overlaps the banner by 66 dp; its frame (with none, a 4 dp ring of the page colour) is drawn
                 // over it, and the 20 dp side padding leaves room for the widest frame
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 212.dp - 66.dp)) {
-                    Box(Modifier.size(112.dp).photoFrame(state.frame, moving = true, pageColor = veilTop.copy(alpha = .85f)).clip(CircleShape)
+                    Box(Modifier.size(112.dp).graphicsLayer().photoFrame(state.frame, moving = true, pageColor = veilTop.copy(alpha = .85f)).clip(CircleShape)
                         .background(if (named) scheme.primary else scheme.surfaceContainerHigh), Alignment.Center) {
                         when {
                             photo != null -> Image(photo, "Your photo", Modifier.matchParentSize(), contentScale = ContentScale.Crop)

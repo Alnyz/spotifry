@@ -121,7 +121,7 @@ fun drawProfilePicture(
     // the photo in a ring of the background's colour; no photo: the name's first letter
     val cx = SIDE + AVATAR / 2
     val cy = AVATAR_TOP + AVATAR / 2
-    c.drawCircle(cx, cy, AVATAR / 2 + 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.top.toArgb() })
+    if (state.frame == FrameId.NONE) c.drawCircle(cx, cy, AVATAR / 2 + 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.top.toArgb() })
     val disc = RectF(SIDE, AVATAR_TOP, SIDE + AVATAR, AVATAR_TOP + AVATAR)
     if (photo != null) drawCropped(c, photo, disc, AVATAR / 2)
     else {
