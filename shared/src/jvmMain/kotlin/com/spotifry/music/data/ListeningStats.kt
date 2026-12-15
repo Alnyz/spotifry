@@ -14,7 +14,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-private const val LISTEN_SEC = (LISTEN_MS / 1000).toInt()
+internal const val LISTEN_SEC = (LISTEN_MS / 1000).toInt()
 private const val TOP = 5
 /** Under this many, a list isn't shown: a top one says nothing. */
 const val MIN_TOP = 3
