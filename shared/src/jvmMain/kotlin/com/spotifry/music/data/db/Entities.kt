@@ -84,6 +84,7 @@ data class PlayCountRow(val songId: String, val n: Int)
 
 data class PlaylistWithCounts(val id: Long, val name: String, val songCount: Int, val savedCount: Int, val number: Int, val cover: String? = null,
     val nameStyle: String? = null, val nameLogo: String? = null, val logoTint: Boolean = true, val nameShow: String? = null,
+    val createdAt: Long = 0,
 )
 
 fun PlaylistWithCounts.look() = com.spotifry.music.data.NameLook(com.spotifry.music.data.NameShow.of(nameShow), com.spotifry.music.data.NameStyle.of(nameStyle), nameLogo, logoTint)

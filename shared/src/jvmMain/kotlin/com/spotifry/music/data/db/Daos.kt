@@ -90,7 +90,7 @@ abstract class PlaylistDao {
         "SELECT p.id AS id, p.name AS name, " +
             "(SELECT COUNT(*) FROM playlist_songs ps WHERE ps.playlistId = p.id) AS songCount, " +
             "(SELECT COUNT(*) FROM playlist_songs ps JOIN songs s ON s.id = ps.songId WHERE ps.playlistId = p.id AND s.filePath IS NOT NULL) AS savedCount, " +
-            "p.id AS number, p.cover AS cover, p.nameStyle AS nameStyle, p.nameLogo AS nameLogo, p.logoTint AS logoTint, p.nameShow AS nameShow " +
+            "p.id AS number, p.cover AS cover, p.nameStyle AS nameStyle, p.nameLogo AS nameLogo, p.logoTint AS logoTint, p.nameShow AS nameShow, p.createdAt AS createdAt " +
             "FROM playlists p ORDER BY p.id"
     )
     abstract fun observePlaylists(): Flow<List<PlaylistWithCounts>>
