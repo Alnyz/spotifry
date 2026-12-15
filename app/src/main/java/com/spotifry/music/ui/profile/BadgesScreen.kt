@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -15,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -56,9 +59,9 @@ fun BadgesScreen(badges: List<Badge>, onBack: () -> Unit, modifier: Modifier = M
         item { ScreenHeader("Badges", subtitle = "${earned.size} of 12 earned", onBack = onBack) }
         item { SectionTitle("Earned") }
         items(earned.chunked(3)) { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(horizontal = 12.dp).padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
                 for (b in row) Column(
-                    Modifier.weight(1f).heightIn(min = 148.dp).clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainer)
+                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 148.dp).clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainer)
                         .clickable { open = b.id.name }.padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 14.dp),
                     Arrangement.Top, Alignment.CenterHorizontally,
                 ) {
@@ -72,7 +75,8 @@ fun BadgesScreen(badges: List<Badge>, onBack: () -> Unit, modifier: Modifier = M
         item { SectionTitle("Not yet") }
         item {
             Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainer)) {
-                todo.forEach { b ->
+                todo.forEachIndexed { i, b ->
+                    if (i > 0) HorizontalDivider(color = scheme.outlineVariant)
                     Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                         BadgePin(b.id, false, 48.dp)
                         Column(Modifier.weight(1f)) {
