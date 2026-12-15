@@ -1,12 +1,15 @@
 package com.spotifry.music.ui.profile
 
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import com.spotifry.music.data.Badge
 import com.spotifry.music.data.BadgeId
+import com.spotifry.music.data.FrameId
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.data.testSong
 import com.spotifry.music.ui.theme.MusicTheme
@@ -60,5 +63,13 @@ class ProfileScreenTest {
         show(state("Ali", earned = 5))
         scrollTo("Badges · 5 of 12")
         compose.onNodeWithText("Badges · 5 of 12").assertExists()
+    }
+
+    @Test fun aFrameKeepsNameAndButtonsInPlace() {
+        show(state("Ali").copy(frame = FrameId.VINYL))
+        compose.onNodeWithText("Ali").assertIsDisplayed()
+        compose.onNodeWithText("Share").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Edit profile").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Your listening").assertIsDisplayed()
     }
 }

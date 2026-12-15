@@ -3,6 +3,7 @@ package com.spotifry.music.ui.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spotifry.music.data.Badge
+import com.spotifry.music.data.FrameId
 import com.spotifry.music.data.LISTEN_SEC
 import com.spotifry.music.data.PeriodId
 import com.spotifry.music.data.Settings
@@ -33,6 +34,7 @@ data class ProfileState(
     val topArtists: List<TopArtist>,
     val topSongs: List<TopSong>,
     val badges: List<Badge>,
+    val frame: FrameId = FrameId.NONE,
 ) {
     val earned get() = badges.filter { it.earnedAt != null }.sortedByDescending { it.earnedAt }
 }
@@ -47,9 +49,9 @@ internal fun topSongsByPlays(rows: List<ListenRow>): List<TopSong> =
 class ProfileViewModel(listens: ListenDao, songs: SongDao, playlists: PlaylistDao, settings: Settings) : ViewModel() {
     private val who = combine(settings.name, settings.bio, settings.photo, settings.banner) { n, b, p, bn -> listOf(n, b, p, bn) }
     // name, bio and pictures come straight from settings; only the counts wait for the listening log
-    private val empty = ProfileState(settings.name.value, settings.bio.value, settings.photo.value, settings.banner.value, null, null, 0, 0, 0, 0, 0, emptyList(), emptyList(), badges(emptyList(), emptyList(), emptyList()))
+    private val empty = ProfileState(settings.name.value, settings.bio.value, settings.photo.value, settings.banner.value, null, null, 0, 0, 0, 0, 0, emptyList(), emptyList(), badges(emptyList(), emptyList(), emptyList()), settings.frame.value)
 
-    val state: StateFlow<ProfileState> = combine(who, listens.observeAll().onStart { emit(emptyList()) }, songs.observeSaved().onStart { emit(emptyList()) }, playlists.observePlaylists().onStart { emit(emptyList()) }) { w, rows, saved, lists ->
+    val state: StateFlow<ProfileState> = combine(who, listens.observeAll().onStart { emit(emptyList()) }, songs.observeSaved().onStart { emit(emptyList()) }, playlists.observePlaylists().onStart { emit(emptyList()) }, settings.frame) { w, rows, saved, lists, frame ->
         val stats = listeningStats(rows)
         val all = stats?.periods?.firstOrNull { it.id == PeriodId.ALL }
         ProfileState(
@@ -60,6 +62,7 @@ class ProfileViewModel(listens: ListenDao, songs: SongDao, playlists: PlaylistDa
             all?.artists.orEmpty().take(3),
             topSongsByPlays(rows),
             badges(rows, saved.mapNotNull { it.savedAt }, lists.map { it.createdAt }),
+            frame,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), empty)
 }

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.spotifry.music.data.Badge
 import com.spotifry.music.data.BadgeId
+import com.spotifry.music.data.FrameId
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -39,5 +40,11 @@ class ProfileCardTest {
         compose.setContent { ProfileCard(state("Ali", null, 1), null, { opened++ }) }
         compose.onNodeWithText("1 badge").performClick()
         assertEquals(1, opened)
+    }
+
+    @Test fun aFrameKeepsNameAndLine() {
+        compose.setContent { ProfileCard(state("Ali", "Evening listener", 5).copy(frame = FrameId.HEADPHONES), null, {}) }
+        compose.onNodeWithText("Ali").assertExists()
+        compose.onNodeWithText("Evening listener · 5 badges").assertExists()
     }
 }

@@ -522,6 +522,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                             // what the sheet has changed so far; nothing touches disk or settings until Save
                             var draftName by rememberSaveable { mutableStateOf("") }
                             var draftBio by rememberSaveable { mutableStateOf("") }
+                            var draftFrame by rememberSaveable { mutableStateOf(com.spotifry.music.data.FrameId.NONE) }
+                            var choosingFrame by rememberSaveable { mutableStateOf(false) }
                             var newPhoto by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
                             var newBanner by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
                             var photoGone by rememberSaveable { mutableStateOf(false) }
@@ -537,14 +539,14 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                                 }
                             }
                             fun pick(kind: String) { picking = kind; gallery.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                            fun close() { editing = false; newPhoto = null; newBanner = null; photoGone = false; bannerGone = false }
+                            fun close() { editing = false; choosingFrame = false; newPhoto = null; newBanner = null; photoGone = false; bannerGone = false }
                             fun save() {
-                                val n = draftName; val b = draftBio; val ph = newPhoto; val ban = newBanner
+                                val n = draftName; val b = draftBio; val f = draftFrame; val ph = newPhoto; val ban = newBanner
                                 val dropPhoto = photoGone; val dropBanner = bannerGone
                                 close()
                                 scope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
                                     val s = c.settings
-                                    s.setName(n); s.setBio(b)
+                                    s.setName(n); s.setBio(b); s.setFrame(f)
                                     // a failed picture write keeps the name and bio and the old pictures
                                     val failed = listOf(
                                         Triple(ph, dropPhoto, "photo") to { v: String -> s.setPhoto(v) },
@@ -564,14 +566,17 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                             val shownBanner = if (bannerGone) null else newBanner?.let { it.asImageBitmap() } ?: bannerPic
                             com.spotifry.music.ui.profile.ProfileScreen(profile, player.current, player.isPlaying, position, player.durationMs,
                                 banner = bannerPic, photo = photoPic,
-                                onBack = { nav.popBackStack() }, onEdit = { draftName = c.settings.name.value; draftBio = c.settings.bio.value; editing = true }, onShare = { nav.navigate(Routes.PROFILE_SHARE) }, onBadges = { nav.navigate(Routes.PROFILE_BADGES) },
+                                onBack = { nav.popBackStack() }, onEdit = { draftName = c.settings.name.value; draftBio = c.settings.bio.value; draftFrame = c.settings.frame.value; editing = true }, onShare = { nav.navigate(Routes.PROFILE_SHARE) }, onBadges = { nav.navigate(Routes.PROFILE_BADGES) },
                                 onOpenNowPlaying = { showPlayer = true }, onListening = { nav.navigate(Routes.LISTENING) { launchSingleTop = true } }, bottomInset = inset, onPlayPause = c.player::toggle)
                             // the sheet steps aside while the photo is being cropped; the drafts above stay
-                            if (editing && cropping == null) com.spotifry.music.ui.profile.EditProfileSheet(draftName, draftBio, shownPhoto, shownBanner,
+                            if (editing && cropping == null) com.spotifry.music.ui.profile.EditProfileSheet(draftName, draftBio, shownPhoto, shownBanner, draftFrame,
                                 onName = { draftName = it }, onBio = { draftBio = it }, onSave = ::save,
                                 onPickPhoto = { pick("photo") }, onRemovePhoto = { newPhoto = null; photoGone = true },
                                 onPickBanner = { pick("banner") }, onRemoveBanner = { newBanner = null; bannerGone = true },
-                                onDismiss = ::close)
+                                onPickFrame = { choosingFrame = true }, onDismiss = ::close)
+                            // over the edit sheet; the frame picked is only a draft until Save there
+                            if (editing && choosingFrame && cropping == null) com.spotifry.music.ui.profile.FramePickerSheet(draftFrame, shownPhoto, shownBanner,
+                                onUse = { draftFrame = it; choosingFrame = false }, onDismiss = { choosingFrame = false })
                             cropping?.let { pic -> com.spotifry.music.ui.playlists.CropScreen(pic, { sq -> cropping = null; newPhoto = sq; photoGone = false }, { cropping = null }, inset) }
                         }
                         composable(Routes.SETTINGS_SOUND) { com.spotifry.music.ui.settings.SoundSettings(settingsVm, { nav.popBackStack() }, inset, { nav.navigate(Routes.EQUALIZER) }, { nav.navigate(Routes.SETTINGS_LOSSLESS) }) }

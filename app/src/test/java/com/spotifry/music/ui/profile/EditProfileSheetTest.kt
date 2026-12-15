@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.spotifry.music.data.BIO_MAX
+import com.spotifry.music.data.FrameId
 import com.spotifry.music.data.cleanName
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -26,10 +27,10 @@ import org.robolectric.annotation.Config
 class EditProfileSheetTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun show(name: String = "", bio: String = "", onSave: (String, String) -> Unit = { _, _ -> }) = compose.setContent {
+    private fun show(name: String = "", bio: String = "", frame: FrameId = FrameId.NONE, onPickFrame: () -> Unit = {}, onSave: (String, String) -> Unit = { _, _ -> }) = compose.setContent {
         var n by remember { mutableStateOf(name) }
         var b by remember { mutableStateOf(bio) }
-        MusicTheme { EditProfileContent(n, b, null, null, { n = it }, { b = it }, { onSave(cleanName(n), cleanName(b, BIO_MAX)) }, {}, {}, {}, {}, {}) }
+        MusicTheme { EditProfileContent(n, b, null, null, frame, { n = it }, { b = it }, { onSave(cleanName(n), cleanName(b, BIO_MAX)) }, {}, {}, {}, {}, onPickFrame, {}) }
     }
 
     @Test fun countersFollowInput() {
@@ -54,5 +55,14 @@ class EditProfileSheetTest {
         compose.onNodeWithText("Bio").performTextInput("rain")
         compose.onNodeWithText("Save").performScrollTo().performClick()
         assertEquals("Ali" to "rain", saved)
+    }
+
+    @Test fun frameRowShowsTheFrameAndOpensThePicker() {
+        var opened = 0
+        show(frame = FrameId.HEADPHONES, onPickFrame = { opened++ })
+        compose.onNodeWithText("Frame").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Headphones").assertIsDisplayed()
+        compose.onNodeWithText("Frame").performClick()
+        assertEquals(1, opened)
     }
 }

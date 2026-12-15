@@ -40,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -121,9 +120,10 @@ fun ProfileScreen(
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .32f), .3f to Color.Transparent)))
                     GlassButton(onBack, true, 48.dp, GlassOnPhoto, Modifier.padding(start = 12.dp, top = statusH + 4.dp)) { Icon(Icons.Back, "Back", Modifier.size(22.dp)) }
                 }
-                // the 112 dp photo overlaps the banner by 66 dp; its 4 dp ring is drawn outside it, as in the mockup
+                // the 112 dp photo overlaps the banner by 66 dp; its frame (with none, a 4 dp ring of the page colour) is drawn
+                // over it, and the 20 dp side padding leaves room for the widest frame
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 212.dp - 66.dp)) {
-                    Box(Modifier.size(112.dp).drawBehind { drawCircle(veilTop.copy(alpha = .85f), size.minDimension / 2 + 4.dp.toPx()) }.clip(CircleShape)
+                    Box(Modifier.size(112.dp).photoFrame(state.frame, moving = true, pageColor = veilTop.copy(alpha = .85f)).clip(CircleShape)
                         .background(if (named) scheme.primary else scheme.surfaceContainerHigh), Alignment.Center) {
                         when {
                             photo != null -> Image(photo, "Your photo", Modifier.matchParentSize(), contentScale = ContentScale.Crop)

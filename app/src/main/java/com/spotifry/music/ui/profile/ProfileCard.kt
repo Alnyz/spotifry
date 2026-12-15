@@ -81,7 +81,7 @@ fun ProfileCard(state: ProfileState, photo: ImageBitmap?, onOpen: () -> Unit, mo
         else Box(Modifier.fillMaxWidth().height(96.dp).background(Brush.verticalGradient(listOf(scheme.primary.copy(alpha = .3f), Color.Transparent))))
         if (banner != null) Image(banner, null, Modifier.fillMaxWidth().height(96.dp).fadeOutBottom(.2f), contentScale = ContentScale.Crop)
         Row(Modifier.padding(start = 16.dp, end = 10.dp, top = 66.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp), Alignment.Bottom) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(if (!setUp || state.name.isEmpty()) scheme.surfaceContainerHigh else scheme.primary), Alignment.Center) {
+            Box(Modifier.size(56.dp).photoFrame(state.frame, moving = false, pageColor = Color.Transparent).clip(CircleShape).background(if (!setUp || state.name.isEmpty()) scheme.surfaceContainerHigh else scheme.primary), Alignment.Center) {
                 when {
                     photo != null -> Image(photo, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                     state.name.isNotEmpty() -> Text(state.name.first().uppercase(), color = scheme.onPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
