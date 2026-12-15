@@ -2,7 +2,6 @@ package com.spotifry.music.ui.profile
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -90,6 +91,7 @@ fun ProfileScreen(
     /** The listening page, from Top artists and On repeat. */
     onListening: () -> Unit = {},
     bottomInset: Dp = 0.dp,
+    onPlayPause: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -111,9 +113,9 @@ fun ProfileScreen(
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .32f), .3f to Color.Transparent)))
                     GlassButton(onBack, true, 48.dp, GlassOnPhoto, Modifier.padding(start = 12.dp, top = statusH + 4.dp)) { Icon(Icons.Back, "Back", Modifier.size(22.dp)) }
                 }
-                // the photo overlaps the banner's lower 66 dp
+                // the 112 dp photo overlaps the banner by 66 dp; its 4 dp ring is drawn outside it, as in the mockup
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 212.dp - 66.dp)) {
-                    Box(Modifier.size(112.dp).border(4.dp, veilTop.copy(alpha = .85f), CircleShape).padding(4.dp).clip(CircleShape)
+                    Box(Modifier.size(112.dp).drawBehind { drawCircle(veilTop.copy(alpha = .85f), size.minDimension / 2 + 4.dp.toPx()) }.clip(CircleShape)
                         .background(if (named) scheme.primary else scheme.surfaceContainerHigh), Alignment.Center) {
                         when {
                             photo != null -> Image(photo, "Your photo", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
@@ -147,6 +149,7 @@ fun ProfileScreen(
                             Text("Share", color = on, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                         GlassButton(onEdit, true, 48.dp, glassOnPage()) { Icon(Icons.Edit, "Edit profile", Modifier.size(22.dp)) }
+                        GlassButton(onListening, true, 48.dp, glassOnPage()) { Icon(Icons.Chart, "Your listening", Modifier.size(22.dp)) }
                     }
                     if (state.bio.isNotEmpty()) Text(state.bio, Modifier.padding(top = 18.dp).widthIn(max = 340.dp), color = ink, fontSize = 16.sp, lineHeight = 23.sp)
                 }
@@ -164,6 +167,9 @@ fun ProfileScreen(
                         Column(Modifier.weight(1f)) {
                             Text(nowPlaying.title, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(nowPlaying.artist, color = sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        GlassButton(onPlayPause, true, 44.dp, glassOnPage()) {
+                            Icon(if (isPlaying) Icons.Pause else Icons.Play, if (isPlaying) "Pause" else "Play", Modifier.size(22.dp))
                         }
                     }
                     Progress(position, durationMs, ink, sub)
@@ -234,8 +240,10 @@ fun ProfileScreen(
                     }
                 }
 
-                Text("Only you see this. It stays on your phone.", Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), color = sub, fontSize = 13.sp,
-                    textAlign = TextAlign.Center)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    Icon(Icons.Lock, null, Modifier.size(15.dp), tint = sub)
+                    Text("Only you see this. It stays on your phone.", color = sub, fontSize = 13.sp)
+                }
             } }
         }
     }
@@ -251,9 +259,9 @@ private fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope
 /** A card's small heading; with [onAll], an "All" link on the right. */
 @Composable
 private fun Header(text: String, sub: Color, ink: Color = sub, onAll: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), color = sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        if (onAll != null) Row(Modifier.offset(x = 6.dp).height(44.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onAll).padding(horizontal = 6.dp),
+        if (onAll != null) Row(Modifier.offset(x = 6.dp).wrapContentHeight(unbounded = true).height(44.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onAll).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text("All", color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Icon(Icons.Chevron, null, Modifier.size(18.dp), tint = ink)
