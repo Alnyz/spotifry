@@ -6,11 +6,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +52,30 @@ import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.spotifry.music.ui.components.GlassOnPhoto
+import com.spotifry.music.ui.components.CoverBackdrop
+import com.spotifry.music.ui.components.LocalImageClient
+import com.spotifry.music.ui.components.coverBitmap
+import com.spotifry.music.ui.components.fadeOutBottom
+import com.spotifry.music.ui.components.glass
+import com.spotifry.music.ui.components.glassOnPage
+import com.spotifry.music.ui.components.tintOf
+import com.spotifry.music.ui.theme.isDark
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.SolidColor
@@ -70,7 +97,6 @@ import com.spotifry.music.data.hourKind
 import com.spotifry.music.data.TimeMix
 import com.spotifry.music.data.pickTimeMixes
 import com.spotifry.music.data.db.SongEntity
-import com.spotifry.music.data.db.toEntity
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.player.PlayerUiState
 import com.spotifry.music.ui.Icons
@@ -108,6 +134,7 @@ fun HomeScreen(
     onOpenPlaylist: (Long) -> Unit = {}, onPlayPlaylist: (PlaylistWithCounts) -> Unit = {},
     onSearch: () -> Unit = {}, onImport: () -> Unit = {}, onMood: (Mood) -> Unit = {},
     onForYouMore: (Song) -> Unit = onMore,
+    photo: ImageBitmap? = null, onOpenProfile: () -> Unit = {},
 ) {
     val recent by vm.recentOrNull.collectAsStateWithLifecycle()
     val forYou by vm.forYou.collectAsStateWithLifecycle()
@@ -126,7 +153,7 @@ fun HomeScreen(
         artists = artists, onOpenArtist = onOpenArtist, onPickArtists = onPickArtists,
         player = player, onToggle = onToggle, onPause = onPause, onOpenPlayer = onOpenPlayer, playlists = playlists, covers = covers,
         onOpenPlaylist = onOpenPlaylist, onPlayPlaylist = onPlayPlaylist, onSearch = onSearch, onImport = onImport, onMood = onMood,
-        forYou = forYou, onForYouMore = onForYouMore, onForYouTouched = vm::forYouTouched,
+        forYou = forYou, onForYouMore = onForYouMore, onForYouTouched = vm::forYouTouched, photo = photo, onOpenProfile = onOpenProfile,
     )
 }
 
@@ -152,32 +179,33 @@ fun HomeContent(
     timeMixes: List<TimeMix> = emptyList(),
     /** For you: null while it's read for the first time, empty when there is none. */
     forYou: List<Song>? = emptyList(), onForYouMore: (Song) -> Unit = onMore, onForYouTouched: () -> Unit = {},
+    /** The profile photo from Settings; null shows the person icon. */
+    photo: ImageBitmap? = null, onOpenProfile: () -> Unit = {},
 ) {
     val songs = recent.map { it.toSong() }
     // a song that has run to its end is back to being the last one played
     val inPlayer = player.current?.takeUnless { player.ended }
     val heroSong = inPlayer ?: songs.firstOrNull()
-    // nothing played yet: the newest playlist with songs takes the hero, and leaves the row below
-    val heroList = if (heroSong == null) playlists.filter { it.songCount > 0 }.maxByOrNull { it.id } else null
     val otherSongs = recent.withIndex().filter { it.value.id != heroSong?.id }
-    val otherLists = playlists.filter { it.id != heroList?.id }.sortedByDescending { it.id }
+    val otherLists = playlists.sortedByDescending { it.id }
+    val client = LocalImageClient.current
+    val files = LocalContext.current.contentResolver
+    val art by produceState<ImageBitmap?>(null, heroSong?.id, client) {
+        value = heroSong?.let { withContext(Dispatchers.IO) { coverBitmap(client, it.thumbnailUrl, it.localThumbPath, files) }?.asImageBitmap() }
+    }
+    val cover = remember(art) { art?.let { tintOf(it.asAndroidBitmap()) } }
+    val page = rememberLazyListState()
     // shapes were up and the real shelves are replacing them: the rows fade in once, then nothing animates
     val shapes = loading || artists.loading || !mostRead
     var hadShapes by remember { mutableStateOf(false) }
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(shapes) { if (shapes) hadShapes = true else { delay(FADE_MS + 100L); settled = true } }
     val fade = hadShapes && !settled
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 20.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Greeting(Modifier.weight(1f).splashTarget("greeting"))
-                recapYear?.let { com.spotifry.music.ui.spotifried.RecapYearButton(it, onRecap) }
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).clickable(onClickLabel = "Settings", onClick = onOpenSettings),
-                    Alignment.Center,
-                ) { Icon(Icons.Settings, "Settings", Modifier.size(22.dp)) }
-            }
-        }
+    Box(modifier.fillMaxSize()) {
+    TopTint(art, cover, heroSong != null, page)
+    LazyColumn(Modifier.fillMaxSize(), state = page, contentPadding = PaddingValues(bottom = bottomInset + 20.dp)) {
+        item { TopRow(photo, onOpenProfile, recapYear, onRecap, onOpenSettings) }
+        item { Greeting(if (loading || heroSong != null) "Pick up where you left off" else "Let's find your first song", Modifier.splashTarget("greeting")) }
         item { top() }
         when {
             heroSong != null -> item {
@@ -189,36 +217,27 @@ fun HomeContent(
                     else -> HeroStatus.PAUSED
                 }
                 val again = { onPlay(songs, 0, "Recently played") }
-                SongHero(heroSong, status, if (inPlayer == null) again else onOpenPlayer, when (status) {
-                    HeroStatus.LAST_PLAYED -> again
-                    HeroStatus.ACTIVE -> onPause
-                    else -> onToggle
-                })
+                val control = when (status) { HeroStatus.LAST_PLAYED -> again; HeroStatus.ACTIVE -> onPause; else -> onToggle }
+                LazyRow(Modifier.padding(top = 22.dp).fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item(key = "pick-" + heroSong.id) {
+                        RecentCard(
+                            heroSong.id, heroSong.title, if (status == HeroStatus.FAILED) "Couldn't play" else heroSong.artist, heroSong.thumbnailUrl, heroSong.localThumbPath,
+                            if (inPlayer == null) again else onOpenPlayer, { onMore(heroSong) }, "card0",
+                            openLabel = if (inPlayer == null) "Play again" else "Open Now playing",
+                            playing = status == HeroStatus.ACTIVE, grey = status == HeroStatus.PAUSED,
+                        ) { OnPicControl(status, control) }
+                    }
+                    itemsIndexed(otherSongs, key = { _, it -> it.value.id }) { at, (i, s) ->
+                        RecentCard(s.id, s.title, s.artist, s.thumbnailUrl, s.thumbPath, { onPlay(songs, i, "Recently played") }, { onMore(songs[i]) }, if (at < 2) "card${at + 1}" else null)
+                    }
+                }
             }
-            loading -> item { HeroShape() }
-            heroList != null -> item {
-                Hero(
-                    heroList.name, "${heroList.songCount} ${if (heroList.songCount == 1) "song" else "songs"}",
-                    { CoverMosaic(covers[heroList.id].orEmpty(), Modifier.fillMaxSize(), custom = com.spotifry.music.ui.components.playlistCoverPath(heroList)) },
-                    "Your playlist", Icons.Play, "Play", "Open playlist", { onOpenPlaylist(heroList.id) }, { onPlayPlaylist(heroList) },
-                )
-            }
-            artists.songs.isNotEmpty() -> item {
-                val list = artists.songs
-                val play = { onPlay(list, 0, "From your artists") }
-                val who = list.map { it.artist }.distinct().size
-                Hero(
-                    "Songs from your artists", "${list.size} ${if (list.size == 1) "song" else "songs"}, $who ${if (who == 1) "artist" else "artists"}",
-                    { CoverMosaic(remember(list) { list.take(4).map { it.toEntity() } }, Modifier.fillMaxSize()) },
-                    "Start here", Icons.Play, "Play", "Play", play, play,
-                )
-            }
-            artists.loading -> item { HeroShape() }
-            artists.artists.isEmpty() -> item { StartCard(onSearch, onImport, onPickArtists) }
+            loading -> item { CardRowShape(140.dp, 9.dp, Modifier.padding(top = 22.dp), splashKey = "card") }
+            // nothing played and nothing picked: says what to do. Playlists lead their own shelf below, artists' songs stay in From your artists
+            !artists.loading && artists.songs.isEmpty() && artists.artists.isEmpty() && playlists.none { it.songCount > 0 } -> item { StartCard(onSearch, onImport, onPickArtists) }
         }
         // reads not finished: each shelf is a shape of its real size in its real place, and goes if its read comes back empty
         if (loading) {
-            item { CardRowShape(140.dp, 9.dp, title = "Recently played", splashKey = "card") }
             if (forYou == null) item { CardRowShape(140.dp, 9.dp, title = "For you") }
             item { CardRowShape(132.dp, 8.dp, title = "Your playlists") }
             artistItems(artists, onOpenArtist, { list, i -> onPlay(list, i, "From your artists") }, onPickArtists)
@@ -228,16 +247,6 @@ fun HomeContent(
             return@LazyColumn
         }
         item { listening() }
-        if (otherSongs.isNotEmpty()) {
-            item { SectionTitle("Recently played") }
-            item {
-                LazyRow(Modifier.fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    itemsIndexed(otherSongs, key = { _, it -> it.value.id }) { at, (i, s) ->
-                        RecentCard(s, { onPlay(songs, i, "Recently played") }, { onMore(songs[i]) }, if (at < 3) "card$at" else null)
-                    }
-                }
-            }
-        }
         if (forYou == null) item { CardRowShape(140.dp, 9.dp, title = "For you") }
         else if (forYou.isNotEmpty()) {
             item { SectionTitle("For you") }
@@ -246,13 +255,13 @@ fun HomeContent(
                 LaunchedEffect(row) { snapshotFlow { row.isScrollInProgress }.collect { if (it) onForYouTouched() } }
                 LazyRow(Modifier.fadeIn(fade), state = row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(forYou, key = { _, s -> "fy-" + s.id }) { i, s ->
-                        RecentCard(s.toEntity(), { onForYouTouched(); onPlay(forYou, i, "Recommendation") }, { onForYouTouched(); onForYouMore(s) })
+                        RecentCard(s.id, s.title, s.artist, s.thumbnailUrl, s.localThumbPath, { onForYouTouched(); onPlay(forYou, i, "Recommendation") }, { onForYouTouched(); onForYouMore(s) })
                     }
                 }
             }
         }
         if (otherLists.isNotEmpty()) {
-            item { SectionTitle("Your playlists") }
+            item { SectionHead("Made by you", "Your playlists") }
             item {
                 LazyRow(Modifier.fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(otherLists, key = { it.id }) { p -> PlaylistTile(p, covers[p.id].orEmpty(), { onOpenPlaylist(p.id) }, Modifier.width(132.dp), large = false) }
@@ -293,9 +302,10 @@ fun HomeContent(
         }
         // built into the app, so they cost nothing until tapped; once there's history, Search has them
         if (recent.size < MOODS_UNTIL_PLAYED) {
-            item { MoodsTitle(onSearch) }
+            item { SectionHead("Built in, ready to play", "Moods and genres", { SeeAll(onSearch) }) }
             moodTiles(MOODS.take(if (recent.isEmpty() && artists.songs.isEmpty()) 6 else 4), onMood)
         }
+    }
     }
 }
 
@@ -312,84 +322,95 @@ fun greetingText(hour: Int, accent: Color) = buildAnnotatedString {
     append("Good $part"); withStyle(SpanStyle(color = accent)) { append(".") }
 }
 
+/** Photo, then the year button and Settings on the right. 48 dp tall; the photo and both buttons are 48 dp to tap. */
 @Composable
-private fun Greeting(modifier: Modifier = Modifier) {
-    Text(greetingText(LocalTime.now().hour, MaterialTheme.colorScheme.primary), modifier, style = MaterialTheme.typography.displaySmall)
+private fun TopRow(photo: ImageBitmap?, onOpenProfile: () -> Unit, recapYear: Int?, onRecap: () -> Unit, onOpenSettings: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            // the ring is drawn outside the photo, before the clip: a 2 dp gap, then 1.5 dp of accent
+            Modifier.size(48.dp)
+                .then(if (photo != null) Modifier.drawBehind { drawCircle(scheme.primary.copy(alpha = .8f), (22 + 2 + .75f).dp.toPx(), style = Stroke(1.5.dp.toPx())) } else Modifier)
+                .clip(CircleShape).clickable(onClickLabel = "Profile", role = Role.Button, onClick = onOpenProfile),
+            Alignment.Center,
+        ) {
+            if (photo != null) Image(photo, "Profile", Modifier.size(44.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            else Box(Modifier.size(44.dp).clip(CircleShape).background(scheme.surfaceVariant), Alignment.Center) { Icon(Icons.Person, "Profile", Modifier.size(24.dp), tint = scheme.onSurfaceVariant) }
+        }
+        Spacer(Modifier.weight(1f))
+        recapYear?.let { com.spotifry.music.ui.spotifried.RecapYearButton(it, onRecap); Spacer(Modifier.width(8.dp)) }
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Settings", role = Role.Button, onClick = onOpenSettings), Alignment.Center) {
+            Box(Modifier.size(44.dp).glass(glassOnPage()), Alignment.Center) { Icon(Icons.Settings, "Settings", Modifier.size(22.dp), tint = glassOnPage().ink) }
+        }
+    }
+}
+
+/** The last played cover blurred over the top of the page, fading to clear; with no song, a soft glow of the accent. It scrolls away with the page. */
+@Composable
+private fun TopTint(art: ImageBitmap?, cover: Color?, hasSong: Boolean, page: androidx.compose.foundation.lazy.LazyListState) {
+    val strength = if (isDark()) .62f else .42f
+    val accent = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier.fillMaxWidth().height(470.dp)
+            .graphicsLayer { translationY = -(if (page.firstVisibleItemIndex == 0) page.firstVisibleItemScrollOffset else 4000).toFloat(); this.alpha = if (hasSong) strength else strength * .55f }
+            .fadeOutBottom(.25f),
+    ) {
+        if (hasSong) CoverBackdrop(art, cover, Modifier.fillMaxSize())
+        else Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(accent, Color.Transparent), Offset(size.width * .3f, size.height * .2f), size.width * .7f)) })
+    }
+}
+
+@Composable
+private fun Greeting(line2: String, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp, lineHeight = 37.sp, letterSpacing = (-.45).sp)
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
+        Text(greetingText(LocalTime.now().hour, MaterialTheme.colorScheme.primary), modifier, style = style.copy(fontWeight = FontWeight(650)))
+        Text(line2, style = style.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .52f))
+    }
+}
+
+/** A grey kicker over the section's title; [end] is its "Edit" or "See all" link. */
+@Composable
+private fun SectionHead(kicker: String?, title: String, end: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 34.dp, bottom = 14.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            kicker?.let { Text(it, Modifier.padding(bottom = 3.dp), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 18.sp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight(650), letterSpacing = (-.22).sp))
+        }
+        end?.invoke()
+    }
+}
+
+@Composable
+private fun SeeAll(onClick: () -> Unit) {
+    // 48 dp tall, pulled down so its words sit level with the title
+    Text(
+        "See all", Modifier.offset(x = 12.dp, y = 11.dp).heightIn(min = 48.dp).clip(CircleShape).clickable(onClick = onClick, role = Role.Button).padding(horizontal = 12.dp).wrapContentHeight(Alignment.CenterVertically),
+        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+    )
 }
 
 /** [ACTIVE] is playing, or loading with the intent to play: either way the button must be able to stop it. */
 private enum class HeroStatus { ACTIVE, PAUSED, FAILED, LAST_PLAYED }
 
-/** A song as the hero. The button and the picture say what the player is doing; a failed song says so in place of the artist. */
+/** The round control on the first cover: glass while it waits, accent while it plays. */
 @Composable
-private fun SongHero(s: Song, status: HeroStatus, onOpen: () -> Unit, onControl: () -> Unit) {
-    val active = status == HeroStatus.ACTIVE
-    Hero(
-        s.title, if (status == HeroStatus.FAILED) "Couldn't play" else s.artist,
-        {
-            CoverArt(s.id, s.thumbnailUrl, s.localThumbPath, Modifier.fillMaxSize().then(if (status == HeroStatus.PAUSED) Modifier.greyed() else Modifier))
-            if (status == HeroStatus.PAUSED) Box(Modifier.fillMaxSize().background(Color(0x47000000)))
-        },
-        "Last played",
-        if (active) Icons.Pause else Icons.Play,
-        when (status) { HeroStatus.LAST_PLAYED -> "Play again"; HeroStatus.FAILED -> "Try again"; HeroStatus.PAUSED -> "Play"; else -> "Pause" },
-        if (status == HeroStatus.LAST_PLAYED) "Play again" else "Open Now playing",
-        onOpen, onControl, accent = active,
-    )
+private fun BoxScope.OnPicControl(status: HeroStatus, onControl: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val on = status == HeroStatus.ACTIVE
+    val label = when (status) { HeroStatus.FAILED -> "Try again"; HeroStatus.ACTIVE -> "Pause"; else -> "Play" }
+    Box(
+        Modifier.align(Alignment.BottomEnd).padding(6.dp).size(48.dp).clip(CircleShape)
+            .then(if (on) Modifier.background(scheme.primary) else Modifier.glass(GlassOnPhoto))
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onControl),
+        Alignment.Center,
+    ) { Icon(if (on) Icons.Pause else Icons.Play, label, Modifier.size(22.dp), tint = if (on) scheme.onPrimary else Color.White) }
 }
 
 /** The picture goes grey, so a paused song looks switched off at a glance. Drawn once; nothing here moves. */
 private fun Modifier.greyed() = drawWithCache {
     val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(.45f) }) }
     onDrawWithContent { drawIntoCanvas { it.saveLayer(size.toRect(), paint); drawContent(); it.restore() } }
-}
-
-/** One shape in every state: a picture, a tag at the top, the words and one round button at the bottom. Grows with very large text. */
-@Composable
-private fun Hero(
-    title: String, subtitle: String, art: @Composable () -> Unit, tag: String,
-    controlIcon: ImageVector, controlLabel: String, openLabel: String, onOpen: () -> Unit, onControl: () -> Unit, accent: Boolean = false,
-) {
-    val shape = RoundedCornerShape(22.dp)
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp).fillMaxWidth().splashTarget("hero").clip(shape)
-            .clickable(onClickLabel = openLabel, onClick = onOpen),
-    ) {
-        Box(Modifier.matchParentSize()) { art() }
-        // always dark, in both themes: the words sit on a picture
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(0f to Color(0x6108090C), .34f to Color(0x1408090C), .64f to Color(0xB808090C), 1f to Color(0xEB08090C)),
-            ),
-        )
-        Column(Modifier.fillMaxWidth().heightIn(min = 212.dp).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 16.dp), Arrangement.SpaceBetween) {
-            HeroTag(tag)
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp), Arrangement.spacedBy(14.dp), Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, lineHeight = 30.sp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (subtitle.isNotBlank()) Text(subtitle, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyLarge, color = Color(0xFFD3D7DD), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Box(
-                    Modifier.size(56.dp).clip(CircleShape).background(if (accent) scheme.primary else Color.White)
-                        .clickable(onClickLabel = controlLabel, role = Role.Button, onClick = onControl),
-                    Alignment.Center,
-                ) { Icon(controlIcon, controlLabel, Modifier.size(28.dp), tint = if (accent) scheme.onPrimary else Color(0xFF0C0D10)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroTag(label: String) {
-    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x9E08090C)).heightIn(min = 28.dp).padding(horizontal = 11.dp), Alignment.Center) {
-        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
-    }
-}
-
-@Composable
-private fun HeroShape() {
-    LoadingShapes { LoadingBox(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp).fillMaxWidth().height(212.dp).splashTarget("hero"), RoundedCornerShape(22.dp)) }
 }
 
 /** Nothing played, no artists, no playlists: says so, and what to do. */
@@ -429,29 +450,24 @@ private fun Way(icon: ImageVector, title: String, line: String, onClick: () -> U
     }
 }
 
-@Composable
-private fun MoodsTitle(onSeeAll: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Moods and genres", Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "See all", Modifier.clip(CircleShape).clickable(onClick = onSeeAll, role = Role.Button).padding(horizontal = 12.dp, vertical = 12.dp),
-            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RecentCard(s: SongEntity, onPlay: () -> Unit, onMore: () -> Unit, splashKey: String? = null) {
-    Column(Modifier.width(140.dp).combinedClickable(onClickLabel = "Play", onLongClickLabel = "More options", onLongClick = onMore, onClick = onPlay)) {
+private fun RecentCard(
+    id: String, title: String, artist: String, url: String?, path: String?, onPlay: () -> Unit, onMore: () -> Unit, splashKey: String? = null,
+    openLabel: String = "Play", playing: Boolean = false, grey: Boolean = false, control: (@Composable BoxScope.() -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.width(140.dp).combinedClickable(onClickLabel = openLabel, onLongClickLabel = "More options", onLongClick = onMore, onClick = onPlay)) {
         Box {
-            CoverArt(s.id, s.thumbnailUrl, s.thumbPath, Modifier.size(140.dp).splashTarget(splashKey), RoundedCornerShape(14.dp), shelf = true)
-            Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(34.dp).clip(CircleShape).background(Color(0xB80C0D10)), Alignment.Center) {
-                Icon(Icons.Play, null, Modifier.size(18.dp), tint = Color.White)
-            }
+            CoverArt(id, url, path, Modifier.size(140.dp).splashTarget(splashKey).then(if (grey) Modifier.greyed() else Modifier), shape, shelf = true)
+            if (grey) Box(Modifier.size(140.dp).clip(shape).background(Color(0x47000000)))
+            control?.invoke(this)
         }
-        Text(s.title, Modifier.padding(top = 9.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(s.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(top = 9.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (playing) Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).semantics { contentDescription = "Playing" })
+        }
+        Text(artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
