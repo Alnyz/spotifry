@@ -1,6 +1,8 @@
 package com.spotifry.music.ui.theme
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,5 +41,18 @@ fun Modifier.glass(state: HazeState, shape: Shape): Modifier {
     val edge = if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
     return this.clip(shape)
         .hazeEffect(state) { style = HazeStyle(backgroundColor = base, tint = HazeTint(tint), blurRadius = 22.dp) }
+        .border(1.dp, edge, shape)
+}
+
+/** The floating bar's look: the page's `surface` at 72 % (dark) or 74 % (light), a 1 dp edge and a soft shadow. No blur behind it, like the glass buttons. */
+@Composable
+fun Modifier.barGlass(shape: Shape): Modifier {
+    val dark = isDark()
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val edge = if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFF15181C).copy(alpha = 0.08f)
+    val shade = if (dark) Color.Black.copy(alpha = 0.45f) else Color(0xFF15181C).copy(alpha = 0.10f)
+    return this.shadow(if (dark) 14.dp else 12.dp, shape, ambientColor = shade, spotColor = shade)
+        .clip(shape)
+        .background(scheme.surface.copy(alpha = if (dark) 0.72f else 0.74f))
         .border(1.dp, edge, shape)
 }

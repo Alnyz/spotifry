@@ -51,10 +51,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.spotifry.music.data.source.isRadio
 import com.spotifry.music.player.PlayerUiState
 import com.spotifry.music.ui.Icons
-import com.spotifry.music.ui.theme.glass
+import com.spotifry.music.ui.theme.barGlass
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -65,7 +66,7 @@ import dev.chrisbanes.haze.HazeState
 @Composable
 fun MiniPlayer(state: PlayerUiState, position: () -> Long, haze: HazeState, onToggle: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier, fold: Float = 0f, width: Dp = Dp.Unspecified) {
     val song = state.current ?: return
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(32.dp)
     val still = rememberStill()
     // paused, the cover goes grey and the ring stops with the song
     val grey by animateFloatAsState(if (state.isPlaying) 0f else 1f, if (still) snap() else tween(400), label = "grey")
@@ -78,30 +79,31 @@ fun MiniPlayer(state: PlayerUiState, position: () -> Long, haze: HazeState, onTo
     }
     val folded = fold >= .5f
     Box(
-        modifier.fillMaxWidth().height(com.spotifry.music.ui.FadeBarSpec.MINI).glass(haze, shape)
+        modifier.fillMaxWidth().height(com.spotifry.music.ui.FadeBarSpec.MINI).barGlass(shape)
             .clickable(onClickLabel = "Open player", onClick = onOpen)
             .then(if (folded) Modifier.semantics { contentDescription = "${song.title}, open player" } else Modifier),
     ) {
         Row(
             Modifier.then(if (width.isSpecified) Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(width) else Modifier)
-                .padding(start = 7.dp, end = 4.dp).height(com.spotifry.music.ui.FadeBarSpec.MINI),
+                .padding(start = 10.dp, end = 6.dp).height(com.spotifry.music.ui.FadeBarSpec.MINI),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(21.dp))) {
+            // folded, the cover grows to fill the ring's inside (64 dp puck, 4 dp ring)
+            Box(Modifier.size(44.dp).graphicsLayer { val k = 1f + fold * (56f / 44f - 1f); scaleX = k; scaleY = k }.clip(RoundedCornerShape(22.dp))) {
                 Cover(
-                    song.id, song.thumbnailUrl, song.localThumbPath, 42.dp,
+                    song.id, song.thumbnailUrl, song.localThumbPath, 44.dp,
                     Modifier.graphicsLayer { translationY = drop.value * size.height }.drawWithContent {
                         drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { colorFilter = ColorFilter.colorMatrix(dimmed(grey)) })
                         drawContent()
                         drawContext.canvas.restore()
                     },
-                    radius = 21.dp, label = song.title,
+                    radius = 22.dp, label = song.title,
                 )
             }
             // the words and buttons are gone before the capsule is half folded, so nothing is squeezed
             val rest = (1f - fold * 2.5f).coerceIn(0f, 1f)
             Column(Modifier.weight(1f).alpha(rest)) {
-                Text(song.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (rememberSlow(state.loading)) SLOW_TEXT else song.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (!folded) {
@@ -114,12 +116,13 @@ fun MiniPlayer(state: PlayerUiState, position: () -> Long, haze: HazeState, onTo
         val idle = MaterialTheme.colorScheme.onSurfaceVariant
         val track = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f)
         // position is read while drawing, so each tick only repaints this line, or the ring
-        Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 26.dp).fillMaxWidth().height(2.dp).alpha(1f - fold).drawBehind {
+        Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 30.dp).fillMaxWidth().height(2.dp).alpha(1f - fold).drawBehind {
+            drawRect(track)
             drawRect(color, size = size.copy(width = size.width * played(position(), state.durationMs)))
         })
         if (fold > 0f) Box(Modifier.size(com.spotifry.music.ui.FadeBarSpec.MINI).alpha(fold).drawBehind {
-            val stroke = 3.dp.toPx()
-            val r = size.minDimension / 2 - stroke / 2 - 1.dp.toPx()
+            val stroke = 4.dp.toPx()
+            val r = size.minDimension / 2 - stroke / 2
             val tl = center - Offset(r, r)
             drawCircle(track, r, style = Stroke(stroke))
             drawArc(lerp(color, idle, grey), -90f, 360f * played(position(), state.durationMs), false, tl, Size(r * 2, r * 2), style = Stroke(stroke, cap = StrokeCap.Round))

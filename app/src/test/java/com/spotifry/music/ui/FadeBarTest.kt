@@ -26,7 +26,6 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.test.performClick
@@ -62,9 +61,8 @@ class FadeBarTest {
 
     /** where the pill should rest for the tab at [index], in pixels from the row's left edge */
     private fun target(pill: PillState, index: Int): Pair<Float, Float> {
-        val half = with(compose.density) { FadeBarSpec.PILL_W.toPx() / 2 }
-        val centre = pill.width.toFloat() / tabs.size * (index + 0.5f)
-        return centre - half to centre + half
+        val cell = pill.width.toFloat() / tabs.size
+        return cell * index to cell * (index + 1)
     }
     private fun PillState.at(index: Int, tol: Float = 0.5f) = target(this, index).let { (l, r) -> abs(left.value - l) < tol && abs(right.value - r) < tol }
 
@@ -76,12 +74,13 @@ class FadeBarTest {
             assertEquals(1f, stops.first().second)
             assertEquals(0f, stops.last().second)
             assertEquals("the fade ends where the lists' end padding does", FadeBarSpec.reserve(playing, inset), stops.last().first)
-            val tabTop = inset + FadeBarSpec.TAB_ROW
-            assertTrue("fade at least 32 dp", stops.last().first - (inset + FadeBarSpec.TAB_ROW + if (playing) 28.dp else 0.dp) >= 32.dp)
+            val tabTop = inset + FadeBarSpec.LIFT + FadeBarSpec.TAB_ROW
+            assertTrue("fade at least 32 dp", stops.last().first - (tabTop + if (playing) FadeBarSpec.HOLD else 0.dp) >= 32.dp)
             assertTrue("the tab row is at least 88% solid", stops.filter { it.first <= tabTop }.all { it.second >= 0.88f })
         }
-        assertEquals(164.dp, FadeBarSpec.reserve(true, 16.dp))
-        assertEquals(104.dp, FadeBarSpec.reserve(false, 16.dp))
+        // gesture area 16 + lift 10 + tab row 64 (+ gap 8 + mini 64) + fade 36
+        assertEquals(198.dp, FadeBarSpec.reserve(true, 16.dp))
+        assertEquals(126.dp, FadeBarSpec.reserve(false, 16.dp))
     }
 
     @Test fun miniPlayerHidesOnlyOverTheStory() {
@@ -106,20 +105,19 @@ class FadeBarTest {
         assertEquals(listOf("Playlists"), on(Routes.PLAYLIST))
     }
 
-    @Test fun fourIconTabsNamedForScreenReaders_noLabelDrawn_selectedMarked_clickGoesToItsRoute() {
+    @Test fun fourTabsShowTheirLabel_selectedMarked_clickGoesToItsRoute() {
         var route by mutableStateOf<String?>(Routes.SEARCH)
         val clicked = mutableListOf<String>()
         compose.setContent { MaterialTheme { FadeBar(tabs, route, { clicked += it; route = it }, playing = false) } }
         tabs.forEach {
-            compose.onNodeWithContentDescription(it.label).assert(SemanticsMatcher("is a tab") { n -> n.config.getOrNull(SemanticsProperties.Role) == Role.Tab })
-            assertTrue("no visible label", compose.onAllNodes(hasText(it.label)).fetchSemanticsNodes().isEmpty())
+            compose.onNodeWithText(it.label).assert(SemanticsMatcher("is a tab") { n -> n.config.getOrNull(SemanticsProperties.Role) == Role.Tab })
         }
-        compose.onNodeWithContentDescription("Search").assertIsSelected()
-        compose.onNodeWithContentDescription("Home").assertIsNotSelected()
-        compose.onNodeWithContentDescription("Playlists").performClick()
+        compose.onNodeWithText("Search").assertIsSelected()
+        compose.onNodeWithText("Home").assertIsNotSelected()
+        compose.onNodeWithText("Playlists").performClick()
         assertEquals(listOf(Routes.PLAYLISTS), clicked)
-        compose.onNodeWithContentDescription("Playlists").assertIsSelected()
-        compose.onNodeWithContentDescription("Search").assertIsNotSelected()
+        compose.onNodeWithText("Playlists").assertIsSelected()
+        compose.onNodeWithText("Search").assertIsNotSelected()
     }
 
     @Test fun capsuleShowsOnlyWhileASongIsLoaded() {
@@ -156,7 +154,7 @@ class FadeBarTest {
     @Test fun aTapWithAFingerWobbleStillReachesTheTab() {
         val clicked = mutableListOf<String>()
         compose.setContent { MaterialTheme { FadeBar(tabs, Routes.LISTEN, { clicked += it }, playing = false) } }
-        compose.onNodeWithContentDescription("Saved").performTouchInput { down(center); moveBy(Offset(2f, 1f)); moveBy(Offset(-1f, 2f)); up() }
+        compose.onNodeWithText("Saved").performTouchInput { down(center); moveBy(Offset(2f, 1f)); moveBy(Offset(-1f, 2f)); up() }
         assertEquals(listOf(Routes.SAVED), clicked)
     }
 
@@ -217,10 +215,10 @@ class FadeBarTest {
         compose.mainClock.autoAdvance = false
         compose.setContent { MaterialTheme { FadeBar(tabs, route, { route = it }, false, pill = pill) } }
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNodeWithContentDescription("Search").performClick(); compose.mainClock.advanceTimeBy(70)
-        compose.onNodeWithContentDescription("Playlists").performClick(); compose.mainClock.advanceTimeBy(50)
-        compose.onNodeWithContentDescription("Saved").performClick(); compose.mainClock.advanceTimeBy(50)
-        compose.onNodeWithContentDescription("Home").performClick()
+        compose.onNodeWithText("Search").performClick(); compose.mainClock.advanceTimeBy(70)
+        compose.onNodeWithText("Playlists").performClick(); compose.mainClock.advanceTimeBy(50)
+        compose.onNodeWithText("Saved").performClick(); compose.mainClock.advanceTimeBy(50)
+        compose.onNodeWithText("Home").performClick()
         compose.mainClock.advanceTimeBy(2_000)
         assertTrue("on Home, not stuck between", pill.at(0))
     }
@@ -257,6 +255,20 @@ class FadeBarTest {
         compose.waitForIdle()
         compose.onNodeWithText("puck").performClick()
         assertEquals(1, opened)
-        compose.onNodeWithContentDescription("Playlists").performClick()
+        compose.onNodeWithText("Playlists").performClick()
+    }
+
+    @Test fun foldedWithASongTheTabRowEndsAtThePuckRoom() {
+        animations(0f)
+        var folded by mutableStateOf(false)
+        compose.setContent { MaterialTheme { FadeBar(tabs, Routes.LISTEN, {}, playing = true, folded = folded) } }
+        val width = compose.onRoot().fetchSemanticsNode().size.width
+        // the last tab's right edge is the row's inner edge: side margin and the 5 dp padding in from the screen
+        fun end() = compose.onNodeWithText("Playlists").fetchSemanticsNode().boundsInRoot.right
+        val inner = with(compose.density) { (FadeBarSpec.SIDE + 5.dp).toPx() }
+        assertEquals(width - inner, end(), 1f)
+        compose.runOnUiThread { folded = true }
+        compose.waitForIdle()
+        assertEquals(width - inner - with(compose.density) { FadeBarSpec.PUCK_ROOM.toPx() }, end(), 1f)
     }
 }

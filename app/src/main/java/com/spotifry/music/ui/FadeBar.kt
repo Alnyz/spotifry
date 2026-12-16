@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -27,6 +26,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.spotifry.music.ui.theme.barGlass
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,41 +68,45 @@ import kotlinx.coroutines.launch
 class BarTab(val route: String, val label: String, val icon: ImageVector)
 
 /**
- * The bottom bar's measurements (design/look-refresh-2.html, direction 4, without the labels). Measured up from the screen's bottom:
- * the gesture area, then the 52 dp tab row (icons only, a 56 x 40 dp pill behind the selected one), then, while a song is loaded,
- * the 56 dp mini player and a 4 dp gap, then the fade. The page scrolls under all of it; [reserve] is how far up a list must keep
+ * The bottom bar's measurements: two floating glass capsules. Measured up from the screen's bottom: the gesture area, a 10 dp
+ * lift, the 64 dp tab row (icon and label, a full-height pill behind the selected one), then, while a song is loaded,
+ * an 8 dp gap and the 64 dp mini player, then the fade. The page scrolls under all of it; [reserve] is how far up a list must keep
  * its last row clear.
  */
 object FadeBarSpec {
-    val TAB_ROW = 52.dp
-    val MINI = 56.dp
-    val MINI_GAP = 4.dp
+    val TAB_ROW = 64.dp
+    val MINI = 64.dp
+    val MINI_GAP = 8.dp
+    /** Between the gesture area and the tab row's capsule. */
+    val LIFT = 10.dp
+    /** Side margin of both capsules. */
+    val SIDE = 16.dp
+    /** How far above the tab row the page colour stays at [TAB_ROW_ALPHA] while a song is loaded, before the fade starts. */
+    val HOLD = 40.dp
     /** Never shorter than 32 dp: a shorter fade brings back a hard edge. */
     val FADE = 36.dp
     /** Opacity of the page colour at the top of the tab row. Never below 0.88, and not above about 0.98 or the see-through is lost: at 0.96 a big heading behind the tabs still showed as a faint shape. */
     const val TAB_ROW_ALPHA = 0.98f
-    val PILL_W = 56.dp
-    /** How far the tabs move over for the folded player: the 56 dp cover, its 14 dp margin and a 10 dp gap. */
+    /** How far the tabs move over for the folded player: the 64 dp puck and an 8 dp gap. */
     val PUCK_ROOM = 72.dp
-    val PILL_H = 40.dp
 
     fun miniBlock(playing: Boolean): Dp = if (playing) MINI + MINI_GAP else 0.dp
     /** Solid part: gesture area, tab row and the mini player. Snackbars sit on top of this. */
-    fun solid(playing: Boolean, navInset: Dp): Dp = navInset + TAB_ROW + miniBlock(playing)
-    /** Solid part plus the fade: the end padding of every list, so its last row rests clear of the fade. 164 dp playing and 104 dp not, on a 16 dp gesture area. */
+    fun solid(playing: Boolean, navInset: Dp): Dp = navInset + LIFT + TAB_ROW + miniBlock(playing)
+    /** Solid part plus the fade: the end padding of every list, so its last row rests clear of the fade. 198 dp playing and 126 dp not, on a 16 dp gesture area. */
     fun reserve(playing: Boolean, navInset: Dp): Dp = solid(playing, navInset) + FADE
 
     /**
      * The page colour's opacity at a height above the screen's bottom: solid down in the gesture area, [TAB_ROW_ALPHA] over the tab
-     * row, then clear at [reserve]. With the capsule in it the fade is held 28 dp longer, so it clears 96 dp above the tabs.
+     * row, then clear at [reserve]. With the capsule in it the fade is held [HOLD] longer, so it clears 104 dp above the tabs.
      */
     fun stops(playing: Boolean, navInset: Dp): List<Pair<Dp, Float>> {
-        val tabTop = navInset + TAB_ROW
+        val tabTop = navInset + LIFT + TAB_ROW
         return listOf(
             0.dp to 1f,
             navInset.coerceAtLeast(12.dp) to 1f,
             tabTop to TAB_ROW_ALPHA,
-            (tabTop + if (playing) 28.dp else 0.dp) to TAB_ROW_ALPHA,
+            (tabTop + if (playing) HOLD else 0.dp) to TAB_ROW_ALPHA,
             reserve(playing, navInset) to 0f,
         )
     }
@@ -210,30 +219,27 @@ fun FadeBar(
                 drawRect(Brush.verticalGradient(colorStops = colorStops, startY = 0f, endY = h))
             },
     ) {
-        val full = maxWidth - 16.dp
+        val full = maxWidth - FadeBarSpec.SIDE * 2
         // an empty pointerInput: it is in the touch path, so the page under this part hears nothing, but it consumes nothing itself.
         // (Consuming every event here cancelled any tap whose finger moved a pixel between down and up.)
         Column(Modifier.fillMaxWidth().padding(top = FadeBarSpec.FADE).pointerInput(Unit) {}) {
             if (playing) Box(Modifier.height(FadeBarSpec.miniBlock(true) * (1f - fold)))
             val selected = tabs.indexOfFirst { tabSelected(it.route, route) }
-            val density = LocalDensity.current
-            val accent = MaterialTheme.colorScheme.primary
+            val ink = MaterialTheme.colorScheme.onBackground
             LaunchedEffect(selected, pill.width, still) {
                 if (selected < 0 || pill.width == 0) return@LaunchedEffect
-                val half = with(density) { FadeBarSpec.PILL_W.toPx() / 2 }
-                val centre = pill.width.toFloat() / tabs.size * (selected + 0.5f)
-                pill.moveTo(centre - half, centre + half, pill.width, still)
+                val cell = pill.width.toFloat() / tabs.size
+                pill.moveTo(cell * selected, cell * (selected + 1), pill.width, still)
             }
             Row(
-                Modifier.fillMaxWidth().height(FadeBarSpec.TAB_ROW).padding(start = 8.dp, end = 8.dp + FadeBarSpec.PUCK_ROOM * fold).selectableGroup()
+                Modifier.fillMaxWidth().height(FadeBarSpec.TAB_ROW).padding(start = FadeBarSpec.SIDE, end = FadeBarSpec.SIDE + FadeBarSpec.PUCK_ROOM * fold)
+                    .barGlass(RoundedCornerShape(32.dp)).padding(5.dp).selectableGroup()
                     .onSizeChanged { pill.width = it.width }
                     // the splash's last bar lands on the selected tab's pill
                     .onGloballyPositioned {
                         if (SplashTargets.active && selected >= 0) {
-                            val w = FadeBarSpec.PILL_W.value * density.density
-                            val h = FadeBarSpec.PILL_H.value * density.density
-                            val x = it.size.width.toFloat() / tabs.size * (selected + .5f) - w / 2
-                            SplashTargets.report("tab", Rect(it.localToRoot(Offset(x, (it.size.height - h) / 2)), Size(w, h)))
+                            val w = it.size.width.toFloat() / tabs.size
+                            SplashTargets.report("tab", Rect(it.localToRoot(Offset(w * selected, 0f)), Size(w, it.size.height.toFloat())))
                         }
                     }
                     .drawBehind {
@@ -241,21 +247,20 @@ fun FadeBar(
                         val l = pill.left.value.coerceAtLeast(0f)
                         val r = pill.right.value.coerceAtMost(size.width)
                         if (selected >= 0 && pill.placedWidth > 0 && r > l) {
-                            val ph = FadeBarSpec.PILL_H.toPx()
-                            drawRoundRect(accent.copy(alpha = 0.18f), Offset(l, (size.height - ph) / 2), Size(r - l, ph), CornerRadius(ph / 2))
+                            drawRoundRect(ink.copy(alpha = 0.11f), Offset(l, 0f), Size(r - l, size.height), CornerRadius(size.height / 2))
                         }
                     },
-                Arrangement.SpaceEvenly,
             ) {
                 tabs.forEachIndexed { i, t -> Tab(t, i == selected, still) { onTab(t.route) } }
             }
-            Box(Modifier.height(navInset))
+            Box(Modifier.height(navInset + FadeBarSpec.LIFT))
         }
         if (playing) {
             // from its place above the tabs to the end of the tab row, centred on it
-            val bottom = lerp(navInset + FadeBarSpec.TAB_ROW + FadeBarSpec.MINI_GAP, navInset + (FadeBarSpec.TAB_ROW - FadeBarSpec.MINI) / 2, fold)
+            val lift = navInset + FadeBarSpec.LIFT
+            val bottom = lerp(lift + FadeBarSpec.TAB_ROW + FadeBarSpec.MINI_GAP, lift + (FadeBarSpec.TAB_ROW - FadeBarSpec.MINI) / 2, fold)
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(end = lerp(8.dp, 14.dp, fold), bottom = bottom.coerceAtLeast(0.dp)).offset(y = -bottom.coerceAtMost(0.dp))
+                Modifier.align(Alignment.BottomEnd).padding(end = FadeBarSpec.SIDE, bottom = bottom)
                     .width(lerp(full, FadeBarSpec.MINI, fold)).pointerInput(Unit) {},
             ) { mini(fold, full) }
         }
@@ -264,14 +269,17 @@ fun FadeBar(
 
 @Composable
 private fun RowScope.Tab(tab: BarTab, selected: Boolean, still: Boolean, onClick: () -> Unit) {
-    val target = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val color by animateColorAsState(target, if (still) tween(0) else tween(180), label = "tab icon")
-    // icons only: the name is for screen readers. The whole 52 dp column is the tap target and shows no press effect of its own:
-    // the pill moving to the tab is the feedback
-    Box(
-        Modifier.weight(1f).height(FadeBarSpec.TAB_ROW)
-            .semantics { contentDescription = tab.label }
+    val scheme = MaterialTheme.colorScheme
+    val spec = if (still) tween<Color>(0) else tween(180)
+    val icon by animateColorAsState(if (selected) scheme.primary else scheme.onSurfaceVariant, spec, label = "tab icon")
+    val label by animateColorAsState(if (selected) scheme.onBackground else scheme.onSurfaceVariant, spec, label = "tab label")
+    // the whole cell is the tap target and shows no press effect of its own: the pill moving to the tab is the feedback
+    Column(
+        Modifier.weight(1f).fillMaxHeight()
             .selectable(selected, interactionSource = null, indication = null, role = Role.Tab, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(26.dp)) }
+        Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        Icon(tab.icon, contentDescription = null, tint = icon, modifier = Modifier.size(24.dp))
+        Text(tab.label, color = label, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
 }
