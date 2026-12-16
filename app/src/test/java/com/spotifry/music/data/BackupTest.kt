@@ -111,7 +111,7 @@ class BackupTest {
         backups.restore(b)
         backups.restore(b)
         assertEquals(before, snapshot())
-        assertEquals(settings + (FIRST_LAUNCH_SEEN to true), app.all.toMap())
+        assertEquals(settings + (FIRST_LAUNCH_SEEN to true) + (Settings.BADGES_SEEN to BadgeSeen.ALL), app.all.toMap()) // a restore marks every badge seen
         assertEquals(emptyList<String>(), queue.ids.value)
     }
 

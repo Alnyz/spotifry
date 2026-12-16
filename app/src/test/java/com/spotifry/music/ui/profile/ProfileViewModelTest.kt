@@ -35,7 +35,7 @@ class ProfileViewModelTest {
         val s = vm().loaded { it.name == "Sam" }
         assertNull(s.title)
         assertEquals(0, s.plays)
-        assertEquals(12, s.badges.size)
+        assertEquals(29, s.badges.size)
         assertTrue(s.earned.isEmpty())
     }
 

@@ -92,7 +92,7 @@ class BadgeShowTest {
         try {
             show(listOf(BadgeId.YEAR))
             compose.mainClock.advanceTimeBy(2_000)
-            compose.onNodeWithTag("badgeParticles").assertDoesNotExist()
+            compose.onNodeWithTag("badgeParticles", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithText(BadgeId.YEAR.title).assertExists()
         } finally { Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }
     }
@@ -100,6 +100,6 @@ class BadgeShowTest {
     @Test fun particlesDrawWhenMotionIsOn() {
         show(listOf(BadgeId.YEAR))
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNodeWithTag("badgeParticles").assertExists()
+        compose.onNodeWithTag("badgeParticles", useUnmergedTree = true).assertExists()
     }
 }

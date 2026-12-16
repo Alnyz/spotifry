@@ -206,6 +206,7 @@ class PlayerController(
     }
 
     /** The badge show's dip and burst on the playing song. Not held for later: a dip sent before the player is there is dropped. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun muffle(on: Boolean) {
         controller?.sendCustomCommand(SessionCommand(PlaybackService.MUFFLE, Bundle.EMPTY), Bundle().apply { putBoolean(PlaybackService.MUFFLE_ON, on) })
     }

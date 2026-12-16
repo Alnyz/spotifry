@@ -48,7 +48,7 @@ class BadgesScreenTest {
 
     @Test fun tapEarnedOpensSheet() {
         show()
-        compose.onNodeWithText(earnedIds.first().title).performClick()
+        compose.onNodeWithText(earnedIds.last().title).performClick() // newest is the first tile, on screen
         compose.onNodeWithText("Done").assertIsDisplayed()
     }
 
