@@ -327,7 +327,7 @@ class Settings(private val prefs: Prefs) {
         val a = org.json.JSONArray(prefs.getString(ADD_ONS, null) ?: return emptyList())
         List(a.length()) { a.getJSONObject(it) }.map { o ->
             AddOn(o.getString("key"), o.getString("base"), o.getString("name"), o.optString("version"), o.optBoolean("on", true), o.optBoolean("wifiOnly"))
-        }
+        }.filter { it.key.matches(SAFE_ADD_ON_KEY) && com.spotifry.music.data.source.addOnBase(it.base) != null } // a restored backup gets the checks of adding by hand
     }.getOrDefault(emptyList())
     private fun readAddOnNames(): Map<String, String> = runCatching {
         val o = org.json.JSONObject(prefs.getString(ADD_ON_NAMES, null) ?: return emptyMap())
@@ -441,6 +441,8 @@ class Settings(private val prefs: Prefs) {
         const val MONOCHROME = "monochrome"
         /** The add-ons (a JSON list), their names by key including removed ones (a JSON object), and the lossless order (a JSON list of origins). */
         const val ADD_ONS = "add_ons"
+        /** What [com.spotifry.music.data.source.addOnKey] makes: it ends file names on the desktop. */
+        private val SAFE_ADD_ON_KEY = Regex("[a-z0-9-]{1,24}")
         const val ADD_ON_NAMES = "add_on_names"
         const val LOSSLESS_ORDER = "lossless_order"
         const val HIDE_NON_MUSIC = "hide_non_music"
