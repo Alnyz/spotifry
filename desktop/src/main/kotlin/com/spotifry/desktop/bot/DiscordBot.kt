@@ -205,7 +205,15 @@ class DiscordBot(
     private var connection: BotConnection? = null
     private var starting: Job? = null
 
-    init { Runtime.getRuntime().addShutdownHook(Thread { stop() }) }
+    private val exitHook = Thread { stop() }
+
+    init { Runtime.getRuntime().addShutdownHook(exitHook) }
+
+    // for good, when the app rebuilds itself after a restore; the hook would otherwise keep this bot alive
+    fun close() {
+        stop()
+        runCatching { Runtime.getRuntime().removeShutdownHook(exitHook) }
+    }
 
     fun start(): Unit = synchronized(lock) {
         if (connection != null || starting?.isActive == true) return
