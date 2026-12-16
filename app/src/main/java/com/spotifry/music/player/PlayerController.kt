@@ -40,12 +40,30 @@ class PlayerController(
     // the service knows too; kept here so the button shows the step at once
     private var smart = false
     private val pending = mutableListOf<(MediaController) -> Unit>()
+    // one write at a time, in order, so the last queue saved is the one left on disk
+    private val writer = Dispatchers.IO.limitedParallelism(1)
 
     init {
+        connect(context, attempt = 1)
+        scope.launch {
+            var ticks = 0
+            while (true) {
+                delay(500)
+                controller?.takeIf { it.isPlaying }?.let { _position.value = it.currentPosition.coerceAtLeast(0); if (++ticks % 20 == 0) save(it) }
+            }
+        }
+    }
+
+    /** Connects to the player service; a failed connection is logged and tried again a few times instead of crashing. */
+    private fun connect(context: Context, attempt: Int) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         future.addListener({
-            val c = future.get()
+            val c = runCatching { future.get() }.getOrElse { e ->
+                android.util.Log.w("PlayerController", "could not connect to the player (attempt $attempt)", e)
+                if (attempt < 3) scope.launch { delay(1000L * attempt); connect(context, attempt + 1) }
+                return@addListener
+            }
             controller = c
             c.addListener(object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) { publish(c); save(c) }
@@ -56,13 +74,6 @@ class PlayerController(
             pending.clear()
             publish(c)
         }, androidx.core.content.ContextCompat.getMainExecutor(context))
-        scope.launch {
-            var ticks = 0
-            while (true) {
-                delay(500)
-                controller?.takeIf { it.isPlaying }?.let { _position.value = it.currentPosition.coerceAtLeast(0); if (++ticks % 20 == 0) save(it) }
-            }
-        }
     }
 
     private fun restore(c: MediaController) {
@@ -81,7 +92,14 @@ class PlayerController(
             (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }, c.currentMediaItemIndex,
             c.currentPosition.coerceAtLeast(0), c.shuffleModeEnabled, c.repeatMode, from,
         ).encode()
-        scope.launch(Dispatchers.IO) { runCatching { lastQueueFile.writeText(text) } }
+        scope.launch(writer) {
+            runCatching {
+                // written whole to a side file, then swapped in, so a killed app never leaves half a queue
+                val part = File(lastQueueFile.path + ".part")
+                part.writeText(text)
+                if (!part.renameTo(lastQueueFile)) part.delete()
+            }
+        }
     }
 
     private fun publish(c: MediaController) {
