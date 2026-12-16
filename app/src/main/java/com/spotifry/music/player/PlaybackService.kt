@@ -288,8 +288,10 @@ class PlaybackService : MediaSessionService() {
         )
         session = MediaSession.Builder(this, player).setSessionActivity(open).setBitmapLoader(covers)
             .setCallback(object : MediaSession.Callback {
+                // the system, Bluetooth and the car get the normal buttons; only this app gets its own commands
                 override fun onConnect(s: MediaSession, controller: MediaSession.ControllerInfo) =
-                    MediaSession.ConnectionResult.AcceptedResultBuilder(s).setAvailableSessionCommands(
+                    if (controller.packageName != packageName) MediaSession.ConnectionResult.AcceptedResultBuilder(s).build()
+                    else MediaSession.ConnectionResult.AcceptedResultBuilder(s).setAvailableSessionCommands(
                         MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(SessionCommand(SMART_SHUFFLE, Bundle.EMPTY)).add(SessionCommand(SET_UPCOMING, Bundle.EMPTY)).add(SessionCommand(MUFFLE, Bundle.EMPTY)).build(),
                     ).build()
 
