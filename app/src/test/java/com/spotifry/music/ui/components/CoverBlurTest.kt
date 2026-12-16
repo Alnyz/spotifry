@@ -31,4 +31,12 @@ class CoverBlurTest {
         assertEquals(230f, com.spotifry.music.ui.theme.hsv(a.dark).first, 6f)
         assertTrue(com.spotifry.music.ui.theme.contrast(a.light, androidx.compose.ui.graphics.Color.White) >= 4.5f)
     }
+
+    @Test fun theAccentAveragesTheWholeCoverNotItsMiddle() {
+        // a yellow logo with a dark, faintly red face in the middle, like a radio station's
+        val logo = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(250, 230, 20)) }
+        for (x in 24 until 40) for (y in 24 until 40) logo.setPixel(x, y, Color.rgb(38, 30, 30))
+        val a = accentOf(logo)!!
+        assertEquals(55f, com.spotifry.music.ui.theme.hsv(a.dark).first, 10f)
+    }
 }

@@ -223,16 +223,27 @@ suspend fun coverAccent(client: OkHttpClient?, url: String?, localPath: String?,
 
 /** [cover]'s average hue, strong and bright, then checked for both themes; null when the cover is near grey. */
 internal fun accentOf(cover: android.graphics.Bitmap): com.spotifry.music.ui.theme.Accent? {
-    val one = android.graphics.Bitmap.createScaledBitmap(cover, 1, 1, true)
-    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(one.getPixel(0, 0), it) }
+    val hsv = averageHsv(cover)
     if (hsv[1] < .12f) return null
     return com.spotifry.music.ui.theme.readableAccent(Color.hsv(hsv[0], (hsv[1] * 1.4f).coerceIn(.5f, .85f), .95f))
 }
 
+/**
+ * The cover's average colour as hue, saturation and brightness, over the whole picture with see-through parts left out.
+ * Shrinking straight to one pixel only samples the middle, which turned a yellow logo with a dark face pink.
+ */
+private fun averageHsv(cover: android.graphics.Bitmap): FloatArray {
+    val side = 24
+    val px = IntArray(side * side).also { android.graphics.Bitmap.createScaledBitmap(cover, side, side, true).getPixels(it, 0, side, 0, 0, side, side) }
+    var r = 0L; var g = 0L; var b = 0L; var w = 0L
+    for (c in px) { val a = (c ushr 24).toLong(); r += (c shr 16 and 0xFF) * a; g += (c shr 8 and 0xFF) * a; b += (c and 0xFF) * a; w += a }
+    val avg = if (w == 0L) android.graphics.Color.BLACK else android.graphics.Color.rgb((r / w).toInt(), (g / w).toInt(), (b / w).toInt())
+    return FloatArray(3).also { android.graphics.Color.colorToHSV(avg, it) }
+}
+
 /** The [coverTint] colour of a cover already loaded. */
 fun tintOf(cover: android.graphics.Bitmap): Color {
-    val one = android.graphics.Bitmap.createScaledBitmap(cover, 1, 1, true)
-    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(one.getPixel(0, 0), it) }
+    val hsv = averageHsv(cover)
     if (hsv[1] > .12f) hsv[1] = (hsv[1] * 1.3f).coerceIn(.3f, .75f)
     hsv[2] = .45f
     var c = Color(android.graphics.Color.HSVToColor(hsv))
