@@ -18,7 +18,7 @@ junit = "4.13.2"
 robolectric = "4.18.1"
 work = "2.12.0"
 androidsvg = "1.4"
-ktor = "3.3.1"
+ktor = "3.6.2"
 serializationJson = "1.9.0"
 
 [libraries]
