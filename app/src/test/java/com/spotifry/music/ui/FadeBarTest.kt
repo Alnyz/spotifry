@@ -75,7 +75,8 @@ class FadeBarTest {
             assertEquals(0f, stops.last().second)
             assertEquals("the fade ends where the lists' end padding does", FadeBarSpec.reserve(playing, inset), stops.last().first)
             assertTrue("fade at least 32 dp", stops.last().first - FadeBarSpec.solid(playing, inset) >= 32.dp)
-            assertTrue("solid up to the top of the mini player or tabs", stops.filter { it.first <= FadeBarSpec.solid(playing, inset) }.all { it.second == 1f })
+            assertTrue("solid over the gesture area", stops.filter { it.first <= inset }.all { it.second == 1f })
+            assertTrue("thinned, not clear, behind the glass", stops.first { it.first == FadeBarSpec.solid(playing, inset) }.second in .4f..<1f)
         }
         // gesture area 16 + lift 10 + tab row 64 (+ gap 8 + mini 64) + fade 36
         assertEquals(198.dp, FadeBarSpec.reserve(true, 16.dp))

@@ -92,10 +92,14 @@ object FadeBarSpec {
     /** Solid part plus the fade: the end padding of every list, so its last row rests clear of the fade. 198 dp playing and 126 dp not, on a 16 dp gesture area. */
     fun reserve(playing: Boolean, navInset: Dp): Dp = solid(playing, navInset) + FADE
 
-    /** The page colour's opacity at a height above the screen's bottom: fully solid up to the top of the mini player (or of the tab row without one), then clear at [reserve]. */
+    /**
+     * The page colour's opacity at a height above the screen's bottom: solid over the gesture area, then thinning behind the
+     * glass capsules (they blur the page themselves, so it only has to quiet the gaps around them), clear at [reserve].
+     */
     fun stops(playing: Boolean, navInset: Dp): List<Pair<Dp, Float>> = listOf(
         0.dp to 1f,
-        solid(playing, navInset) to 1f,
+        navInset to 1f,
+        solid(playing, navInset) to .55f,
         reserve(playing, navInset) to 0f,
     )
 }

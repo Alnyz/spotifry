@@ -44,15 +44,22 @@ fun Modifier.glass(state: HazeState, shape: Shape): Modifier {
         .border(1.dp, edge, shape)
 }
 
-/** The floating bar's look: the page's `surface` at 92 %, a 1 dp edge and a soft shadow. No blur behind it, like the glass buttons. */
+/** The page's blur for the floating bars, given by the app shell; null (tests, previews) draws them nearly solid instead. */
+val LocalBarHaze = androidx.compose.runtime.staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * The floating bar's look: the page behind it blurred hard, under the page's `surface` at about 70 %, so colour comes
+ * through but no text can be read; a 1 dp edge and a soft shadow. Without a blur source, `surface` at 92 %.
+ */
 @Composable
 fun Modifier.barGlass(shape: Shape): Modifier {
     val dark = isDark()
     val scheme = androidx.compose.material3.MaterialTheme.colorScheme
     val edge = if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFF15181C).copy(alpha = 0.08f)
     val shade = if (dark) Color.Black.copy(alpha = 0.45f) else Color(0xFF15181C).copy(alpha = 0.10f)
-    return this.shadow(if (dark) 14.dp else 12.dp, shape, ambientColor = shade, spotColor = shade)
-        .clip(shape)
-        .background(scheme.surface.copy(alpha = 0.92f))
-        .border(1.dp, edge, shape)
+    val haze = LocalBarHaze.current
+    val base = this.shadow(if (dark) 14.dp else 12.dp, shape, ambientColor = shade, spotColor = shade).clip(shape)
+    val fill = if (haze == null) base.background(scheme.surface.copy(alpha = 0.92f))
+    else base.hazeEffect(haze) { style = HazeStyle(backgroundColor = scheme.background, tint = HazeTint(scheme.surface.copy(alpha = if (dark) 0.70f else 0.74f)), blurRadius = 28.dp) }
+    return fill.border(1.dp, edge, shape)
 }
