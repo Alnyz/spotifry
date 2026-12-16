@@ -24,6 +24,10 @@
             </aapt:attr>
         </path>
         <path android:pathData="M48 13L78 22V46C78 64 66 76 48 83C30 76 18 64 18 46V22Z" android:fillColor="#4F8A5B"/>
+    <group android:translateX="29.4" android:translateY="26.9">
+    <group android:scaleX="1.55" android:scaleY="1.55">
         <path android:pathData="M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6z" android:fillColor="#FBF3EA"/>
+    </group>
+    </group>
         <path android:pathData="M24 36C26 29 30 24.5 35 22" android:strokeColor="#FFFFFF" android:strokeAlpha=".4" android:strokeWidth="2.6" android:strokeLineCap="round"/>
 </vector>

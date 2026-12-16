@@ -4,5 +4,9 @@
     android:viewportWidth="96" android:viewportHeight="96">
         <path android:pathData="M13 47.5A35 35 0 1 0 83 47.5A35 35 0 1 0 13 47.5Z" android:fillColor="#3B3F46" android:strokeColor="#3B3F46" android:strokeWidth="9" android:strokeLineJoin="round"/>
         <path android:pathData="M13 47.5A35 35 0 1 0 83 47.5A35 35 0 1 0 13 47.5Z" android:fillColor="#2B2E34"/>
+    <group android:translateX="25.200000000000003" android:translateY="24.700000000000003">
+    <group android:scaleX="1.9" android:scaleY="1.9">
         <path android:pathData="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z" android:fillColor="#41454C"/>
+    </group>
+    </group>
 </vector>
