@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -248,14 +249,15 @@ fun BadgeShow(badges: List<BadgeId>, onDone: () -> Unit, modifier: Modifier = Mo
             }
         }
 
-        val closeK = closingAt?.let { prog(t, it, 260) } ?: 0f
-        val blackK = closingAt?.let { 1 - prog(t, it + 120, 360) } ?: prog(t, 0, 150)
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = blackK }.background(Brush.radialGradient(listOf(Color(0xFF14151B), Color.Black), Offset(cx * density, cy * density), h * density * 0.72f)))
+        // t is read only inside layer and draw blocks below, so a frame redraws without rebuilding the screen
+        fun closeK() = closingAt?.let { prog(t, it, 260) } ?: 0f
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = closingAt?.let { 1 - prog(t, it + 120, 360) } ?: prog(t, 0, 150) }.background(Brush.radialGradient(listOf(Color(0xFF14151B), Color.Black), Offset(cx * density, cy * density), h * density * 0.72f)))
 
         // the world: glow, rays, rings, pins, particles and words, shaken at the hit
-        val shake = if (still) Offset.Zero else shakeAt(t, HIT, if (legendary) 16f else if (tier == Tier.RARE) 11f else 8f) +
-            (if (legendary) shakeAt(t, SLAM, 9f) else Offset.Zero)
         Box(Modifier.fillMaxSize().graphicsLayer {
+            val shake = if (still) Offset.Zero else shakeAt(t, HIT, if (legendary) 16f else if (tier == Tier.RARE) 11f else 8f) +
+                (if (legendary) shakeAt(t, SLAM, 9f) else Offset.Zero)
+            val closeK = closeK()
             alpha = 1 - closeK; scaleX = 1 - .08f * closeK; scaleY = 1 - .08f * closeK
             translationX = shake.x * density; translationY = shake.y * density
         }) {
@@ -276,14 +278,13 @@ fun BadgeShow(badges: List<BadgeId>, onDone: () -> Unit, modifier: Modifier = Mo
 
             shown.forEachIndexed { i, id ->
                 val ox = if (shown.size == 1) 0f else (i - (shown.size - 1) / 2f) * 124f
-                val f = if (still) null else flights[i].at(t)
-                val visible = if (still) prog(t, 150, 400) else if (f == null) 0f else 1f
-                val squash = if (still) floatArrayOf(1f, 1f, 0f) else squashAt(t, legendary)
-                val settled = !still && t > HIT + 700
-                val tiltT = (t - HIT - 700) / 3400f
-                val swing = if (settled) (1 - cos(PI.toFloat() * (tiltT % 2f).let { if (it > 1) 2 - it else it })) / 2 else .5f
                 Box(Modifier.offset((cx + ox).dp - pinSize / 2, cy.dp - pinSize / 2).size(pinSize).graphicsLayer {
-                    alpha = visible
+                    val f = if (still) null else flights[i].at(t)
+                    val squash = if (still) floatArrayOf(1f, 1f, 0f) else squashAt(t, legendary)
+                    val settled = !still && t > HIT + 700
+                    val tiltT = (t - HIT - 700) / 3400f
+                    val swing = if (settled) (1 - cos(PI.toFloat() * (tiltT % 2f).let { if (it > 1) 2 - it else it })) / 2 else .5f
+                    alpha = if (still) prog(t, 150, 400) else if (f == null) 0f else 1f
                     if (f != null && f[4] < 1f) {
                         translationX = f[0] * density; translationY = f[1] * density; scaleX = f[2]; scaleY = f[2]; rotationZ = f[3]
                     } else {
@@ -291,7 +292,7 @@ fun BadgeShow(badges: List<BadgeId>, onDone: () -> Unit, modifier: Modifier = Mo
                     }
                     if (settled) { rotationY = -18 + 36 * swing; rotationX = 7 - 12 * swing; cameraDistance = 12 * density }
                 }) {
-                    if (hidden && !still) HiddenPin(id, t, pinSize) else BadgePinGloss(id, pinSize, if (settled) ((t - HIT - 1000) % 3800) / 3800f * 2.6f else -1f)
+                    if (hidden && !still) HiddenPin(id, { t }, pinSize) else BadgePinGloss(id, pinSize) { if (!still && t > HIT + 700) ((t - HIT - 1000) % 3800) / 3800f * 2.6f else -1f }
                 }
                 if (multi) Text(id.title, Modifier.offset((cx + ox - 60).dp, (cy + 75).dp).width(120.dp).graphicsLayer { alpha = if (still) prog(t, 500, 400) else prog(t, 1650L + i * 90, 400) },
                     color = Color.White.copy(alpha = .82f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
@@ -303,33 +304,31 @@ fun BadgeShow(badges: List<BadgeId>, onDone: () -> Unit, modifier: Modifier = Mo
 
             // the words
             val tierAt = if (still) 500L else if (legendary) 2450L else if (hidden) 2850L else 1750L
-            val kickA = prog(t, if (still) 300 else 1250, 600)
-            val nameK = ease(prog(t, if (still) 400 else 1450, 480))
-            val riddleShown = hidden && !still && t < 2660
-            val flip = if (!hidden || still) 0f else if (t < 2500) 0f else if (t < 2660) 90f * prog(t, 2500, 160) else -90f * (1 - ease(prog(t, 2660, 300)))
+            val riddleShown by remember { derivedStateOf { hidden && !still && t < 2660 } }
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = (h * if (multi) .553f else .581f).dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Caps(if (multi) "From your listening so far" else if (hidden) "Hidden badge found" else "Badge earned",
-                    Modifier.graphicsLayer { alpha = kickA }, c, 12.5.sp, (0.7f - 0.46f * kickA).em)
+                KickCaps(if (multi) "From your listening so far" else if (hidden) "Hidden badge found" else "Badge earned", c) { prog(t, if (still) 300 else 1250, 600) }
                 Text(
                     if (multi) "${badges.size} new badges" else if (riddleShown) "“${one.riddle}”" else one.title,
                     Modifier.padding(top = 12.dp).graphicsLayer {
+                        val nameK = ease(prog(t, if (still) 400 else 1450, 480))
                         alpha = nameK; val s = if (still) 1f else 1.35f - .35f * nameK; scaleX = s; scaleY = s
-                        rotationX = flip; cameraDistance = 12 * density
+                        rotationX = if (!hidden || still) 0f else if (t < 2500) 0f else if (t < 2660) 90f * prog(t, 2500, 160) else -90f * (1 - ease(prog(t, 2660, 300)))
+                        cameraDistance = 12 * density
                     },
                     color = Color.White, fontFamily = Bodoni, fontWeight = if (riddleShown) FontWeight.Medium else FontWeight.SemiBold,
                     fontSize = if (riddleShown) 27.sp else 46.sp, lineHeight = if (riddleShown) 34.sp else 50.sp, textAlign = TextAlign.Center,
                 )
-                val tierK = ease(prog(t, tierAt, 420))
-                Row(Modifier.padding(top = 18.dp).graphicsLayer { alpha = tierK; translationY = (1 - tierK) * 8 * density }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    val lineK = ease(prog(t, tierAt + 80, 600))
-                    Box(Modifier.width(48.dp).height(1.5.dp).graphicsLayer { scaleX = lineK; transformOrigin = TransformOrigin(1f, .5f) }
+                fun tierK() = ease(prog(t, tierAt, 420))
+                Row(Modifier.padding(top = 18.dp).graphicsLayer { val tierK = tierK(); alpha = tierK; translationY = (1 - tierK) * 8 * density }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    fun lineK() = ease(prog(t, tierAt + 80, 600))
+                    Box(Modifier.width(48.dp).height(1.5.dp).graphicsLayer { scaleX = lineK(); transformOrigin = TransformOrigin(1f, .5f) }
                         .background(Brush.horizontalGradient(listOf(Color.Transparent, c))))
                     Caps(if (multi) tierCounts(badges) else tier.label, Modifier,
                         if (tier == Tier.LEGENDARY) Color(0xFFFBEBC0) else if (tier == Tier.RARE) Color(0xFFE4E8ED) else Color.White.copy(alpha = .78f), 13.sp, .2.em)
-                    Box(Modifier.width(48.dp).height(1.5.dp).graphicsLayer { scaleX = lineK; transformOrigin = TransformOrigin(0f, .5f) }
+                    Box(Modifier.width(48.dp).height(1.5.dp).graphicsLayer { scaleX = lineK(); transformOrigin = TransformOrigin(0f, .5f) }
                         .background(Brush.horizontalGradient(listOf(c, Color.Transparent))))
                 }
-                if (badges.size > 3) Text("Also " + badges.drop(3).joinToString(", ") { it.title }, Modifier.padding(top = 14.dp).graphicsLayer { alpha = tierK },
+                if (badges.size > 3) Text("Also " + badges.drop(3).joinToString(", ") { it.title }, Modifier.padding(top = 14.dp).graphicsLayer { alpha = tierK() },
                     color = Color.White.copy(alpha = .78f), fontSize = 14.sp, textAlign = TextAlign.Center)
             }
         }
@@ -339,12 +338,12 @@ fun BadgeShow(badges: List<BadgeId>, onDone: () -> Unit, modifier: Modifier = Mo
         }.background(Brush.radialGradient(0f to Color.White, .38f to Color.White.copy(alpha = .92f), 1f to c.copy(alpha = .55f), center = Offset(cx * density, cy * density), radius = h * density * .6f)))
 
         count?.let {
-            Text(it, Modifier.align(Alignment.TopCenter).padding(top = 56.dp).graphicsLayer { alpha = prog(t, if (still) 200 else 1250, 300) * (1 - closeK) }
+            Text(it, Modifier.align(Alignment.TopCenter).padding(top = 56.dp).graphicsLayer { alpha = prog(t, if (still) 200 else 1250, 300) * (1 - closeK()) }
                 .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .1f)).padding(horizontal = 12.dp, vertical = 6.dp),
                 color = Color.White.copy(alpha = .86f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         val hintAt = if (still) 1200L else if (legendary || hidden) 3600L else 3100L
-        Text("Tap to continue", Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).graphicsLayer { alpha = prog(t, hintAt, 600) * (1 - closeK) },
+        Text("Tap to continue", Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).graphicsLayer { alpha = prog(t, hintAt, 600) * (1 - closeK()) },
             color = Color.White.copy(alpha = .66f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -353,6 +352,13 @@ fun BadgeShow(badges: List<BadgeId>, onDone: () -> Unit, modifier: Modifier = Mo
 internal fun tierCounts(badges: List<BadgeId>) =
     badges.groupingBy { it.tier }.eachCount().entries.sortedByDescending { it.key }.joinToString(" · ") { "${it.value} ${it.key.label}" }
 
+/** The line above the name, drawing in as its letters close up; only this rebuilds while they move. */
+@Composable
+private fun KickCaps(text: String, color: Color, k: () -> Float) {
+    val kick by remember { derivedStateOf { k() } }
+    Caps(text, Modifier.graphicsLayer { alpha = kick }, color, 12.5.sp, (0.7f - 0.46f * kick).em)
+}
+
 /** Small spaced-out capitals. */
 @Composable
 private fun Caps(text: String, modifier: Modifier, color: Color, fontSize: androidx.compose.ui.unit.TextUnit, letterSpacing: androidx.compose.ui.unit.TextUnit) =
@@ -360,9 +366,10 @@ private fun Caps(text: String, modifier: Modifier, color: Color, fontSize: andro
 
 /** A slow light passing over the pin, kept inside its shape. [at] runs 0 to 2.6 across and back off; below 0, none. */
 @Composable
-private fun BadgePinGloss(id: BadgeId, size: Dp, at: Float) {
+private fun BadgePinGloss(id: BadgeId, size: Dp, at: () -> Float) {
     Box(Modifier.size(size).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
+        val at = at()
         if (at in 0f..1f) {
             val x = -this.size.width + at * 2 * this.size.width
             drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .75f), Color.Transparent), Offset(x + this.size.width * .4f, 0f), Offset(x + this.size.width * .6f, this.size.height * .2f)),
@@ -373,15 +380,17 @@ private fun BadgePinGloss(id: BadgeId, size: Dp, at: Float) {
 
 /** The "?" pin cracks in two at the hit and the real pin comes out of it. */
 @Composable
-private fun HiddenPin(id: BadgeId, t: Long, size: Dp) {
-    val crack = prog(t, HIT, 700)
-    val real = if (t < HIT + 60) 0f else prog(t, HIT + 60, 520)
-    val realScale = if (real < .6f) .5f + (1.14f - .5f) * (real / .6f) else 1.14f - .14f * ((real - .6f) / .4f)
+private fun HiddenPin(id: BadgeId, t: () -> Long, size: Dp) {
+    val cracking by remember { derivedStateOf { t() < HIT + 700 } }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (real / .6f).coerceAtMost(1f); scaleX = realScale; scaleY = realScale }) { BadgePin(id, true, size) }
-        if (crack < 1f) for (left in listOf(true, false)) {
-            val k = 1 - (1 - crack).pow(2)
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            val t = t(); val real = if (t < HIT + 60) 0f else prog(t, HIT + 60, 520)
+            val realScale = if (real < .6f) .5f + (1.14f - .5f) * (real / .6f) else 1.14f - .14f * ((real - .6f) / .4f)
+            alpha = (real / .6f).coerceAtMost(1f); scaleX = realScale; scaleY = realScale
+        }) { BadgePin(id, true, size) }
+        if (cracking) for (left in listOf(true, false)) {
             Box(Modifier.fillMaxSize().graphicsLayer {
+                val crack = prog(t(), HIT, 700); val k = 1 - (1 - crack).pow(2)
                 alpha = 1 - crack
                 translationX = (if (left) -110f else 110f) * k * density; translationY = (if (left) 40f else 50f) * k * density
                 rotationZ = (if (left) -38f else 34f) * k
