@@ -21,3 +21,24 @@ fun badgeNews(earned: List<BadgeId>, stored: String?): BadgeNews {
         else -> BadgeNews(fresh, emptyList(), seen)
     }
 }
+
+/** One show waiting: its [ids], and the "seen" ids to add the moment it starts. */
+data class BadgeShowItem(val ids: List<BadgeId>, val seenAtStart: Set<String>)
+
+/**
+ * Splits [this] into what to store now and the shows to queue. A badge waiting for its show is stored only when its show
+ * starts, so a show lost before it plays (the app closed, the screen turned) comes back next time. Ids already [waiting]
+ * are not queued twice. The first value is null when nothing should be stored yet.
+ */
+fun BadgeNews.plan(stored: String?, waiting: Set<BadgeId>): Pair<String?, List<BadgeShowItem>> {
+    val pending = (shows + summary).map { it.name }.toSet()
+    val now = if (stored == null && pending.isNotEmpty()) null else (seen - pending).sorted().joinToString(",")
+    fun item(ids: List<BadgeId>) = BadgeShowItem(ids, seen - (pending - ids.map { it.name }.toSet()))
+    val items = shows.filter { it !in waiting }.map { item(listOf(it)) } +
+        (if (summary.isNotEmpty() && summary.none { it in waiting }) listOf(item(summary)) else emptyList())
+    return now to items
+}
+
+/** [stored] with [ids] added, as stored. */
+fun seenWith(stored: String?, ids: Set<String>): String =
+    (stored?.split(',').orEmpty() + ids).filter { it.isNotBlank() && it != BadgeSeen.ALL }.toSortedSet().joinToString(",")

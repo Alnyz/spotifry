@@ -51,6 +51,8 @@ enum class BadgeId(val art: String, val title: String, val how: String, val goal
 /** [earnedAt] is null until the goal is reached; [note] is the "Not yet" line under the bar; [song] is set for First note and On repeat. */
 data class Badge(val id: BadgeId, val earnedAt: Long?, val progress: Int, val note: String, val song: SongEntity? = null)
 
+private val WEEKDAY_WORD = DayOfWeek.entries.associateWith { Regex("\\b${it.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)}\\b", RegexOption.IGNORE_CASE) }
+
 private fun num(n: Int) = String.format(Locale.US, "%,d", n)
 
 /** Every badge in [BadgeId] order. Only plays of 30 seconds or more count, as in [listeningStats]. */
@@ -105,8 +107,7 @@ fun badges(
         bestDaySong = maxOf(bestDaySong, ds)
         reach(BadgeId.THAT_ONE_SONG, bestDaySong, r.startedAt)
         r.song?.let { song ->
-            val weekday = t.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
-            if (Regex("\\b$weekday\\b", RegexOption.IGNORE_CASE).containsMatchIn(song.title)) reach(BadgeId.RIGHT_ON_DAY, 1, r.startedAt)
+            if (WEEKDAY_WORD.getValue(t.dayOfWeek).containsMatchIn(song.title)) reach(BadgeId.RIGHT_ON_DAY, 1, r.startedAt)
             if (song.durationSec >= 600 && r.secondsHeard >= song.durationSec - 5) reach(BadgeId.PATIENT_EAR, 1, r.startedAt)
         }
 

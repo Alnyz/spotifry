@@ -50,7 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import androidx.lifecycle.compose.currentStateAsState
@@ -73,6 +73,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import android.net.Uri
+import com.spotifry.music.data.plan
 import com.spotifry.music.data.source.PageLink
 import com.spotifry.music.data.source.SearchType
 import com.spotifry.music.data.source.Song
@@ -461,19 +462,20 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
         } finally { recapPending = false }
     }
 
-    // badges earned since last time: "seen" is written first, so a show never replays, then each gets its show on any page
-    val badgeQueue = remember { androidx.compose.runtime.mutableStateListOf<List<com.spotifry.music.data.BadgeId>>() }
+    // badges earned since last time, each with its show on any page; a badge is stored as seen when its show starts, so none replays and none is lost
+    val badgeQueue = remember { androidx.compose.runtime.mutableStateListOf<com.spotifry.music.data.BadgeShowItem>() }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.flow.combine(c.db.listens().observeAll(), c.db.songs().observeSaved(), c.db.playlists().observePlaylists()) { rows, saved, lists ->
-            com.spotifry.music.data.badges(rows, saved.mapNotNull { it.savedAt }, lists.map { it.createdAt }).filter { it.earnedAt != null }.map { it.id }
-        }.flowOn(Dispatchers.Default).collectLatest { earned ->
-            kotlinx.coroutines.delay(2000) // a burst of log writes settles first
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        val earnedNow = kotlinx.coroutines.flow.combine(c.db.listens().observeAll(), c.db.songs().observeSaved(), c.db.playlists().observePlaylists()) { rows, saved, lists -> Triple(rows, saved, lists) }
+            .debounce(2000) // a burst of log writes settles first; the pass below reads the whole log
+            .map { (rows, saved, lists) -> com.spotifry.music.data.badges(rows, saved.mapNotNull { it.savedAt }, lists.map { it.createdAt }).filter { it.earnedAt != null }.map { it.id } }
+            .flowOn(Dispatchers.Default)
+        earnedNow.collect { earned ->
             val stored = c.settings.badgesSeen.value
-            val news = com.spotifry.music.data.badgeNews(earned, stored)
-            val seen = news.seen.sorted().joinToString(",")
-            if (seen != stored) c.settings.setBadgesSeen(seen)
-            news.shows.forEach { badgeQueue += listOf(it) }
-            if (news.summary.isNotEmpty()) badgeQueue += news.summary
+            val waiting = (badgeQueue.flatMap { it.ids } + badgeShowing.orEmpty()).toSet()
+            val (now, items) = with(com.spotifry.music.data.badgeNews(earned, stored)) { plan(stored, waiting) }
+            if (now != null && now != stored) c.settings.setBadgesSeen(now)
+            badgeQueue += items
         }
     }
     val resumed by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -492,7 +494,9 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
             n++
             val total = n - 1 + badgeQueue.size
             badgeCount = if (total > 1) "$n of $total" else null
-            badgeShowing = badgeQueue.removeAt(0)
+            val item = badgeQueue.removeAt(0)
+            c.settings.setBadgesSeen(com.spotifry.music.data.seenWith(c.settings.badgesSeen.value, item.seenAtStart))
+            badgeShowing = item.ids
             androidx.compose.runtime.snapshotFlow { badgeShowing }.first { it == null }
             if (badgeQueue.isEmpty()) n = 0
         }
