@@ -36,11 +36,14 @@ fun addOnBase(link: String): String? {
 }
 
 /** Plain http is fine only inside the home network, where nobody else sits between. */
-private fun isHomeHost(host: String): Boolean {
+internal fun isHomeHost(host: String): Boolean {
     if (host == "localhost" || host.endsWith(".local")) return true
     val n = host.split('.').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 4 } ?: return false
     return n[0] == 10 || n[0] == 127 || (n[0] == 192 && n[1] == 168) || (n[0] == 172 && n[1] in 16..31)
 }
+
+/** A link an add-on handed back: https, or plain http only when the add-on itself sits on the home network ([homeAddOn]). */
+internal fun isSafeAddOnLink(scheme: String?, homeAddOn: Boolean) = scheme.equals("https", true) || (homeAddOn && scheme.equals("http", true))
 
 /** A short safe key from the manifest's [id], with `-2`, `-3`… when one of the [taken] keys has it. */
 fun addOnKey(id: String, taken: Set<String>): String {

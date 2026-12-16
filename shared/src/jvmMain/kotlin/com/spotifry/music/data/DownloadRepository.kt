@@ -4,6 +4,7 @@ import com.spotifry.music.data.db.SongDao
 import com.spotifry.music.data.db.toEntity
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.data.source.isLocal
+import com.spotifry.music.data.source.isPathSafeId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -92,6 +93,7 @@ class DownloadRepository(
      */
     suspend fun save(song: Song, normalQuality: Boolean = false, quiet: Boolean = false) {
         if (song.isLocal) return // already a file on the phone
+        if (!isPathSafeId(song.id)) return // the id becomes the file name: never a path out of the songs folder
         var started: Job? = null
         // already saving: a second tap must not start a second writer
         jobs.computeIfAbsent(song.id) {
@@ -214,7 +216,8 @@ class DownloadRepository(
             part.delete()
             if (flow.value != DownloadState.Saved) flow.value = if (song.id in userCancelled) DownloadState.Idle else DownloadState.Failed("cancelled")
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable: a huge part from a bad add-on runs out of memory, and that must fail the save, not the app
             part.delete()
             flow.value = DownloadState.Failed(e.message ?: "download failed")
             _failed.update { list -> list.filter { it.id != song.id } + song }
@@ -256,7 +259,10 @@ class DownloadRepository(
     private fun fetchThumbnail(song: Song, url: String): File? = try {
         client.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) return null
-            File(songsDir, "${song.id}.jpg").also { f -> r.body?.byteStream()?.use { i -> f.outputStream().use { i.copyTo(it) } } }
+            // written beside it and moved over, so a crash half way can't leave a broken cover
+            val part = File(songsDir, "${song.id}.jpg.part")
+            r.body?.byteStream()?.use { i -> part.outputStream().use { i.copyTo(it) } } ?: return null
+            File(songsDir, "${song.id}.jpg").also { java.nio.file.Files.move(part.toPath(), it.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
         }
     } catch (_: Exception) { null } // the cover is optional, the song is still saved
 

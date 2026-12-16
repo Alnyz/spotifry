@@ -62,7 +62,9 @@ private fun lookUpServers(): List<String> = serverNames(
 class RadioBrowser(private val client: OkHttpClient, private val servers: () -> List<String> = ::lookUpServers) {
     @Volatile private var known: List<String>? = null
 
-    private fun hosts(): List<String> = known ?: (runCatching { servers() }.getOrDefault(emptyList()).ifEmpty { HOSTS }).also { known = it }
+    // the lookup blocks on DNS with no limit of its own: past a few seconds the fixed servers are used
+    private fun hosts(): List<String> = known ?: (runCatching { java.util.concurrent.CompletableFuture.supplyAsync { servers() }.get(LOOKUP_SECONDS, java.util.concurrent.TimeUnit.SECONDS) }
+        .getOrDefault(emptyList()).ifEmpty { HOSTS }).also { known = it }
 
     /** Tells the list a station was played: that is how stations get to be popular for everyone. Only its id is sent; a failure is no matter. */
     suspend fun click(uuid: String) = withContext(Dispatchers.IO) {
@@ -90,7 +92,7 @@ class RadioBrowser(private val client: OkHttpClient, private val servers: () -> 
                     if (!r.isSuccessful) throw IOException("radio list answered ${r.code}")
                     return@withContext parseStations(r.body?.string().orEmpty())
                 }
-            } catch (e: IOException) { last = e }
+            } catch (e: IOException) { last = e } catch (e: org.json.JSONException) { last = IOException("radio list answer unreadable", e) } // the next server may be fine
         }
         // none answered: ask the lookup again next time
         known = null
@@ -99,5 +101,6 @@ class RadioBrowser(private val client: OkHttpClient, private val servers: () -> 
 
     companion object {
         val HOSTS = listOf("de1.api.radio-browser.info", "fi1.api.radio-browser.info", "at1.api.radio-browser.info")
+        private const val LOOKUP_SECONDS = 5L
     }
 }

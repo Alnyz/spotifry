@@ -1,6 +1,7 @@
 package com.spotifry.music.data.spotifried
 
 import com.spotifry.music.data.isPng
+import com.spotifry.music.data.source.bytesUpTo
 import com.spotifry.music.data.source.read
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,6 +21,9 @@ private val BUSY_WAITS_MS = listOf(1_500L, 3_000L, 5_000L)
 
 /** A "no logo for this artist" answer is trusted this long. */
 const val NO_LOGO_DAYS = 30
+
+/** A logo is a few hundred KB; this keeps a bad address from filling the memory. */
+private const val MAX_LOGO_BYTES = 5L * 1_000_000
 
 /**
  * Official artist logos: the artist's MusicBrainz id, then fanart.tv's logos for it. fanart.tv asks for the app's own
@@ -64,7 +68,8 @@ class ArtistLogos(
             when (answer) {
                 Answer.None -> { dir.mkdirs(); none.writeText(clock().toString()); null }
                 Answer.Later -> null
-                is Answer.Logo -> download(answer.url)?.let { bytes -> dir.mkdirs(); file.writeBytes(bytes); file }
+                // written beside it and moved over, so a crash half way can't leave a broken logo shown for good
+                is Answer.Logo -> download(answer.url)?.let { bytes -> dir.mkdirs(); File(dir, "$id.png.part").apply { writeBytes(bytes) }.renameTo(file); file.takeIf { it.isFile } }
             }
         } catch (e: IOException) { null } catch (e: JSONException) { null }
     }
@@ -140,11 +145,11 @@ class ArtistLogos(
         }
     }
 
-    /** The address comes from fanart.tv: one that isn't a web address gives no logo. */
+    /** The address comes from fanart.tv: one that isn't an https address (unless fanart.tv itself is plain, in tests) gives no logo. */
     private suspend fun download(url: String): ByteArray? {
-        val u = url.toHttpUrlOrNull() ?: return null
+        val u = url.toHttpUrlOrNull()?.takeIf { it.isHttps || !fanartBase.toHttpUrl().isHttps } ?: return null
         return client.newCall(Request.Builder().url(u).header("User-Agent", userAgent).build()).read { r ->
-            if (r.isSuccessful) r.body!!.bytes().takeIf { isPng(it.toByteString()) } else null
+            if (r.isSuccessful) r.body!!.bytesUpTo(MAX_LOGO_BYTES).takeIf { isPng(it.toByteString()) } else null
         }
     }
 

@@ -15,7 +15,7 @@ class ErrorLog(
     private val now: () -> Long = System::currentTimeMillis,
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
-    /** Adds one entry. When the file outgrows [maxBytes], the older half goes, cut at a line, so it stays small. */
+    /** Adds one entry. When the file outgrows [maxBytes], the older part goes, cut at a line, so it stays small. */
     @Synchronized fun add(tag: String, message: String) {
         runCatching {
             val stamp = STAMP.format(Instant.ofEpochMilli(now()).atZone(zone))
@@ -23,7 +23,8 @@ class ErrorLog(
             file.appendText("$stamp $tag: ${message.trimEnd()}\n")
             if (file.length() > maxBytes) {
                 val text = file.readText()
-                val keep = text.substring(text.length - maxBytes / 2)
+                // counted in characters, which can be up to 4 bytes each (CJK titles, emoji)
+                val keep = text.takeLast(maxBytes / 4)
                 file.writeText(keep.substringAfter('\n'))
             }
         }

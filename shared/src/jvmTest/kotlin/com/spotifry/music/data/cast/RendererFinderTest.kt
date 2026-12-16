@@ -136,11 +136,19 @@ class RendererFinderTest {
         try { block(InetSocketAddress("127.0.0.1", udp.localPort), web) } finally { udp.close(); answering.join(1_000); web.shutdown() }
     }
 
-    @Test fun findsADeviceOnTheNetworkOnce() = withFakeDevice({ it.url("/desc.xml").toString() }) { target, web ->
+    @Test fun findsADeviceOnTheNetworkOnce() = withFakeDevice({ ip(it) }) { target, web ->
         val found = runBlocking { RendererFinder(OkHttpClient(), target, listenMs = 500).find() }
         assertEquals(listOf("Living room TV"), found.map { it.name })
         // asked twice, answered twice, described once
         assertEquals(1, web.requestCount)
+    }
+
+    /** By IP address: [MockWebServer.url] names the host "localhost", and a name is not trusted. */
+    private fun ip(web: MockWebServer) = "http://127.0.0.1:${web.port}/desc.xml"
+
+    @Test fun aDescriptionByNameIsNotFetched() = withFakeDevice({ "http://localhost:${it.port}/desc.xml" }) { target, web ->
+        assertTrue(runBlocking { RendererFinder(OkHttpClient(), target, listenMs = 500).find() }.isEmpty())
+        assertEquals(0, web.requestCount)
     }
 
     @Test fun aDescriptionOnAnotherMachineIsNotFetched() = withFakeDevice({ "http://10.255.255.1:${it.port}/desc.xml" }) { target, web ->
@@ -153,7 +161,7 @@ class RendererFinderTest {
         val elsewhere = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
         try {
             val redirect = { MockResponse().setResponseCode(302).setHeader("Location", elsewhere.url("/desc.xml").toString()) }
-            withFakeDevice({ it.url("/desc.xml").toString() }, redirect) { target, _ ->
+            withFakeDevice({ ip(it) }, redirect) { target, _ ->
                 val found = runBlocking { RendererFinder(OkHttpClient(), target, listenMs = 500).find() }
                 assertTrue(found.isEmpty())
                 assertEquals(0, elsewhere.requestCount)
@@ -163,7 +171,7 @@ class RendererFinderTest {
 
     @Test fun aDescriptionOverTheSizeLimitIsNotRead() {
         val huge = { MockResponse().setBody(description() + " ".repeat(RendererFinder.MAX_DESCRIPTION.toInt())) }
-        withFakeDevice({ it.url("/desc.xml").toString() }, huge) { target, _ ->
+        withFakeDevice({ ip(it) }, huge) { target, _ ->
             assertTrue(runBlocking { RendererFinder(OkHttpClient(), target, listenMs = 500).find() }.isEmpty())
         }
     }

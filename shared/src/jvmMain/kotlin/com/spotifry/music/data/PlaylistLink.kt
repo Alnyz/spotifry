@@ -2,6 +2,7 @@ package com.spotifry.music.data
 
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.data.source.isLocal
+import com.spotifry.music.data.source.isYouTubeId
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -63,12 +64,14 @@ object PlaylistLink {
             client.newCall(Request.Builder().url("$base/api/lists/$code").build()).execute().use {
                 if (!it.isSuccessful) return@use null
                 val json = Json.parseToJsonElement(it.body!!.string()).jsonObject
-                val songs = json["songs"]!!.jsonArray.map { s ->
+                // checked again, as the server does: an id like `local:/…` or `../x` would read or write files here
+                val songs = json["songs"]!!.jsonArray.take(MAX_SONGS).map { s ->
                     val o = s.jsonObject
                     val id = o["id"]!!.jsonPrimitive.content
-                    Song(id, o["title"]!!.jsonPrimitive.content, o["artist"]!!.jsonPrimitive.content, 0, "https://i.ytimg.com/vi/$id/mqdefault.jpg")
+                    require(isYouTubeId(id))
+                    Song(id, o["title"]!!.jsonPrimitive.content.take(MAX_TEXT), o["artist"]!!.jsonPrimitive.content.take(MAX_TEXT), 0, "https://i.ytimg.com/vi/$id/mqdefault.jpg")
                 }
-                ShareText.Shared(json["name"]!!.jsonPrimitive.content, songs, 0)
+                ShareText.Shared(json["name"]!!.jsonPrimitive.content.take(MAX_NAME), songs, 0)
             }
         }
     } catch (e: CancellationException) { throw e

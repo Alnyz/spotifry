@@ -49,4 +49,15 @@ class AddOnsTest {
         assertEquals("Off", addOnStatusText(a.copy(on = false), AddOnStatus.Working, false, 0L).first)
         assertEquals(listOf("1st", "2nd", "3rd", "4th", "11th", "22nd"), listOf(1, 2, 3, 4, 11, 22).map(::ordinal))
     }
+
+    @Test fun aRestoredListGetsTheChecksOfAddingByHand() {
+        val prefs = MemoryPrefs()
+        prefs.edit().putString(Settings.ADD_ONS, """[
+            {"key":"ok","base":"https://ok.example","name":"Ok"},
+            {"key":"home","base":"http://192.168.1.9:8080","name":"Home"},
+            {"key":"plain","base":"http://evil.example","name":"Plain"},
+            {"key":"../x","base":"https://x.example","name":"Bad key"}
+        ]""").apply()
+        assertEquals(listOf("ok", "home"), Settings(prefs).addOns.value.map { it.key })
+    }
 }

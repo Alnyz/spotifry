@@ -87,4 +87,11 @@ class BackupRoundTripTest {
         backups2.restore(b)
         assertEquals(BadgeSeen.ALL, app2.getString(Settings.BADGES_SEEN, null))
     }
+
+    @Test fun songIdsThatCouldBePathsAreRefused() {
+        listOf("..\\..\\x", "C:x", "a/b", "..").forEach { id ->
+            assertTrue(id, runCatching { decodeBackup("""{"format":1,"songs":[{"id":${org.json.JSONObject.quote(id)}}]}""") }.exceptionOrNull() is BackupError)
+        }
+        assertEquals(1, decodeBackup("""{"format":1,"songs":[{"id":"dQw4w9WgXcQ"}]}""").songs.size)
+    }
 }

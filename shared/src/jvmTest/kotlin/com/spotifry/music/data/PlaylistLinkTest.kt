@@ -108,6 +108,22 @@ class PlaylistLinkTest {
         assertEquals(Song("aaaaaaaaaaa", "One", "Me", 0, "https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg"), shared.songs.single())
     }
 
+    @Test fun openRefusesIdsThatAreNotYouTubeIds() = runBlocking {
+        listOf("local:/home/x/a.flac", "../../aaaaaaa", "short").forEach { id ->
+            server.enqueue(MockResponse().setBody("""{"name":"c","songs":[{"id":"$id","title":"One","artist":"Me"}]}"""))
+            assertNull(id, PlaylistLink.open(client, "x7Kq2ab", base))
+        }
+    }
+
+    @Test fun openKeepsToTheServerLimits() = runBlocking {
+        val songs = List(2001) { """{"id":"aaaaaaaaaaa","title":"${"t".repeat(300)}","artist":"A"}""" }.joinToString(",")
+        server.enqueue(MockResponse().setBody("""{"name":"${"n".repeat(150)}","songs":[$songs]}"""))
+        val shared = PlaylistLink.open(client, "x7Kq2ab", base)!!
+        assertEquals(100, shared.name.length)
+        assertEquals(2000, shared.songs.size)
+        assertEquals(200, shared.songs.first().title.length)
+    }
+
     @Test fun openReturnsNullOn404AndOnADroppedConnection() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(404))
         assertNull(PlaylistLink.open(client, "x7Kq2ab", base))

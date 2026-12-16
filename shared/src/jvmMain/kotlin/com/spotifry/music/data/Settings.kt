@@ -41,15 +41,15 @@ class Settings(private val prefs: Prefs) {
     val smartTrim: StateFlow<Boolean> = _smartTrim
     fun setSmartTrim(on: Boolean) { _smartTrim.value = on; prefs.edit().putBoolean(SMART_TRIM, on).apply() }
 
-    private val _speed = MutableStateFlow(prefs.getFloat(SPEED, 1f))
+    private val _speed = MutableStateFlow(safeSpeed(prefs.getFloat(SPEED, 1f)))
     /** Playback speed, 0.5 to 2. Kept for every song until set back. */
     val speed: StateFlow<Float> = _speed
-    fun setSpeed(x: Float) { _speed.value = x; prefs.edit().putFloat(SPEED, x).apply() }
+    fun setSpeed(x: Float) { val v = safeSpeed(x); _speed.value = v; prefs.edit().putFloat(SPEED, v).apply() }
 
-    private val _pitch = MutableStateFlow(prefs.getInt(PITCH, 0))
+    private val _pitch = MutableStateFlow(prefs.getInt(PITCH, 0).coerceIn(-6, 6))
     /** Pitch in semitones, -6 to +6, separate from speed. */
     val pitch: StateFlow<Int> = _pitch
-    fun setPitch(steps: Int) { _pitch.value = steps; prefs.edit().putInt(PITCH, steps).apply() }
+    fun setPitch(steps: Int) { val v = steps.coerceIn(-6, 6); _pitch.value = v; prefs.edit().putInt(PITCH, v).apply() }
 
     private val _fadeSeconds = MutableStateFlow(prefs.getInt(FADE, 0))
     /** Seconds the end of a song fades out and the next fades in, when one runs into the next. 0 is off. */
@@ -327,7 +327,7 @@ class Settings(private val prefs: Prefs) {
         val a = org.json.JSONArray(prefs.getString(ADD_ONS, null) ?: return emptyList())
         List(a.length()) { a.getJSONObject(it) }.map { o ->
             AddOn(o.getString("key"), o.getString("base"), o.getString("name"), o.optString("version"), o.optBoolean("on", true), o.optBoolean("wifiOnly"))
-        }
+        }.filter { it.key.matches(SAFE_ADD_ON_KEY) && com.spotifry.music.data.source.addOnBase(it.base) != null } // a restored backup gets the checks of adding by hand
     }.getOrDefault(emptyList())
     private fun readAddOnNames(): Map<String, String> = runCatching {
         val o = org.json.JSONObject(prefs.getString(ADD_ON_NAMES, null) ?: return emptyMap())
@@ -441,6 +441,8 @@ class Settings(private val prefs: Prefs) {
         const val MONOCHROME = "monochrome"
         /** The add-ons (a JSON list), their names by key including removed ones (a JSON object), and the lossless order (a JSON list of origins). */
         const val ADD_ONS = "add_ons"
+        /** What [com.spotifry.music.data.source.addOnKey] makes: it ends file names on the desktop. */
+        private val SAFE_ADD_ON_KEY = Regex("[a-z0-9-]{1,24}")
         const val ADD_ON_NAMES = "add_on_names"
         const val LOSSLESS_ORDER = "lossless_order"
         const val HIDE_NON_MUSIC = "hide_non_music"
@@ -472,6 +474,8 @@ class Settings(private val prefs: Prefs) {
         const val SKIP_SILENCE = "skip_silence"
         const val SMART_TRIM = "smart_trim"
         const val SPEED = "speed"
+        /** A restored backup can hold any number; the player refuses 0, below zero or NaN for good. */
+        fun safeSpeed(x: Float) = if (x.isFinite()) x.coerceIn(.25f, 4f) else 1f
         const val PITCH = "pitch"
         const val FADE = "fade_seconds"
         const val EQ_ON = "eq_on"

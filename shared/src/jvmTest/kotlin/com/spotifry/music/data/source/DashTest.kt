@@ -81,6 +81,31 @@ class DashTest {
         assertNull(parseDash("#EXTM3U", "https://a/m.mpd"))
     }
 
+    @Test fun onlyWebLinksAreTaken() {
+        assertNull(parseDash(mpd("file:///data/x"), "https://a/m.mpd"))
+        assertNull(parseDash(mpd("content://media/x"), "https://a/m.mpd"))
+        // plain http parts only from a playlist on the home network
+        assertNull(parseDash(mpd("http://cdn.example/x"), "https://a/m.mpd"))
+        assertTrue(parseDash(mpd("http://192.168.1.5/x"), "http://192.168.1.5/m.mpd") != null)
+    }
+
+    @Test fun anOversizedPartIsRefused() = runBlocking {
+        val big = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = when (request.requestUrl!!.encodedPath) {
+                    "/m.mpd" -> MockResponse().setBody(mpd(url("/a").toString()))
+                    else -> MockResponse().setBody(Buffer().write(ByteArray(33_000_000)))
+                }
+            }
+            start()
+        }
+        try {
+            val e = runCatching { saveDash(OkHttpClient(), big.url("/m.mpd").toString(), out) }.exceptionOrNull()
+            assertTrue(e is IOException)
+            assertFalse(out.exists())
+        } finally { big.shutdown() }
+    }
+
     @Test fun joinsThePartsIntoOneFlacFile() = runBlocking {
         fails["/a/2.mp4"] = 1 // asked again once
         val seen = mutableListOf<Float>()

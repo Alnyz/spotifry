@@ -145,7 +145,7 @@ fun decodeBackup(text: String, files: Map<String, ByteString> = emptyMap()): Bac
         o.list("songs") {
             val id = it.getString("id")
             // the id becomes a file name when the song is downloaded again
-            if (id.isBlank() || '/' in id) throw BackupError(NOT_A_BACKUP)
+            if (!com.spotifry.music.data.source.isPathSafeId(id)) throw BackupError(NOT_A_BACKUP)
             SongEntity(id, it.optString("title"), it.optString("artist"), it.optLong("durationSec"), it.optStringOrNull("thumbnailUrl"), if (it.isNull("savedAt")) null else it.getLong("savedAt"), null, null)
         },
         o.list("playlists") { p ->

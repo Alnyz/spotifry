@@ -53,7 +53,7 @@ class PlaylistImport(
     fun open() { if (_state.value == ImportState.Closed) _state.value = ImportState.Input() }
 
     /** Closing while it runs stops it; the songs found so far stay in the playlist. */
-    fun close() { job?.cancel(); job = null; _state.value = ImportState.Closed; _leftover.value = null }
+    fun close() { job?.cancel(); job = null; importing = null; _state.value = ImportState.Closed; _leftover.value = null }
 
     private val _leftover = MutableStateFlow<ImportState.Done?>(null)
     /** The finished import, minus the songs already sent to Search, so the rest can be searched later. */
@@ -79,6 +79,7 @@ class PlaylistImport(
     fun retry() { _state.value = ImportState.Input() }
 
     fun start(link: String) {
+        importing = null // a closed earlier import is kept; Cancel must not delete it
         YouTubeImport.playlistUrl(link)?.let { startYouTube(it); return }
         val id = SpotifyImport.playlistId(link) ?: run { _state.value = ImportState.Input("That isn't a Spotify or YouTube playlist link"); return }
         job = scope.launch {
