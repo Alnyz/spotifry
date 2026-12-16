@@ -34,14 +34,18 @@ class DiscordIpc private constructor(private val read: (ByteArray) -> Unit, priv
 
     private fun send(op: Int, body: JSONObject) {
         val data = body.toString().toByteArray()
-        write(ByteBuffer.allocate(8 + data.size).order(ByteOrder.LITTLE_ENDIAN).putInt(op).putInt(data.size).put(data).array())
-        val head = ByteBuffer.wrap(ByteArray(8).also(read)).order(ByteOrder.LITTLE_ENDIAN)
-        val answer = head.getInt()
-        val length = head.getInt()
-        if (length !in 0..64_000) throw IOException("Discord answer too long")
-        read(ByteArray(length))
-        // 2 is "closing": a wrong app id, for one
-        if (answer == 2) throw IOException("Discord closed the connection")
+        // a silent answer must not hang the status loop: the connection is closed after 5 s, which ends the wait
+        val watchdog = java.util.concurrent.CompletableFuture.runAsync({ close() }, java.util.concurrent.CompletableFuture.delayedExecutor(5, java.util.concurrent.TimeUnit.SECONDS))
+        try {
+            write(ByteBuffer.allocate(8 + data.size).order(ByteOrder.LITTLE_ENDIAN).putInt(op).putInt(data.size).put(data).array())
+            val head = ByteBuffer.wrap(ByteArray(8).also(read)).order(ByteOrder.LITTLE_ENDIAN)
+            val answer = head.getInt()
+            val length = head.getInt()
+            if (length !in 0..64_000) throw IOException("Discord answer too long")
+            read(ByteArray(length))
+            // 2 is "closing": a wrong app id, for one
+            if (answer == 2) throw IOException("Discord closed the connection")
+        } finally { watchdog.cancel(false) }
     }
 
     override fun close() { runCatching { closer.close() } }
@@ -74,6 +78,8 @@ class DiscordIpc private constructor(private val read: (ByteArray) -> Unit, priv
 
         private fun socket(path: File): DiscordIpc {
             if (!path.exists()) throw IOException("no socket")
+            // in a shared /tmp another user could pose as Discord and see what's playing
+            if (java.nio.file.Files.getOwner(path.toPath()).name != System.getProperty("user.name")) throw IOException("not this user's socket")
             val channel = SocketChannel.open(StandardProtocolFamily.UNIX)
             runCatching { channel.connect(UnixDomainSocketAddress.of(path.path)) }.onFailure { channel.close(); throw it }
             val input = java.io.DataInputStream(Channels.newInputStream(channel))
