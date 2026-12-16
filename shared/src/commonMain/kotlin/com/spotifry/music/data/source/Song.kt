@@ -30,6 +30,13 @@ fun artAt(url: String, large: Boolean): String {
 
 fun largeArt(url: String) = artAt(url, large = true)
 
+/** A YouTube video id: the only song id a share link carries. */
+fun isYouTubeId(id: String) = YOUTUBE_ID.matches(id)
+private val YOUTUBE_ID = Regex("[A-Za-z0-9_-]{11}")
+
+/** Safe as a file name on every system before an id becomes one: no folder, drive or `..` part (`\` and `:` count on Windows). */
+fun isPathSafeId(id: String) = id.isNotBlank() && id.none { it == '/' || it == '\\' || it == ':' || it < ' ' } && ".." !in id
+
 /** A song from a music file on the phone (id "local:<MediaStore id>"), not from YouTube. */
 val Song.isLocal get() = id.startsWith("local:")
 

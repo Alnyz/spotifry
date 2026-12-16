@@ -4,6 +4,7 @@ import com.spotifry.music.data.db.SongDao
 import com.spotifry.music.data.db.toEntity
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.data.source.isLocal
+import com.spotifry.music.data.source.isPathSafeId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -92,6 +93,7 @@ class DownloadRepository(
      */
     suspend fun save(song: Song, normalQuality: Boolean = false, quiet: Boolean = false) {
         if (song.isLocal) return // already a file on the phone
+        if (!isPathSafeId(song.id)) return // the id becomes the file name: never a path out of the songs folder
         var started: Job? = null
         // already saving: a second tap must not start a second writer
         jobs.computeIfAbsent(song.id) {
