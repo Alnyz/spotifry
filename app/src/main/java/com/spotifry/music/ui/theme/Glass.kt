@@ -44,7 +44,7 @@ fun Modifier.glass(state: HazeState, shape: Shape): Modifier {
         .border(1.dp, edge, shape)
 }
 
-/** The floating bar's look: the page's `surface` at 72 % (dark) or 74 % (light), a 1 dp edge and a soft shadow. No blur behind it, like the glass buttons. */
+/** The floating bar's look: the page's `surface` at 92 %, a 1 dp edge and a soft shadow. No blur behind it, like the glass buttons. */
 @Composable
 fun Modifier.barGlass(shape: Shape): Modifier {
     val dark = isDark()
@@ -53,6 +53,6 @@ fun Modifier.barGlass(shape: Shape): Modifier {
     val shade = if (dark) Color.Black.copy(alpha = 0.45f) else Color(0xFF15181C).copy(alpha = 0.10f)
     return this.shadow(if (dark) 14.dp else 12.dp, shape, ambientColor = shade, spotColor = shade)
         .clip(shape)
-        .background(scheme.surface.copy(alpha = if (dark) 0.72f else 0.74f))
+        .background(scheme.surface.copy(alpha = 0.92f))
         .border(1.dp, edge, shape)
 }

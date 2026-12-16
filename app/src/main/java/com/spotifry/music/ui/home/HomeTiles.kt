@@ -67,8 +67,8 @@ fun HomeTile(art: @Composable () -> Unit, title: String, line: String, onClick: 
 
 /** Two tiles of equal width and height, or [left] alone at full width when [right] is null. Each gets the weight and height to fill its half. */
 @Composable
-fun TilePair(left: @Composable (Modifier) -> Unit, right: (@Composable (Modifier) -> Unit)?) {
-    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp).fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
+fun TilePair(left: @Composable (Modifier) -> Unit, right: (@Composable (Modifier) -> Unit)?, modifier: Modifier = Modifier) {
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp).then(modifier).fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
         val half = Modifier.weight(1f).fillMaxHeight()
         left(half)
         right?.invoke(half)
@@ -84,12 +84,22 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.slant(vararg stops:
     return Brush.linearGradient(*stops, start = Offset(c.x - dx * half, c.y - dy * half), end = Offset(c.x + dx * half, c.y + dy * half))
 }
 
-/** One time of day as a 100 dp band: dusk for evenings, night for anything else; words on the left, three tilted covers and a play button on the right. */
+/** Which look a time of day gets: Morning, Afternoon and Evening have their own, anything else is Night. */
+internal fun bannerLook(kind: String) = if (kind in listOf("Morning", "Afternoon", "Evening")) kind else "Night"
+
+/** One time of day as a 100 dp band: its own look per time of day, stars on the night one; words on the left, three tilted covers and a play button on the right. */
 @Composable
 fun TimeBanner(mix: TimeMix, onPlay: () -> Unit, modifier: Modifier = Modifier) {
     val dusk = mix.kind == "Evening"
+    val morning = mix.kind == "Morning"
+    val afternoon = mix.kind == "Afternoon"
+    val night = bannerLook(mix.kind) == "Night"
     val dark = isDark()
-    val text = if (dark) Color.White else if (dusk) Color(0xFF22152A) else Color(0xFF161838)
+    val text = when (bannerLook(mix.kind)) {
+        "Morning" -> if (dark) Color.White else Color(0xFF2A1E10)
+        "Afternoon" -> if (dark) Color.White else Color(0xFF0F2A36)
+        else -> if (dark) Color.White else if (dusk) Color(0xFF22152A) else Color(0xFF161838)
+    }
     // (position, size) of the stars on the night band
     val stars = if (dark) listOf(Triple(.62f, .22f, .5f), Triple(.48f, .70f, .5f), Triple(.74f, .54f, .75f), Triple(.88f, .16f, .5f)) else listOf(Triple(.62f, .22f, .5f), Triple(.74f, .54f, .75f))
     val starAlpha = if (dark) listOf(.7f, .45f, .55f, .5f) else listOf(.35f, .3f)
@@ -100,11 +110,15 @@ fun TimeBanner(mix: TimeMix, onPlay: () -> Unit, modifier: Modifier = Modifier) 
                 val stops = when {
                     dusk && dark -> arrayOf(0f to Color(0xFF8A3F14), .55f to Color(0xFF6B2A3E), 1f to Color(0xFF3E1A3C))
                     dusk -> arrayOf(0f to Color(0xFFFAD3B4), .55f to Color(0xFFF1C3CF), 1f to Color(0xFFE4C2DD))
+                    morning && dark -> arrayOf(0f to Color(0xFF9A6A1E), .55f to Color(0xFF6E4424), 1f to Color(0xFF2E2016))
+                    morning -> arrayOf(0f to Color(0xFFFBE3B0), .55f to Color(0xFFF6D2A8), 1f to Color(0xFFEFC9B8))
+                    afternoon && dark -> arrayOf(0f to Color(0xFF1F6A7A), .55f to Color(0xFF174A5E), 1f to Color(0xFF0D2230))
+                    afternoon -> arrayOf(0f to Color(0xFFCDEBF2), .55f to Color(0xFFBFE0EC), 1f to Color(0xFFB3D3E6))
                     dark -> arrayOf(0f to Color(0xFF262A66), .55f to Color(0xFF15183A), 1f to Color(0xFF0B0C17))
                     else -> arrayOf(0f to Color(0xFFD6D9F4), .55f to Color(0xFFC6C9EC), 1f to Color(0xFFB9BCE0))
                 }
                 drawRect(slant(*stops))
-                if (!dusk) stars.forEachIndexed { i, (x, y, r) -> drawCircle(starColor.copy(alpha = starAlpha[i]), r.dp.toPx(), Offset(size.width * x, size.height * y)) }
+                if (night) stars.forEachIndexed { i, (x, y, r) -> drawCircle(starColor.copy(alpha = starAlpha[i]), r.dp.toPx(), Offset(size.width * x, size.height * y)) }
             }
             .clickable(onClickLabel = "Play ${mix.title}", role = Role.Button, onClick = onPlay)
             .padding(start = 18.dp, end = 14.dp),

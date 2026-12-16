@@ -72,7 +72,7 @@ class SplashHostTest {
         var played: List<Song>? = null
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MusicTheme { SplashHost(SplashStart(), { SplashPage.HOME }) { HomeContent(many(4), setOf("id1"), { l, _, _ -> played = l }, {}, loading = true) } }
+            MusicTheme { SplashHost(SplashStart(), { SplashPage.HOME }) { HomeContent(many(4), setOf("id1"), { l, _, _ -> played = l }, {}, loading = true, listening = { com.spotifry.music.ui.home.TilePair({ Box(it) }, null, Modifier.splashTarget("hero")) }) } }
         }
         compose.mainClock.advanceTimeBy(100)
         val known = SplashTargets.rects.keys

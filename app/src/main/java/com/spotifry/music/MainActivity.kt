@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.spotifry.music.ui.splashTarget
 import com.spotifry.music.ui.FadeBarSpec
 import com.spotifry.music.ui.SlideOverlay
 import com.spotifry.music.ui.FadeBar
@@ -442,8 +443,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                 snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = FadeBarSpec.solid(mini, navInset))) },
                 contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             ) { pad ->
-                if (route != Routes.SPOTIFRIED && !artistPage) TopGlow()
-                Box(Modifier.padding(if (artistPage || route == Routes.SPOTIFRIED) { val dir = androidx.compose.ui.platform.LocalLayoutDirection.current; androidx.compose.foundation.layout.PaddingValues(start = pad.calculateStartPadding(dir), end = pad.calculateEndPadding(dir), bottom = pad.calculateBottomPadding()) } else pad).consumeWindowInsets(pad).fillMaxSize().nestedScroll(fold.connection)) {
+                if (route != Routes.SPOTIFRIED && route != Routes.LISTEN && !artistPage) TopGlow()
+                Box(Modifier.padding(if (artistPage || route == Routes.SPOTIFRIED || route == Routes.LISTEN) { val dir = androidx.compose.ui.platform.LocalLayoutDirection.current; androidx.compose.foundation.layout.PaddingValues(start = pad.calculateStartPadding(dir), end = pad.calculateEndPadding(dir), bottom = pad.calculateBottomPadding()) } else pad).consumeWindowInsets(pad).fillMaxSize().nestedScroll(fold.connection)) {
                     val inLists by remember { c.db.playlists().observeSongIdsInPlaylists().map { it.toSet() } }.collectAsStateWithLifecycle(emptySet())
                     CompositionLocalProvider(
                         com.spotifry.music.ui.components.LocalNowPlaying provides com.spotifry.music.ui.components.NowPlayingMark(player.current?.id, player.isPlaying) { showPlayer = true },
@@ -468,6 +469,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                                 com.spotifry.music.ui.home.TilePair(
                                     { m -> com.spotifry.music.ui.listening.ListeningRow(listeningRow, player.isPlaying && !showPlayer, { nav.navigate(Routes.LISTENING) { launchSingleTop = true } }, m) },
                                     { m -> com.spotifry.music.ui.radio.RadioRow({ nav.navigate(Routes.RADIO) { launchSingleTop = true } }, m, live = stationOn) },
+                                    Modifier.splashTarget("hero"),
                                 )
                             }, top = {
                                 val update by c.updates.state.collectAsStateWithLifecycle()
@@ -830,7 +832,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
 }
 
 /** Pages that start with a photo under the status bar: fading their top would show the window colour (white in light mode) as a pale strip over it. */
-private fun photoOnTop(route: String?) = route == Routes.PAGE || route == Routes.PLAYLIST || route == Routes.PROFILE
+private fun photoOnTop(route: String?) = route == Routes.PAGE || route == Routes.PLAYLIST || route == Routes.PROFILE || route == Routes.LISTEN
 
 /** A soft wash of the accent in the top right corner, behind the status bar and the screen title. */
 /** Fades the page out over its top 16 dp, so content scrolled up softens away under the status bar instead of being cut flat. */

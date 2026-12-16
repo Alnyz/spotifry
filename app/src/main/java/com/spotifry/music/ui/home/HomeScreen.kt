@@ -1,5 +1,8 @@
 package com.spotifry.music.ui.home
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -233,7 +236,7 @@ fun HomeContent(
         item { listening() }
         // reads not finished: each shelf is a shape of its real size in its real place, and goes if its read comes back empty
         if (loading) {
-            item { LoadingShapes { SectionHead("A mix that starts with your last song", "Keep listening"); LoadingBox(Modifier.padding(horizontal = 20.dp).fillMaxWidth().splashTarget("hero").height(148.dp), RoundedCornerShape(24.dp)) } }
+            item { LoadingShapes { SectionHead("A mix that starts with your last song", "Keep listening"); LoadingBox(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(148.dp), RoundedCornerShape(24.dp)) } }
             item { CardRowShape(132.dp, 8.dp, head = { SectionHead("Made by you", "Your playlists") }) }
             if (forYou == null) item { CardRowShape(140.dp, 9.dp, head = FOR_YOU_HEAD) }
             mostPlayedShape()
@@ -320,7 +323,7 @@ fun greetingText(hour: Int, accent: Color) = buildAnnotatedString {
 @Composable
 private fun TopRow(photo: ImageBitmap?, onOpenProfile: () -> Unit, recapYear: Int?, onRecap: () -> Unit, onOpenSettings: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp).height(48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             // the ring is drawn outside the photo, before the clip: a 2 dp gap, then 1.5 dp of accent
             Modifier.size(48.dp)
@@ -340,13 +343,18 @@ private fun TopRow(photo: ImageBitmap?, onOpenProfile: () -> Unit, recapYear: In
 }
 
 /** The last played cover blurred over the top of the page, fading to clear; with no song, a soft glow of the accent. It scrolls away with the page. */
+/** How far the list has scrolled: the heights of the items above the first visible one plus its own offset; far off-screen if one was never seen (a jump). */
+internal fun tintOffset(first: Int, offset: Int, sizes: Map<Int, Int>): Int =
+    (0 until first).sumOf { sizes[it] ?: return 4000 } + offset
+
 @Composable
 private fun TopTint(art: ImageBitmap?, cover: Color?, hasSong: Boolean, page: androidx.compose.foundation.lazy.LazyListState) {
     val strength = if (isDark()) .62f else .42f
     val accent = MaterialTheme.colorScheme.primary
+    val sizes = remember { mutableMapOf<Int, Int>() }
     Box(
         Modifier.fillMaxWidth().height(470.dp)
-            .graphicsLayer { translationY = -(if (page.firstVisibleItemIndex == 0) page.firstVisibleItemScrollOffset else 4000).toFloat(); this.alpha = if (hasSong) strength else strength * .55f }
+            .graphicsLayer { translationY = -tintOffset(page.firstVisibleItemIndex, page.firstVisibleItemScrollOffset, sizes.also { m -> page.layoutInfo.visibleItemsInfo.forEach { m[it.index] = it.size } }).toFloat(); this.alpha = if (hasSong) strength else strength * .55f }
             .fadeOutBottom(.25f),
     ) {
         if (hasSong) CoverBackdrop(art, cover, Modifier.fillMaxSize())
@@ -359,7 +367,7 @@ private fun Greeting(line2: String, modifier: Modifier = Modifier) {
     val style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp, lineHeight = 37.sp, letterSpacing = (-.45).sp)
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
         Text(greetingText(LocalTime.now().hour, MaterialTheme.colorScheme.primary), modifier, style = style.copy(fontWeight = FontWeight(650)))
-        Text(line2, style = style.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .52f))
+        Text(line2, style = style.copy(fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium), maxLines = 2, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .52f))
     }
 }
 
@@ -411,7 +419,7 @@ private fun Modifier.greyed() = drawWithCache {
 @Composable
 private fun StartCard(onSearch: () -> Unit, onImport: () -> Unit, onPickArtists: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp).fillMaxWidth().splashTarget("hero").clip(RoundedCornerShape(22.dp)).background(scheme.surface)) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(scheme.surface)) {
         Text("Nothing played yet", Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 2.dp), style = MaterialTheme.typography.headlineSmall)
         Text("What you play shows up here.", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         HorizontalDivider(color = scheme.outlineVariant)
@@ -469,7 +477,7 @@ private fun RecentCard(
 private fun MixCard(art: @Composable (Modifier) -> Unit, title: String, line: String, modifier: Modifier, onPlay: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier.padding(horizontal = 20.dp).fillMaxWidth().splashTarget("hero").clip(RoundedCornerShape(24.dp)).background(scheme.surface)
+        modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(scheme.surface)
             .clickable(onClickLabel = "Play mix", onClick = onPlay).padding(10.dp),
         Arrangement.spacedBy(12.dp),
     ) {

@@ -81,12 +81,8 @@ object FadeBarSpec {
     val LIFT = 10.dp
     /** Side margin of both capsules. */
     val SIDE = 16.dp
-    /** How far above the tab row the page colour stays at [TAB_ROW_ALPHA] while a song is loaded, before the fade starts. */
-    val HOLD = 40.dp
     /** Never shorter than 32 dp: a shorter fade brings back a hard edge. */
     val FADE = 36.dp
-    /** Opacity of the page colour at the top of the tab row. Never below 0.88, and not above about 0.98 or the see-through is lost: at 0.96 a big heading behind the tabs still showed as a faint shape. */
-    const val TAB_ROW_ALPHA = 0.98f
     /** How far the tabs move over for the folded player: the 64 dp puck and an 8 dp gap. */
     val PUCK_ROOM = 72.dp
 
@@ -96,20 +92,12 @@ object FadeBarSpec {
     /** Solid part plus the fade: the end padding of every list, so its last row rests clear of the fade. 198 dp playing and 126 dp not, on a 16 dp gesture area. */
     fun reserve(playing: Boolean, navInset: Dp): Dp = solid(playing, navInset) + FADE
 
-    /**
-     * The page colour's opacity at a height above the screen's bottom: solid down in the gesture area, [TAB_ROW_ALPHA] over the tab
-     * row, then clear at [reserve]. With the capsule in it the fade is held [HOLD] longer, so it clears 108 dp above the tabs.
-     */
-    fun stops(playing: Boolean, navInset: Dp): List<Pair<Dp, Float>> {
-        val tabTop = navInset + LIFT + TAB_ROW
-        return listOf(
-            0.dp to 1f,
-            navInset.coerceAtLeast(12.dp) to 1f,
-            tabTop to TAB_ROW_ALPHA,
-            (tabTop + if (playing) HOLD else 0.dp) to TAB_ROW_ALPHA,
-            reserve(playing, navInset) to 0f,
-        )
-    }
+    /** The page colour's opacity at a height above the screen's bottom: fully solid up to the top of the mini player (or of the tab row without one), then clear at [reserve]. */
+    fun stops(playing: Boolean, navInset: Dp): List<Pair<Dp, Float>> = listOf(
+        0.dp to 1f,
+        solid(playing, navInset) to 1f,
+        reserve(playing, navInset) to 0f,
+    )
 }
 
 /** Which tab a screen belongs to: Moods and a Page open from Search, a Playlist from Playlists, Settings, the equalizer and Your listening from Home. */

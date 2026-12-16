@@ -1,5 +1,7 @@
 package com.spotifry.music.ui.spotifried
 
+import com.spotifry.music.ui.components.glass
+import com.spotifry.music.ui.components.glassOnPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -157,7 +159,7 @@ fun RecapYearButton(year: Int, onClick: () -> Unit, modifier: Modifier = Modifie
         modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = "Your $year, played back" },
         Alignment.Center,
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface), Alignment.Center) {
+        Box(Modifier.size(44.dp).glass(glassOnPage()), Alignment.Center) {
             Text("$year", color = MaterialTheme.colorScheme.primary, style = plain(13, 16, FontWeight.ExtraBold))
         }
     }

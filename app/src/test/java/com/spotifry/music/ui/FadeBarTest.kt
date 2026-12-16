@@ -74,9 +74,8 @@ class FadeBarTest {
             assertEquals(1f, stops.first().second)
             assertEquals(0f, stops.last().second)
             assertEquals("the fade ends where the lists' end padding does", FadeBarSpec.reserve(playing, inset), stops.last().first)
-            val tabTop = inset + FadeBarSpec.LIFT + FadeBarSpec.TAB_ROW
-            assertTrue("fade at least 32 dp", stops.last().first - (tabTop + if (playing) FadeBarSpec.HOLD else 0.dp) >= 32.dp)
-            assertTrue("the tab row is at least 88% solid", stops.filter { it.first <= tabTop }.all { it.second >= 0.88f })
+            assertTrue("fade at least 32 dp", stops.last().first - FadeBarSpec.solid(playing, inset) >= 32.dp)
+            assertTrue("solid up to the top of the mini player or tabs", stops.filter { it.first <= FadeBarSpec.solid(playing, inset) }.all { it.second == 1f })
         }
         // gesture area 16 + lift 10 + tab row 64 (+ gap 8 + mini 64) + fade 36
         assertEquals(198.dp, FadeBarSpec.reserve(true, 16.dp))

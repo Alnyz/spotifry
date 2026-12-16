@@ -309,6 +309,17 @@ class HomeScreenTest {
         assertEquals(Triple(songs.map { it.toSong() }, 0, "Your evenings"), played)
     }
 
+    @Test fun tintScrollsWithThePageNotJumpsAway() {
+        assertEquals(30, tintOffset(0, 30, emptyMap()))
+        assertEquals(56 + 80 + 10, tintOffset(2, 10, mapOf(0 to 56, 1 to 80)))
+        assertEquals(4000, tintOffset(3, 0, mapOf(0 to 56)))
+    }
+
+    @Test fun eachTimeOfDayHasItsOwnLook() {
+        assertEquals(listOf("Morning", "Afternoon", "Evening", "Night"), listOf("Morning", "Afternoon", "Evening", "Night").map { bannerLook(it) })
+        assertEquals("Night", bannerLook("Whatever"))
+    }
+
     @Test fun oneTimeMix() {
         val songs = many(8)
         compose.setContent { MusicTheme { HomeContent(songs, emptySet(), { _, _, _ -> }, {}, timeMixes = listOf(mix("Evening", songs))) } }
