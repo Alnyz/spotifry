@@ -3,9 +3,12 @@ package com.spotifry.music.data
 import com.spotifry.music.data.db.ListenRow
 import com.spotifry.music.data.db.SongEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 class BadgesTest {
@@ -16,6 +19,8 @@ class BadgesTest {
     private fun row(t: Long, id: String = "a", seconds: Int = 60, artist: String = "Artist $id") = ListenRow(t, id, seconds, false, song(id, artist))
     private fun badgesOf(vararg r: ListenRow) = badges(r.toList(), emptyList(), emptyList(), now, zone)
     private fun List<Badge>.of(id: BadgeId) = first { it.id == id }
+    private fun full(t: Long, id: String, seconds: Int = 60, artist: String = "Artist $id", title: String = "Song $id", duration: Long = 200) =
+        ListenRow(t, id, seconds, false, SongEntity(id, title, artist, duration, null, null, null, null))
     private fun minutes(h: Int, min: Int, count: Int, day: Int = 1) = List(count) { row(at(2027, 3, day, h, min) + it) }
 
     @Test fun emptyLogEarnsNothing() {
@@ -86,5 +91,102 @@ class BadgesTest {
         val b = badges(emptyList(), (1L..100L).map { it * 10 }.reversed(), (1L..5L).map { it * 7 }, now, zone)
         assertEquals(1000L, b.of(BadgeId.COLLECTOR).earnedAt)
         assertEquals(35L, b.of(BadgeId.PLAYLIST_MAKER).earnedAt)
+    }
+
+    @Test fun twentyNineBadgesInOrderWithTiers() {
+        val b = badgesOf()
+        assertEquals(29, b.size)
+        assertEquals(BadgeId.entries, b.map { it.id })
+        assertEquals(Tier.RARE, BadgeId.MONTH.tier)
+        assertEquals(Tier.RARE, BadgeId.PLAYS_1000.tier)
+        assertEquals(7, BadgeId.entries.count { it.hidden })
+        assertEquals(Tier.LEGENDARY, BadgeId.LEAP_DAY.tier)
+        assertEquals("Be there when the day turns over.", b.of(BadgeId.TURN_OF_DAY).note)
+    }
+
+    @Test fun turnOfTheDayCrossesMidnightInZone() {
+        val jakarta = ZoneId.of("Asia/Jakarta")
+        fun local(h: Int, m: Int) = LocalDateTime.of(2027, 3, 1, h, m).atZone(jakarta).toInstant().toEpochMilli()
+        assertNotNull(badges(listOf(row(local(23, 58), seconds = 180)), emptyList(), emptyList(), now, jakarta).of(BadgeId.TURN_OF_DAY).earnedAt)
+        assertNull(badges(listOf(row(local(23, 50), seconds = 60)), emptyList(), emptyList(), now, jakarta).of(BadgeId.TURN_OF_DAY).earnedAt)
+        // the same instant is 16:58 in UTC: no midnight there
+        assertNull(badges(listOf(row(local(23, 58), seconds = 180)), emptyList(), emptyList(), now, zone).of(BadgeId.TURN_OF_DAY).earnedAt)
+    }
+
+    @Test fun rightOnTheDayMatchesTheWeekdayWord() {
+        assertNotNull(badgesOf(full(at(2027, 3, 5), "f", title = "Friday I'm in Love")).of(BadgeId.RIGHT_ON_DAY).earnedAt)
+        assertNull(badgesOf(full(at(2027, 3, 4), "f", title = "Friday I'm in Love")).of(BadgeId.RIGHT_ON_DAY).earnedAt)
+        assertNull(badgesOf(full(at(2027, 3, 5), "f", title = "Fridays")).of(BadgeId.RIGHT_ON_DAY).earnedAt)
+    }
+
+    @Test fun aToZNeedsEveryLetter() {
+        val rows = ('A'..'Y').mapIndexed { i, c -> row(at(2027, 3, 1) + i, "s$c", artist = "${c}x") }
+        val b = badgesOf(*rows.toTypedArray()).of(BadgeId.A_TO_Z)
+        assertEquals(25, b.progress)
+        assertNull(b.earnedAt)
+        assertNotNull(badgesOf(*(rows + row(at(2027, 3, 2), "sZ", artist = "zed")).toTypedArray()).of(BadgeId.A_TO_Z).earnedAt)
+    }
+
+    @Test fun thatOneSongTenTimesInOneDay() {
+        assertNotNull(badgesOf(*minutes(10, 0, 10).toTypedArray()).of(BadgeId.THAT_ONE_SONG).earnedAt)
+        val split = minutes(10, 0, 5) + minutes(10, 0, 5, day = 2)
+        assertNull(badgesOf(*split.toTypedArray()).of(BadgeId.THAT_ONE_SONG).earnedAt)
+    }
+
+    @Test fun patientEarNeedsTheEnd() {
+        assertNotNull(badgesOf(full(at(2027, 3, 1), "l", seconds = 596, duration = 600)).of(BadgeId.PATIENT_EAR).earnedAt)
+        assertNull(badgesOf(full(at(2027, 3, 1), "l", seconds = 590, duration = 600)).of(BadgeId.PATIENT_EAR).earnedAt)
+        assertNull(badgesOf(full(at(2027, 3, 1), "l", seconds = 599, duration = 599)).of(BadgeId.PATIENT_EAR).earnedAt)
+    }
+
+    @Test fun comebackAfterThirtyDays() {
+        assertNotNull(badgesOf(row(at(2027, 1, 1)), row(at(2027, 2, 1))).of(BadgeId.COMEBACK).earnedAt)
+        assertNull(badgesOf(row(at(2027, 1, 1)), row(at(2027, 1, 31))).of(BadgeId.COMEBACK).earnedAt)
+    }
+
+    @Test fun leapDay() {
+        assertEquals(at(2028, 2, 29), badgesOf(row(at(2028, 2, 29))).of(BadgeId.LEAP_DAY).earnedAt)
+        assertNull(badgesOf(row(at(2027, 3, 1))).of(BadgeId.LEAP_DAY).earnedAt)
+    }
+
+    @Test fun firstOfTheYear() {
+        assertNotNull(badgesOf(row(at(2028, 1, 1, 0, 4))).of(BadgeId.FIRST_OF_YEAR).earnedAt)
+        assertNull(badgesOf(row(at(2028, 1, 1, 0, 6))).of(BadgeId.FIRST_OF_YEAR).earnedAt)
+        assertEquals("Next chance 1 Jan, in 16 days", badges(emptyList(), emptyList(), emptyList(), at(2026, 12, 16), zone).of(BadgeId.FIRST_OF_YEAR).note)
+        assertEquals("Next chance 1 Jan, tomorrow", badges(emptyList(), emptyList(), emptyList(), at(2026, 12, 31), zone).of(BadgeId.FIRST_OF_YEAR).note)
+    }
+
+    @Test fun completionistNeedsTheOther28() {
+        val rows = ArrayList<ListenRow>()
+        rows += row(at(2027, 10, 1))
+        val start = LocalDate.of(2027, 12, 1)
+        for (d in 0 until 400) for (j in 0 until 25) {
+            val date = start.plusDays(d.toLong())
+            val t = LocalDateTime.of(date.year, date.monthValue, date.dayOfMonth, j % 24, if (j == 24) 30 else 0).toInstant(zone).toEpochMilli()
+            val k = d * 25 + j
+            val artist = if (j == 1) "Loyal" else "${'A' + k % 26}rtist$k"
+            rows += row(t, if (j == 0 && d < 200) "rep" else "s$k", artist = artist)
+        }
+        rows += minutes(12, 5, 10, day = 1).map { it.copy(startedAt = it.startedAt + 300L * 24 * 3600 * 1000) }
+        rows += (0 until 8).map { row(at(2028, 3, 3, it, 10), "long$it", seconds = 3600) }
+        rows += row(at(2028, 3, 4, 23, 58), "midnight", seconds = 180)
+        rows += full(at(2028, 3, 3, 12, 10), "fri", title = "Friday")
+        rows += full(at(2028, 3, 3, 12, 20), "slow", seconds = 600, duration = 600)
+        val saved = (1L..100L).toList(); val lists = (1L..5L).toList()
+        val all = badges(rows, saved, lists, at(2029, 1, 10), zone)
+        val others = all.filter { it.id != BadgeId.COMPLETIONIST }
+        assertEquals(emptyList<BadgeId>(), others.filter { it.earnedAt == null }.map { it.id })
+        assertEquals(others.maxOf { it.earnedAt!! }, all.of(BadgeId.COMPLETIONIST).earnedAt)
+        val missing = badges(rows, saved.take(99), lists, at(2029, 1, 10), zone).of(BadgeId.COMPLETIONIST)
+        assertNull(missing.earnedAt)
+        assertEquals(27, missing.progress)
+    }
+
+    @Test fun missingSongRowIsSkipped() {
+        val b = badgesOf(ListenRow(at(2028, 2, 29), "gone", 60, false, null))
+        assertNotNull(b.of(BadgeId.LEAP_DAY).earnedAt)
+        assertNotNull(b.of(BadgeId.FIRST_NOTE).earnedAt)
+        assertEquals(0, b.of(BadgeId.EXPLORER).progress)
+        assertEquals(0, b.of(BadgeId.A_TO_Z).progress)
     }
 }
