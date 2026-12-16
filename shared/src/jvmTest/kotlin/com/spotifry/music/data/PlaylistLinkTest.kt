@@ -119,7 +119,7 @@ class PlaylistLinkTest {
         val songs = List(2001) { """{"id":"aaaaaaaaaaa","title":"${"t".repeat(300)}","artist":"A"}""" }.joinToString(",")
         server.enqueue(MockResponse().setBody("""{"name":"${"n".repeat(150)}","songs":[$songs]}"""))
         val shared = PlaylistLink.open(client, "x7Kq2ab", base)!!
-        assertEquals(100, shared.name.length)
+        assertEquals(100, shared.name!!.length)
         assertEquals(2000, shared.songs.size)
         assertEquals(200, shared.songs.first().title.length)
     }
