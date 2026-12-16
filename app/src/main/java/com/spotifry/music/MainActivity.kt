@@ -224,7 +224,8 @@ class MainActivity : ComponentActivity() {
             val wanted = if (accent == com.spotifry.music.ui.theme.AccentChoice.COVER.name) fromCover ?: colors else colors
             val dark by androidx.compose.animation.animateColorAsState(wanted.dark, androidx.compose.animation.core.tween(500), label = "accent dark")
             val light by androidx.compose.animation.animateColorAsState(wanted.light, androidx.compose.animation.core.tween(500), label = "accent light")
-            androidx.compose.runtime.CompositionLocalProvider(com.spotifry.music.ui.theme.LocalCoverAccent provides fromCover) {
+            val performance by container.settings.performance.collectAsStateWithLifecycle()
+            androidx.compose.runtime.CompositionLocalProvider(com.spotifry.music.ui.theme.LocalCoverAccent provides fromCover, com.spotifry.music.ui.theme.LocalPerformance provides performance) {
                 MusicTheme(theme, com.spotifry.music.ui.theme.Accent(dark, light), black) { AppShell(container, shared.value, splash) { shared.value = null } }
             }
         }
@@ -642,7 +643,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                     }
                     }
                     val bar = @Composable {
-                        CompositionLocalProvider(com.spotifry.music.ui.theme.LocalBarHaze provides haze) {
+                        CompositionLocalProvider(com.spotifry.music.ui.theme.LocalBarHaze provides haze.takeUnless { com.spotifry.music.ui.theme.LocalPerformance.current }) {
                             FadeBar(barTabs, route, goTo, mini, Modifier.align(Alignment.BottomCenter), folded = fold.folded) { f, w ->
                                 MiniPlayer(player, position, c.player::toggle, c.player::next, { showPlayer = true }, fold = f, width = w)
                             }

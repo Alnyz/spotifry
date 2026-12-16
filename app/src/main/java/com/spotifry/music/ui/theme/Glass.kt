@@ -56,6 +56,9 @@ fun Modifier.cardGlass(shape: Shape): Modifier {
     return this.clip(shape).background(scheme.surface.copy(alpha = if (dark) 0.55f else 0.62f)).border(1.dp, edge, shape)
 }
 
+/** Performance mode is on: no live blur anywhere, flat fills instead. */
+val LocalPerformance = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** The page's blur for the floating bars, given by the app shell; null (tests, previews) draws them nearly solid instead. */
 val LocalBarHaze = androidx.compose.runtime.staticCompositionLocalOf<HazeState?> { null }
 

@@ -111,6 +111,7 @@ fun LookSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val s = vm.settings
     val theme by s.theme.collectAsStateWithLifecycle()
     val pureBlack by s.pureBlack.collectAsStateWithLifecycle()
+    val performance by s.performance.collectAsStateWithLifecycle()
     val accent by s.accent.collectAsStateWithLifecycle()
     val accentColor by s.accentColor.collectAsStateWithLifecycle()
     var pickAccent by remember { mutableStateOf(false) }
@@ -122,6 +123,7 @@ fun LookSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
                 Segments(listOf("Phone", "Light", "Dark"), theme.ordinal, Modifier.fillMaxWidth(), fill = true) { s.setTheme(ThemeMode.entries[it]) }
             }
             SwitchItem("Pure black", "Black instead of dark grey. Saves battery on OLED.", pureBlack, s::setPureBlack)
+            SwitchItem("Performance mode", "No blur behind the bars and the clock. Smoother scrolling on slower phones.", performance, s::setPerformance)
             Item("Accent colour", AccentChoice.of(accent).label, onClick = { pickAccent = true }) {
                 androidx.compose.foundation.layout.Box(
                     Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape).padding(3.dp).size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),

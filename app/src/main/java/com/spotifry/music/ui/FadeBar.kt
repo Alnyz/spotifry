@@ -96,10 +96,11 @@ object FadeBarSpec {
      * The page colour's opacity at a height above the screen's bottom: solid over the gesture area, then thinning behind the
      * glass capsules (they blur the page themselves, so it only has to quiet the gaps around them), clear at [reserve].
      */
-    fun stops(playing: Boolean, navInset: Dp): List<Pair<Dp, Float>> = listOf(
+    fun stops(playing: Boolean, navInset: Dp, glass: Boolean = true): List<Pair<Dp, Float>> = listOf(
         0.dp to 1f,
         navInset to 1f,
-        solid(playing, navInset) to .55f,
+        // without blur (performance mode) the capsules are near solid, so the band stays solid behind them too
+        solid(playing, navInset) to if (glass) .55f else 1f,
         reserve(playing, navInset) to 0f,
     )
 }
@@ -194,6 +195,7 @@ fun FadeBar(
     pill: PillState = rememberPillState(), folded: Boolean = false, mini: @Composable (fold: Float, width: Dp) -> Unit = { _, _ -> },
 ) {
     val page = MaterialTheme.colorScheme.background
+    val glass = com.spotifry.music.ui.theme.LocalBarHaze.current != null
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val still = rememberStill()
     // folded, the mini player is a round cover at the end of the tab row and the tabs move over for it
@@ -203,8 +205,8 @@ fun FadeBar(
             .drawBehind {
                 val h = size.height
                 // the fade eases from the playing stops to the plain ones as the capsule leaves
-                val open = FadeBarSpec.stops(playing, navInset)
-                val shut = FadeBarSpec.stops(false, navInset)
+                val open = FadeBarSpec.stops(playing, navInset, glass)
+                val shut = FadeBarSpec.stops(false, navInset, glass)
                 val stops = open.zip(shut) { (d1, a1), (d2, a2) -> lerp(d1, d2, fold) to (a1 + (a2 - a1) * fold) }
                 // the stops count up from the bottom; the brush runs from the top down, and the last stop (the fade's end) is the top
                 val colorStops = stops.reversed().map { (d, a) -> (1f - d.toPx() / h).coerceIn(0f, 1f) to page.copy(alpha = a) }.toTypedArray()

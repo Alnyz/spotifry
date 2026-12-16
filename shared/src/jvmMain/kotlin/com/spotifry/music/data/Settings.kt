@@ -248,6 +248,10 @@ class Settings(private val prefs: Prefs) {
     /** The dark theme in true black instead of dark grey. */
     val pureBlack: StateFlow<Boolean> = _pureBlack
     fun setPureBlack(on: Boolean) { _pureBlack.value = on; prefs.edit().putBoolean(PURE_BLACK, on).apply() }
+    private val _performance = MutableStateFlow(prefs.getBoolean(PERFORMANCE, false))
+    /** No live blur anywhere: the bars and Home's status strip draw flat, for smooth scrolling on slower phones. */
+    val performance: StateFlow<Boolean> = _performance
+    fun setPerformance(on: Boolean) { _performance.value = on; prefs.edit().putBoolean(PERFORMANCE, on).apply() }
 
     private val _recapShownYear = MutableStateFlow(prefs.getInt(RECAP_YEAR, 0))
     /** The last year whose "your Spotifried is ready" card was shown; 0 for none. */
@@ -502,6 +506,7 @@ class Settings(private val prefs: Prefs) {
         val SET_PREFIX = mapOf(HEADPHONES to "set_headphones_", SPEAKER to "set_speaker_")
         const val ACCENT = "accent"
         const val PURE_BLACK = "pure_black"
+        const val PERFORMANCE = "performance_mode"
         const val RECAP_YEAR = "recap_shown_year"
         const val ACCENT_COLOR = "accent_color"
     }

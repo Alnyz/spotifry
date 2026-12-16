@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -216,7 +217,8 @@ fun HomeContent(
     LaunchedEffect(shapes) { if (shapes) hadShapes = true else { delay(FADE_MS + 100L); settled = true } }
     val fade = hadShapes && !settled
     Box(modifier.fillMaxSize()) {
-    Box(Modifier.fillMaxSize().hazeSource(strip)) {
+    val performance = com.spotifry.music.ui.theme.LocalPerformance.current
+    Box(Modifier.fillMaxSize().then(if (performance) Modifier else Modifier.hazeSource(strip))) {
     HomeBackdrop(blur, cover, heroSong != null)
     LazyColumn(Modifier.fillMaxSize(), state = page, contentPadding = PaddingValues(bottom = bottomInset + 20.dp)) {
         item { TopRow(photo, onOpenProfile, recapYear, onRecap, onOpenSettings) }
@@ -320,7 +322,7 @@ fun HomeContent(
         }
     }
     }
-    StatusBlur(strip, page)
+    StatusBlur(strip, page, performance)
     }
 }
 
@@ -401,13 +403,19 @@ private fun HomeBackdrop(blur: ImageBitmap?, cover: Color?, hasSong: Boolean) {
  * instead of fighting them. Nothing at the top of the page, where the backdrop reaches the edge as it is.
  */
 @Composable
-private fun StatusBlur(strip: HazeState, page: androidx.compose.foundation.lazy.LazyListState) {
+private fun StatusBlur(strip: HazeState, page: androidx.compose.foundation.lazy.LazyListState, flat: Boolean) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val statusPx = WindowInsets.statusBars.getTop(density).toFloat()
     val reach = statusPx + with(density) { 16.dp.toPx() }
     val k by remember(reach) { derivedStateOf { if (page.firstVisibleItemIndex > 0) 1f else (page.firstVisibleItemScrollOffset / reach).coerceIn(0f, 1f) } }
     if (k == 0f || statusPx == 0f) return
     val ground = MaterialTheme.colorScheme.background
+    // performance mode: a plain shade of the page colour instead of the blur
+    if (flat) {
+        Box(Modifier.fillMaxWidth().height(with(density) { reach.toDp() }).then(Modifier.graphicsLayer { alpha = k })
+            .background(Brush.verticalGradient(0f to ground.copy(alpha = .9f), statusPx / reach to ground.copy(alpha = .75f), 1f to Color.Transparent)))
+        return
+    }
     Box(
         Modifier.fillMaxWidth().height(with(density) { reach.toDp() }).hazeEffect(strip) {
             backgroundColor = ground
