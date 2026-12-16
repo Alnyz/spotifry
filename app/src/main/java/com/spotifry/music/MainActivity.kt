@@ -465,7 +465,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                         com.spotifry.music.ui.components.LocalInPlaylist provides inLists,
                         com.spotifry.music.ui.components.LocalPlaylistCovers provides playlistCovers,
                     ) {
-                    NavHost(nav, startDestination = Routes.LISTEN, modifier = Modifier.fillMaxSize().imePadding().then(if (photoOnTop(route)) Modifier else Modifier.fadeTop()).hazeSource(haze)) {
+                    NavHost(nav, startDestination = Routes.LISTEN, modifier = Modifier.fillMaxSize().imePadding().then(if (photoOnTop(route)) Modifier else Modifier.fadeTop()).then(if (com.spotifry.music.ui.theme.LocalPerformance.current) Modifier else Modifier.hazeSource(haze))) {
                         composable(Routes.LISTEN) {
                             LaunchedEffect(Unit) { artistsVm.refresh() }
                             val artistsHome by artistsVm.state.collectAsStateWithLifecycle()

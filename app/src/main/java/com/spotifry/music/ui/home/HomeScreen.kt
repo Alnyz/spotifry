@@ -386,6 +386,8 @@ private fun HomeBackdrop(blur: ImageBitmap?, cover: Color?, hasSong: Boolean) {
     val c by animateColorAsState(cover ?: Color(0xFF2A2E35), tween(500), label = "home colour")
     val (top, bottom) = veilColors(c)
     val blobs = remember(top, dark) { listOf(hueShift(top, -40f), hueShift(top, 40f), lerp(top, if (dark) Color.Black else Color.White, .55f)) }
+    // drawn once into its own layer and reused while the page scrolls over it; redrawn only when the song or colour changes
+    Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
     Crossfade(blur, Modifier.fillMaxSize(), tween(500), label = "home cover") { b -> Box(Modifier.fillMaxSize().drawBehind { drawCoverBackdrop(b, top, bottom) }) }
     Box(Modifier.fillMaxSize().drawBehind {
         // where the lyrics page's patches start their drift, held still
@@ -396,6 +398,7 @@ private fun HomeBackdrop(blur: ImageBitmap?, cover: Color?, hasSong: Boolean) {
         }
         drawRect(Brush.verticalGradient(.4f to Color.Transparent, 1f to ground))
     })
+    }
 }
 
 /**
