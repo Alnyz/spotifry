@@ -39,6 +39,17 @@ class PlaylistsViewModel(
         .map { rows -> rows.groupBy({ it.playlistId }, { it.song }).mapValues { it.value.take(4) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    init {
+        // cover pictures no playlist uses any more (the app was closed while an Undo still showed); an hour old at least
+        coverFiles?.let { files ->
+            val before = System.currentTimeMillis() - 60 * 60 * 1000L
+            viewModelScope.launch {
+                val used = runCatching { dao.observePlaylists().first().mapNotNull { it.cover }.toSet() }.getOrNull() ?: return@launch
+                withContext(Dispatchers.IO) { files.keepOnly(used, before) }
+            }
+        }
+    }
+
     fun orderOf(playlistId: Long): PlaylistOrder = orders.get(playlistId)
     fun setOrder(playlistId: Long, order: PlaylistOrder) = orders.set(playlistId, order)
 
@@ -115,15 +126,33 @@ class PlaylistsViewModel(
     /** A cover change; [old] and [new] are file names, null is the default cover. Kept for Undo. */
     class CoverChange(val old: String?, val new: String?)
 
-    /** Makes [square] the playlist's cover, or the default cover when null. The old file stays until [keepCover], so Undo can bring it back. */
+    /** The one change per playlist that Undo can still take back; an older one is folded into the newer. */
+    private val pendingCovers = mutableMapOf<Long, CoverChange>()
+
+    /**
+     * Makes [square] the playlist's cover, or the default cover when null. The old file stays until [keepCover], so Undo
+     * can bring it back. A change made while an earlier one can still be undone takes over its Undo: Undo goes back to the
+     * cover from before both, and the picture in between is deleted now.
+     */
     suspend fun setCover(id: Long, square: android.graphics.Bitmap?): CoverChange {
-        val old = dao.coverOf(id)
+        val earlier = pendingCovers.remove(id)
+        val old = if (earlier != null) earlier.old else dao.coverOf(id)
         val name = square?.let { b -> withContext(Dispatchers.IO) { coverFiles?.save(id, b) } }
         dao.setCover(id, name)
-        return CoverChange(old, name)
+        if (earlier != null) withContext(Dispatchers.IO) { coverFiles?.delete(earlier.new) }
+        return CoverChange(old, name).also { pendingCovers[id] = it }
     }
-    suspend fun undoCover(id: Long, c: CoverChange) { dao.setCover(id, c.old); withContext(Dispatchers.IO) { coverFiles?.delete(c.new) } }
-    suspend fun keepCover(c: CoverChange) { withContext(Dispatchers.IO) { coverFiles?.delete(c.old) } }
+    /** Does nothing for a change a newer one has taken over. */
+    suspend fun undoCover(id: Long, c: CoverChange) {
+        if (pendingCovers[id] !== c) return
+        pendingCovers.remove(id)
+        dao.setCover(id, c.old); withContext(Dispatchers.IO) { coverFiles?.delete(c.new) }
+    }
+    suspend fun keepCover(id: Long, c: CoverChange) {
+        if (pendingCovers[id] !== c) return
+        pendingCovers.remove(id)
+        withContext(Dispatchers.IO) { coverFiles?.delete(c.old) }
+    }
     fun addSong(playlistId: Long, song: Song) { viewModelScope.launch { addSongNow(playlistId, song) } }
     fun removeSong(playlistId: Long, songId: String) { viewModelScope.launch { dao.removeSong(playlistId, songId) } }
     /** Ids of the playlists that already hold [songId], for the ticks in "Add to playlist". */

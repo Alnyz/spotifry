@@ -100,6 +100,19 @@ class PlaylistCoverTest {
         assertNull(covers.file(null)); assertNull(covers.file("nope.jpg"))
     }
 
+    @Test fun startupCleanupKeepsUsedAndRecentPictures() {
+        val dir = tmp.newFolder("covers")
+        val covers = PlaylistCovers(dir)
+        val pic = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
+        val used = covers.save(1, pic); Thread.sleep(3)
+        val stray = covers.save(2, pic); Thread.sleep(3)
+        val fresh = covers.save(3, pic)
+        val old = System.currentTimeMillis() - 2 * 60 * 60 * 1000L
+        java.io.File(dir, used).setLastModified(old); java.io.File(dir, stray).setLastModified(old)
+        covers.keepOnly(setOf(used), before = System.currentTimeMillis() - 60 * 60 * 1000L)
+        assertNotNull(covers.file(used)); assertNull(covers.file(stray)); assertNotNull(covers.file(fresh))
+    }
+
     @Test fun theDefaultCoverUsesFourSongsOrJustTheFirst() {
         val songs = (1..6).map { song("s$it") }
         assertEquals(listOf("s1", "s2", "s3", "s4"), defaultCoverSongs(songs).map { it.id })

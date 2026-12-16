@@ -149,7 +149,7 @@ class PlaylistsTest {
         vm.create("Mix")
         val id = vm.playlists.await { it.isNotEmpty() }.single().id
         val first = vm.setCover(id, picture())
-        vm.keepCover(first)
+        vm.keepCover(id, first)
         val name1 = vm.playlists.await { it.single().cover != null }.single().cover!!
         assertEquals(1, coverDir.listFiles()!!.size)
         Thread.sleep(3)
@@ -165,18 +165,37 @@ class PlaylistsTest {
     @Test fun keepingTheChangeDeletesTheOldPictureAndTheDefaultCoverClearsIt() = runBlocking<Unit> {
         vm.create("Mix")
         val id = vm.playlists.await { it.isNotEmpty() }.single().id
-        vm.keepCover(vm.setCover(id, picture()))
+        vm.keepCover(id, vm.setCover(id, picture()))
         Thread.sleep(3)
         val back = vm.setCover(id, null)
-        vm.keepCover(back)
+        vm.keepCover(id, back)
         vm.playlists.await { it.single().cover == null }
         assertEquals(0, coverDir.listFiles()!!.size)
+    }
+
+    @Test fun twoQuickChangesShareOneUndoThatGoesBackToTheFirstCover() = runBlocking<Unit> {
+        vm.create("Mix")
+        val id = vm.playlists.await { it.isNotEmpty() }.single().id
+        vm.keepCover(id, vm.setCover(id, picture()))
+        val a = vm.playlists.await { it.single().cover != null }.single().cover!!
+        Thread.sleep(3)
+        val toB = vm.setCover(id, picture())
+        Thread.sleep(3)
+        val toC = vm.setCover(id, picture())
+        assertEquals(a, toC.old)
+        // B is skipped by Undo, so it's gone at once; the first message's Undo and Keep do nothing now
+        assertEquals(setOf(a, toC.new), coverDir.listFiles()!!.map { it.name }.toSet())
+        vm.undoCover(id, toB); vm.keepCover(id, toB)
+        assertEquals(setOf(a, toC.new), coverDir.listFiles()!!.map { it.name }.toSet())
+        vm.undoCover(id, toC)
+        assertEquals(a, vm.playlists.await { it.single().cover == a }.single().cover)
+        assertEquals(listOf(a), coverDir.listFiles()!!.map { it.name })
     }
 
     @Test fun deletingAPlaylistDeletesItsPicture() = runBlocking<Unit> {
         vm.create("Mix")
         val id = vm.playlists.await { it.isNotEmpty() }.single().id
-        vm.keepCover(vm.setCover(id, picture()))
+        vm.keepCover(id, vm.setCover(id, picture()))
         assertEquals(1, coverDir.listFiles()!!.size)
         vm.delete(id)
         vm.playlists.await { it.isEmpty() }

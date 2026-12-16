@@ -18,6 +18,14 @@ class PlaylistCovers(private val dir: File) {
     }
 
     fun delete(name: String?) { name?.let { File(dir, it).delete() } }
+
+    /**
+     * Deletes the pictures no playlist names in [used], left over from an app closed during an Undo. Files changed
+     * since [before] stay: one may be a cover being restored or waiting for Undo right now.
+     */
+    fun keepOnly(used: Set<String>, before: Long) {
+        dir.listFiles()?.forEach { if (it.isFile && it.name !in used && it.lastModified() < before) it.delete() }
+    }
 }
 
 /** The cropped square, shrunk to [maxSide] px if bigger. */
