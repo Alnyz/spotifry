@@ -8,7 +8,8 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// release key lives outside the project (~/keys); without it, release builds fall back to the debug key
+// release key lives outside the project (~/keys); without it, release builds fall back to the debug key,
+// which is enough for lintRelease, but packaging a release APK or bundle then stops (the check after android {})
 val keyProps = Properties().apply {
     file(System.getProperty("user.home") + "/keys/spotifry-keystore.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
 }
@@ -57,6 +58,15 @@ android {
     } } }
     // lint errors that were already there when CI started checking are listed in lint-baseline.xml; only new ones fail
     lint { baseline = file("lint-baseline.xml") }
+}
+
+// checked when the task runs, not while Gradle sets up, so tests and debug builds still work without the key.
+// A release signed with the test key could never install over the real app.
+tasks.configureEach {
+    if (name == "packageRelease" || name == "signReleaseBundle") {
+        val hasKey = keyProps.isNotEmpty()
+        doFirst { check(hasKey) { "release signing key missing: ~/keys/spotifry-keystore.properties" } }
+    }
 }
 
 androidComponents {
