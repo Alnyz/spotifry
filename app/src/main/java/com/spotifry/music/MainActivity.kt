@@ -622,7 +622,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                     }
                     val bar = @Composable {
                         FadeBar(barTabs, route, goTo, mini, Modifier.align(Alignment.BottomCenter), folded = fold.folded) { f, w ->
-                            MiniPlayer(player, position, haze, c.player::toggle, c.player::next, { showPlayer = true }, fold = f, width = w)
+                            MiniPlayer(player, position, c.player::toggle, c.player::next, { showPlayer = true }, fold = f, width = w)
                         }
                     }
                     // the story fills the screen on its own, with a close button of its own

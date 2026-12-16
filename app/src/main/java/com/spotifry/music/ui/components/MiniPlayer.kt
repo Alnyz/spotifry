@@ -56,7 +56,6 @@ import com.spotifry.music.data.source.isRadio
 import com.spotifry.music.player.PlayerUiState
 import com.spotifry.music.ui.Icons
 import com.spotifry.music.ui.theme.barGlass
-import dev.chrisbanes.haze.HazeState
 
 /**
  * Glass element 1 of 2. Sits above the bottom bar on every tab. [fold] (0 to 1) is how far it has folded into the round cover
@@ -64,7 +63,7 @@ import dev.chrisbanes.haze.HazeState
  * ring round the cover, and a tap anywhere still opens the player.
  */
 @Composable
-fun MiniPlayer(state: PlayerUiState, position: () -> Long, haze: HazeState, onToggle: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier, fold: Float = 0f, width: Dp = Dp.Unspecified) {
+fun MiniPlayer(state: PlayerUiState, position: () -> Long, onToggle: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier, fold: Float = 0f, width: Dp = Dp.Unspecified) {
     val song = state.current ?: return
     val shape = RoundedCornerShape(32.dp)
     val still = rememberStill()

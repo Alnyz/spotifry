@@ -82,7 +82,7 @@ fun LoadingRow(modifier: Modifier = Modifier, width: Dp = 52.dp, height: Dp = 52
 @Composable
 fun CardRowShape(
     size: Dp, gapAboveTitle: Dp, modifier: Modifier = Modifier, title: String? = null, splashKey: String? = null,
-    gap: Dp = 14.dp, radius: Dp = 14.dp, head: (@Composable () -> Unit)? = null,
+    gap: Dp = 12.dp, radius: Dp = 14.dp, head: (@Composable () -> Unit)? = null,
 ) {
     LoadingShapes(modifier) {
         // inside the group, so the heading waits with the shapes: a shelf whose read comes back empty never flashes its name

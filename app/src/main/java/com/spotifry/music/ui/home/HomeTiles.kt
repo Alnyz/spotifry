@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import com.spotifry.music.data.TimeMix
@@ -51,7 +52,7 @@ fun HomeTile(art: @Composable () -> Unit, title: String, line: AnnotatedString, 
     Column(
         modifier.heightIn(min = 156.dp).clip(RoundedCornerShape(22.dp)).background(scheme.surface)
             .drawBehind { drawRect(Brush.radialGradient(listOf(scheme.primary.copy(alpha = .22f), Color.Transparent), Offset(size.width, 0f), size.width * .75f)) }
-            .clickable(onClickLabel = "Open $title", onClick = onClick)
+            .clickable(onClickLabel = "Open $title", role = Role.Button, onClick = onClick)
             .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 16.dp),
     ) {
         Box(Modifier.size(64.dp), Alignment.Center) { art() }
@@ -105,7 +106,7 @@ fun TimeBanner(mix: TimeMix, onPlay: () -> Unit, modifier: Modifier = Modifier) 
                 drawRect(slant(*stops))
                 if (!dusk) stars.forEachIndexed { i, (x, y, r) -> drawCircle(starColor.copy(alpha = starAlpha[i]), r.dp.toPx(), Offset(size.width * x, size.height * y)) }
             }
-            .clickable(onClickLabel = "Play ${mix.title}", onClick = onPlay)
+            .clickable(onClickLabel = "Play ${mix.title}", role = Role.Button, onClick = onPlay)
             .padding(start = 18.dp, end = 14.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {

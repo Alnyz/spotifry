@@ -98,7 +98,7 @@ object FadeBarSpec {
 
     /**
      * The page colour's opacity at a height above the screen's bottom: solid down in the gesture area, [TAB_ROW_ALPHA] over the tab
-     * row, then clear at [reserve]. With the capsule in it the fade is held [HOLD] longer, so it clears 104 dp above the tabs.
+     * row, then clear at [reserve]. With the capsule in it the fade is held [HOLD] longer, so it clears 108 dp above the tabs.
      */
     fun stops(playing: Boolean, navInset: Dp): List<Pair<Dp, Float>> {
         val tabTop = navInset + LIFT + TAB_ROW
@@ -280,6 +280,6 @@ private fun RowScope.Tab(tab: BarTab, selected: Boolean, still: Boolean, onClick
         Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Icon(tab.icon, contentDescription = null, tint = icon, modifier = Modifier.size(24.dp))
-        Text(tab.label, color = label, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(tab.label, color = label, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

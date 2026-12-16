@@ -36,6 +36,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.lifecycle.Lifecycle
@@ -106,11 +108,6 @@ import com.spotifry.music.ui.components.CardRowShape
 import com.spotifry.music.ui.components.FADE_MS
 import com.spotifry.music.ui.components.fadeIn
 import kotlinx.coroutines.delay
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import com.spotifry.music.ui.components.LoadingBox
 import com.spotifry.music.ui.components.LoadingShapes
 import com.spotifry.music.ui.components.PlaylistTile
@@ -236,7 +233,7 @@ fun HomeContent(
         item { listening() }
         // reads not finished: each shelf is a shape of its real size in its real place, and goes if its read comes back empty
         if (loading) {
-            item { LoadingShapes { SectionHead("A mix that starts with your last song", "Keep listening"); LoadingBox(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(148.dp), RoundedCornerShape(24.dp)) } }
+            item { LoadingShapes { SectionHead("A mix that starts with your last song", "Keep listening"); LoadingBox(Modifier.padding(horizontal = 20.dp).fillMaxWidth().splashTarget("hero").height(148.dp), RoundedCornerShape(24.dp)) } }
             item { CardRowShape(132.dp, 8.dp, head = { SectionHead("Made by you", "Your playlists") }) }
             if (forYou == null) item { CardRowShape(140.dp, 9.dp, head = FOR_YOU_HEAD) }
             mostPlayedShape()
@@ -257,7 +254,7 @@ fun HomeContent(
         if (otherLists.isNotEmpty()) {
             item { SectionHead("Made by you", "Your playlists") }
             item {
-                LazyRow(Modifier.fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LazyRow(Modifier.fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(otherLists, key = { it.id }) { p -> PlaylistTile(p, covers[p.id].orEmpty(), { onOpenPlaylist(p.id) }, Modifier.width(132.dp), large = false) }
                 }
             }
@@ -274,7 +271,7 @@ fun HomeContent(
             item {
                 val row = rememberLazyListState()
                 LaunchedEffect(row) { snapshotFlow { row.isScrollInProgress }.collect { if (it) onForYouTouched() } }
-                LazyRow(Modifier.fadeIn(fade), state = row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LazyRow(Modifier.fadeIn(fade), state = row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     itemsIndexed(forYou, key = { _, s -> "fy-" + s.id }) { i, s ->
                         RecentCard(s.id, s.title, s.artist, s.thumbnailUrl, s.localThumbPath, { onForYouTouched(); onPlay(forYou, i, "Recommendation") }, { onForYouTouched(); onForYouMore(s) })
                     }
@@ -286,7 +283,7 @@ fun HomeContent(
         else if (mostPlayed.size >= 5) {
             item { SectionHead("Played the most, all time", "Most played") }
             val top = mostPlayed.map { it.toSong() }
-            item { MostPlayedGrid(mostPlayed.take(2 * MOST_ROWS), { onPlay(top, it, "Most played") }, { onMore(top[it]) }) }
+            item { Box(Modifier.fadeIn(fade)) { MostPlayedGrid(mostPlayed.take(2 * MOST_ROWS), savedIds, { onPlay(top, it, "Most played") }, { onMore(top[it]) }) } }
         }
         artistItems(artists, onOpenArtist, { list, i -> onPlay(list, i, "From your artists") }, onPickArtists, fade)
         // the start card already offers this when no artists are picked
@@ -472,9 +469,9 @@ private fun RecentCard(
 private fun MixCard(art: @Composable (Modifier) -> Unit, title: String, line: String, modifier: Modifier, onPlay: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(scheme.surface)
+        modifier.padding(horizontal = 20.dp).fillMaxWidth().splashTarget("hero").clip(RoundedCornerShape(24.dp)).background(scheme.surface)
             .clickable(onClickLabel = "Play mix", onClick = onPlay).padding(10.dp),
-        Arrangement.spacedBy(14.dp),
+        Arrangement.spacedBy(12.dp),
     ) {
         art(Modifier.size(128.dp))
         Column(Modifier.weight(1f).heightIn(min = 128.dp).padding(top = 4.dp, end = 2.dp)) {

@@ -44,12 +44,11 @@ class YourArtistsTest {
         compose.setContent {
             MusicTheme { HomeContent(emptyList(), emptySet(), { l, i, n -> played = Triple(l, i, n) }, {}, artists = ArtistsHome(artists, songs), onOpenArtist = { opened = it }) }
         }
-        // the hero plays what the artist pages gave, and says how much
-        compose.onNodeWithText("Songs from your artists").assertIsDisplayed()
-        compose.onNodeWithText("2 songs, 2 artists").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Play").performClick()
-        assertEquals(Triple(songs, 0, "From your artists"), played)
+        // no history, so no Pick up card; the shelves carry the artists' songs
+        compose.onAllNodesWithText("Songs from your artists").assertCountEquals(0)
         compose.onAllNodesWithText("Nothing played yet").assertCountEquals(0)
+        list.performScrollToNode(hasText("Picked when you started"))
+        compose.onNodeWithText("Your artists").assertExists()
         list.performScrollToNode(hasText("Tulus"))
         compose.onAllNodesWithText("Tulus")[0].performClick()
         assertEquals("Tulus", opened?.name)

@@ -80,7 +80,7 @@ class SplashHostTest {
         // the splash adds nothing for screen readers: the page's own loading shapes are all there is
         compose.mainClock.advanceTimeBy(SplashTime.CAP_MS)
         compose.onAllNodesWithContentDescription("Loading").onFirst().assertIsDisplayed()
-        compose.onAllNodesWithContentDescription("Play again").onFirst().performClick()
+        compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("click label Play again") { (androidx.compose.ui.semantics.SemanticsActions.OnClick in it.config).let { has -> if (has) it.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].label else null } == "Play again" }).onFirst().performClick()
         assertEquals(4, played?.size)
     }
 

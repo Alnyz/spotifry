@@ -35,7 +35,7 @@ fun LazyListScope.artistItems(a: ArtistsHome, onOpen: (PickedArtist) -> Unit, on
     if (a.artists.isEmpty()) return
     item { SectionHead("Picked when you started", "Your artists", { HeadLink("Edit", onEdit, "Edit your artists") }) }
     item {
-        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(a.artists, key = { _, x -> x.key }) { _, x -> ArtistCircle(x, onOpen) }
         }
     }
@@ -47,7 +47,7 @@ fun LazyListScope.artistItems(a: ArtistsHome, onOpen: (PickedArtist) -> Unit, on
     }
     item { SectionHead(null, "From your artists") }
     item {
-        LazyRow(Modifier.fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyRow(Modifier.fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(a.songs, key = { _, s -> "artist-" + s.id }) { i, s -> ArtistSong(s) { onPlay(a.songs, i) } }
         }
     }

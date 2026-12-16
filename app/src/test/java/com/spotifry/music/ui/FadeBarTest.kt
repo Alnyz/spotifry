@@ -142,7 +142,7 @@ class FadeBarTest {
         val h = compose.onRoot().fetchSemanticsNode().size.height
         val d = with(compose.density) { FadeBarSpec.FADE.toPx() }
         val tabRow = with(compose.density) { FadeBarSpec.TAB_ROW.toPx() }
-        // the 3 dp margin left of the first tab: nothing there to press, and the list underneath must not hear it
+        // the side margin left of the first tab (x = 3 px): nothing there to press, and the list underneath must not hear it
         compose.onRoot().performTouchInput { click(Offset(3f, h - tabRow / 2)) }
         assertEquals("margin of the solid part", 0, under)
         // inside the fade, above the tab row: the page is pressed
