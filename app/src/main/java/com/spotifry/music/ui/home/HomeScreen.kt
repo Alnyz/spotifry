@@ -232,31 +232,28 @@ fun HomeContent(
                     }
                 }
             }
-            loading -> item { CardRowShape(140.dp, 9.dp, Modifier.padding(top = 22.dp), splashKey = "card") }
+            loading -> item { CardRowShape(140.dp, 9.dp, Modifier.padding(top = 22.dp), splashKey = "card", gap = 12.dp, radius = 18.dp) }
             // nothing played and nothing picked: says what to do. Playlists lead their own shelf below, artists' songs stay in From your artists
             !artists.loading && artists.songs.isEmpty() && artists.artists.isEmpty() && playlists.none { it.songCount > 0 } -> item { StartCard(onSearch, onImport, onPickArtists) }
         }
+        item { listening() }
         // reads not finished: each shelf is a shape of its real size in its real place, and goes if its read comes back empty
         if (loading) {
-            if (forYou == null) item { CardRowShape(140.dp, 9.dp, title = "For you") }
-            item { CardRowShape(132.dp, 8.dp, title = "Your playlists") }
-            artistItems(artists, onOpenArtist, { list, i -> onPlay(list, i, "From your artists") }, onPickArtists)
+            item { LoadingShapes { SectionHead("A mix that starts with your last song", "Keep listening"); LoadingBox(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(148.dp), RoundedCornerShape(24.dp)) } }
+            item { CardRowShape(132.dp, 8.dp, head = { SectionHead("Made by you", "Your playlists") }) }
+            if (forYou == null) item { CardRowShape(140.dp, 9.dp, head = FOR_YOU_HEAD) }
             mostPlayedShape()
-            item { LoadingShapes { SectionTitle("Keep listening"); LoadingBox(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(86.dp), RoundedCornerShape(20.dp)) } }
+            artistItems(artists, onOpenArtist, { list, i -> onPlay(list, i, "From your artists") }, onPickArtists)
             // the moods depend on how much was played, so they wait for the read
             return@LazyColumn
         }
-        item { listening() }
-        if (forYou == null) item { CardRowShape(140.dp, 9.dp, title = "For you") }
-        else if (forYou.isNotEmpty()) {
-            item { SectionTitle("For you") }
+        if (songs.isNotEmpty()) {
+            item { SectionHead("A mix that starts with your last song", "Keep listening") }
             item {
-                val row = rememberLazyListState()
-                LaunchedEffect(row) { snapshotFlow { row.isScrollInProgress }.collect { if (it) onForYouTouched() } }
-                LazyRow(Modifier.fadeIn(fade), state = row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    itemsIndexed(forYou, key = { _, s -> "fy-" + s.id }) { i, s ->
-                        RecentCard(s.id, s.title, s.artist, s.thumbnailUrl, s.localThumbPath, { onForYouTouched(); onPlay(forYou, i, "Recommendation") }, { onForYouTouched(); onForYouMore(s) })
-                    }
+                val s = recent[0]
+                // one song queued alone: when it ends, the player adds similar songs, so this plays as a mix
+                MixCard({ CoverArt(s.id, s.thumbnailUrl, s.thumbPath, it, RoundedCornerShape(16.dp)) }, "Mix from ${s.title}", "Plays it, then similar songs", Modifier.fadeIn(fade)) {
+                    onPlay(listOf(songs[0]), 0, "Mix from ${songs[0].title}")
                 }
             }
         }
@@ -268,17 +265,31 @@ fun HomeContent(
                 }
             }
         }
-        artistItems(artists, onOpenArtist, { list, i -> onPlay(list, i, "From your artists") }, onPickArtists, fade)
-        // the start card already offers this when no artists are picked
-        if (recent.isEmpty() && playlists.isEmpty() && artists.artists.isNotEmpty()) item {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)) {
-                ImportWay(onImport)
+        if (timeMixes.isNotEmpty()) {
+            item { SectionHead("Made from when you listen", "Your times of day") }
+            itemsIndexed(timeMixes, key = { _, it -> "time-" + it.kind }) { i, m ->
+                MixCard({ CoverMosaic(m.songs.take(4), it.clip(RoundedCornerShape(16.dp)), large = false) }, m.title, m.line, Modifier.fadeIn(fade).padding(top = if (i > 0) 12.dp else 0.dp)) {
+                    onPlay(m.songs.map { it.toSong() }, 0, m.title)
+                }
+            }
+        }
+        if (forYou == null) item { CardRowShape(140.dp, 9.dp, head = FOR_YOU_HEAD) }
+        else if (forYou.isNotEmpty()) {
+            item { FOR_YOU_HEAD() }
+            item {
+                val row = rememberLazyListState()
+                LaunchedEffect(row) { snapshotFlow { row.isScrollInProgress }.collect { if (it) onForYouTouched() } }
+                LazyRow(Modifier.fadeIn(fade), state = row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    itemsIndexed(forYou, key = { _, s -> "fy-" + s.id }) { i, s ->
+                        RecentCard(s.id, s.title, s.artist, s.thumbnailUrl, s.localThumbPath, { onForYouTouched(); onPlay(forYou, i, "Recommendation") }, { onForYouTouched(); onForYouMore(s) })
+                    }
+                }
             }
         }
         if (!mostRead) mostPlayedShape()
         // five or nothing: a top list of two isn't a top list yet
         else if (mostPlayed.size >= 5) {
-            item { SectionTitle("Most played") }
+            item { SectionHead("Played the most, all time", "Most played") }
             val top = mostPlayed.map { it.toSong() }
             itemsIndexed(top, key = { _, s -> "most-" + s.id }) { i, s ->
                 Row(Modifier.fadeIn(fade).padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -287,30 +298,26 @@ fun HomeContent(
                 }
             }
         }
-        if (songs.isNotEmpty() || timeMixes.isNotEmpty()) item { SectionTitle("Keep listening") }
-        if (songs.isNotEmpty()) item {
-            val s = recent[0]
-            // one song queued alone: when it ends, the player adds similar songs, so this plays as a mix
-            MixCard({ CoverArt(s.id, s.thumbnailUrl, s.thumbPath, it, RoundedCornerShape(10.dp)) }, "Mix from ${s.title}", "Plays it, then similar songs", Modifier.fadeIn(fade)) {
-                onPlay(listOf(songs[0]), 0, "Mix from ${songs[0].title}")
-            }
-        }
-        items(timeMixes, key = { "time-" + it.kind }) { m ->
-            MixCard({ CoverMosaic(m.songs.take(4), it.clip(RoundedCornerShape(10.dp)), large = false) }, m.title, m.line, Modifier.fadeIn(fade).padding(top = 10.dp)) {
-                onPlay(m.songs.map { it.toSong() }, 0, m.title)
+        artistItems(artists, onOpenArtist, { list, i -> onPlay(list, i, "From your artists") }, onPickArtists, fade)
+        // the start card already offers this when no artists are picked
+        if (recent.isEmpty() && playlists.isEmpty() && artists.artists.isNotEmpty()) item {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)) {
+                ImportWay(onImport)
             }
         }
         // built into the app, so they cost nothing until tapped; once there's history, Search has them
         if (recent.size < MOODS_UNTIL_PLAYED) {
-            item { SectionHead("Built in, ready to play", "Moods and genres", { SeeAll(onSearch) }) }
+            item { SectionHead("Built in, ready to play", "Moods and genres", { HeadLink("See all", onSearch) }) }
             moodTiles(MOODS.take(if (recent.isEmpty() && artists.songs.isEmpty()) 6 else 4), onMood)
         }
     }
     }
 }
 
+private val FOR_YOU_HEAD: @Composable () -> Unit = { SectionHead("New songs close to what you play", "For you") }
+
 private fun LazyListScope.mostPlayedShape() {
-    item { LoadingShapes { SectionTitle("Most played"); repeat(5) { LoadingRow(Modifier.padding(start = 48.dp, end = 20.dp)) } } }
+    item { LoadingShapes { SectionHead("Played the most, all time", "Most played"); repeat(5) { LoadingRow(Modifier.padding(start = 48.dp, end = 20.dp)) } } }
 }
 
 /** Past this many songs in the history, Home has enough of your own to show. */
@@ -326,7 +333,7 @@ fun greetingText(hour: Int, accent: Color) = buildAnnotatedString {
 @Composable
 private fun TopRow(photo: ImageBitmap?, onOpenProfile: () -> Unit, recapYear: Int?, onRecap: () -> Unit, onOpenSettings: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             // the ring is drawn outside the photo, before the clip: a 2 dp gap, then 1.5 dp of accent
             Modifier.size(48.dp)
@@ -371,7 +378,7 @@ private fun Greeting(line2: String, modifier: Modifier = Modifier) {
 
 /** A grey kicker over the section's title; [end] is its "Edit" or "See all" link. */
 @Composable
-private fun SectionHead(kicker: String?, title: String, end: (@Composable () -> Unit)? = null) {
+internal fun SectionHead(kicker: String?, title: String, end: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 34.dp, bottom = 14.dp), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             kicker?.let { Text(it, Modifier.padding(bottom = 3.dp), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 18.sp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -382,10 +389,10 @@ private fun SectionHead(kicker: String?, title: String, end: (@Composable () -> 
 }
 
 @Composable
-private fun SeeAll(onClick: () -> Unit) {
+internal fun HeadLink(text: String, onClick: () -> Unit, onClickLabel: String? = null) {
     // 48 dp tall, pulled down so its words sit level with the title
     Text(
-        "See all", Modifier.offset(x = 12.dp, y = 11.dp).heightIn(min = 48.dp).clip(CircleShape).clickable(onClick = onClick, role = Role.Button).padding(horizontal = 12.dp).wrapContentHeight(Alignment.CenterVertically),
+        text, Modifier.offset(x = 12.dp, y = 11.dp).heightIn(min = 48.dp).clip(CircleShape).clickable(onClickLabel = onClickLabel, onClick = onClick, role = Role.Button).padding(horizontal = 12.dp).wrapContentHeight(Alignment.CenterVertically),
         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
     )
 }
@@ -464,10 +471,10 @@ private fun RecentCard(
             control?.invoke(this)
         }
         Row(Modifier.padding(top = 9.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (playing) Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).semantics { contentDescription = "Playing" })
         }
-        Text(artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(artist, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -475,22 +482,23 @@ private fun RecentCard(
 private fun MixCard(art: @Composable (Modifier) -> Unit, title: String, line: String, modifier: Modifier, onPlay: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        // grows with very large text instead of cutting the words off
-        modifier.padding(horizontal = 20.dp).fillMaxWidth().heightIn(min = 86.dp).clip(RoundedCornerShape(20.dp))
-            .background(Brush.horizontalGradient(listOf(scheme.primary.copy(alpha = .22f), scheme.surface), endX = 900f))
-            .background(scheme.surface.copy(alpha = .35f))
-            .clickable(onClickLabel = "Play mix", onClick = onPlay)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+        modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(scheme.surface)
+            .clickable(onClickLabel = "Play mix", onClick = onPlay).padding(10.dp),
+        Arrangement.spacedBy(14.dp),
     ) {
-        art(Modifier.size(54.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(line, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-        }
-        Box(Modifier.size(44.dp).clip(CircleShape).background(scheme.primary), Alignment.Center) {
-            Icon(Icons.Mix, null, Modifier.size(22.dp), tint = scheme.onPrimary)
+        art(Modifier.size(128.dp))
+        Column(Modifier.weight(1f).heightIn(min = 128.dp).padding(top = 4.dp, end = 2.dp)) {
+            Text("Mix", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp), color = scheme.onSurfaceVariant)
+            Text(title, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight(650)), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(line, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp), color = scheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.align(Alignment.End).height(48.dp).clip(CircleShape).background(scheme.primary).padding(start = 16.dp, end = 22.dp),
+                Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Play, null, Modifier.size(22.dp), tint = scheme.onPrimary)
+                Text("Play", style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = scheme.onPrimary)
+            }
         }
     }
 }
-

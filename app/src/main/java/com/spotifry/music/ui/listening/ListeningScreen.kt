@@ -1,6 +1,7 @@
 package com.spotifry.music.ui.listening
 
 import androidx.compose.foundation.Canvas
+import com.spotifry.music.ui.home.HomeTile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -435,15 +436,8 @@ fun ListeningRow(vm: ListeningRowViewModel, playing: Boolean, onOpen: () -> Unit
     if (!any) return
     val week by vm.week.collectAsStateWithLifecycle()
     val minutes = week.minutes
-    Row(
-        modifier.clickable(onClickLabel = "Open Your rotation", onClick = onOpen).padding(start = 20.dp, end = 14.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-    ) {
-        Sun(week.hours, sunScale(minutes), playing, vm.motion, Modifier.size(48.dp), small = true)
-        Column(Modifier.weight(1f)) {
-            Text("Your rotation", style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-            if (minutes > 0) Text("${count(minutes)} min this week", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
-        Icon(Icons.Chevron, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    HomeTile(
+        { Sun(week.hours, sunScale(minutes), playing, vm.motion, Modifier.fillMaxSize(), small = true) },
+        "Your rotation", if (minutes > 0) "${count(minutes)} min this week" else "", onOpen, modifier,
+    )
 }

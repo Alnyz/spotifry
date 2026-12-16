@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -193,7 +194,7 @@ class HomeScreenTest {
         val lists = listOf(PlaylistWithCounts(1, "Mine", 3, 0, 1))
         compose.setContent { MusicTheme { HomeContent(if (loading) emptyList() else many(8), emptySet(), { _, _, _ -> }, {}, loading = loading, mostPlayed = if (loading) emptyList() else many(6), playlists = if (loading) emptyList() else lists) } }
         compose.mainClock.advanceTimeBy(300)
-        val heads = listOf("Your playlists", "Most played", "Keep listening")
+        val heads = listOf("Keep listening", "Your playlists", "Most played")
         assertTrue(loadingNodes() > 0)
         compose.onAllNodesWithText("Moods and genres").assertCountEquals(0)
         val shapeTops = heads.map { top(it) }
@@ -235,5 +236,60 @@ class HomeScreenTest {
         compose.onNodeWithText("8 songs you play late at night").assertExists()
         compose.onNodeWithText("Your late nights").performClick()
         assertEquals(Triple(songs.map { it.toSong() }, 0, "Your late nights"), played)
+    }
+
+    private fun tiles(heard: Boolean, rotation: () -> Unit = {}, radio: () -> Unit = {}): @Composable () -> Unit = {
+        TilePair(
+            { m -> if (heard) HomeTile({}, "Your rotation", "675 min this week", rotation, m) },
+            { m -> HomeTile({}, "Radio", "Live stations and nonstop music", radio, m) },
+        )
+    }
+
+    @Test fun tilesOpenRotationAndRadio() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h4000dp")
+        var rotation = 0; var radio = 0
+        compose.setContent { MusicTheme { HomeContent(history, emptySet(), { _, _, _ -> }, {}, listening = tiles(true, { rotation++ }, { radio++ })) } }
+        compose.onNodeWithText("Your rotation").assertIsDisplayed()
+        compose.onNodeWithText("Radio").assertIsDisplayed()
+        compose.onNodeWithText("Your rotation").performClick()
+        compose.onNodeWithText("Radio").performClick()
+        assertEquals(1, rotation)
+        assertEquals(1, radio)
+    }
+
+    @Test fun onlyRadioWithNothingHeard() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h4000dp")
+        compose.setContent { MusicTheme { HomeContent(emptyList(), emptySet(), { _, _, _ -> }, {}, listening = tiles(false)) } }
+        compose.onAllNodesWithText("Your rotation").assertCountEquals(0)
+        compose.onNodeWithText("Radio").assertIsDisplayed()
+    }
+
+    @Test fun sectionOrder() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h4000dp")
+        val songs = many(8)
+        val lists = listOf(PlaylistWithCounts(1, "Mine", 3, 0, 1))
+        val artists = ArtistsHome(listOf(com.spotifry.music.data.PickedArtist("Tulus", "url/t", null)), songs.map { it.toSong() })
+        compose.setContent {
+            MusicTheme {
+                HomeContent(
+                    songs, emptySet(), { _, _, _ -> }, {}, mostPlayed = many(6), playlists = lists, artists = artists,
+                    timeMixes = listOf(com.spotifry.music.data.TimeMix("Night", songs, 12)), forYou = songs.take(3).map { it.toSong() },
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(300)
+        val heads = listOf("Keep listening", "Your playlists", "Your times of day", "For you", "Most played", "Your artists")
+        val tops = heads.map { top(it) }
+        assertEquals(tops.sorted(), tops)
+        assertEquals(heads.size, tops.distinct().size)
+    }
+
+    @Test fun kickersShown() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h4000dp")
+        val lists = listOf(PlaylistWithCounts(1, "Mine", 3, 0, 1))
+        compose.setContent { MusicTheme { HomeContent(many(8), emptySet(), { _, _, _ -> }, {}, mostPlayed = many(6), playlists = lists) } }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("Made by you").assertExists()
+        compose.onNodeWithText("Played the most, all time").assertExists()
     }
 }

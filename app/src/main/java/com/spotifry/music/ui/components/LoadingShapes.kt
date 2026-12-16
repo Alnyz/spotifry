@@ -80,16 +80,19 @@ fun LoadingRow(modifier: Modifier = Modifier, width: Dp = 52.dp, height: Dp = 52
 
 /** A sideways row of cards as in Home's shelves: a [size] cover, then a title line and an artist line. Three, cut off by the screen edge. */
 @Composable
-fun CardRowShape(size: Dp, gapAboveTitle: Dp, modifier: Modifier = Modifier, title: String? = null, splashKey: String? = null) {
+fun CardRowShape(
+    size: Dp, gapAboveTitle: Dp, modifier: Modifier = Modifier, title: String? = null, splashKey: String? = null,
+    gap: Dp = 14.dp, radius: Dp = 14.dp, head: (@Composable () -> Unit)? = null,
+) {
     LoadingShapes(modifier) {
         // inside the group, so the heading waits with the shapes: a shelf whose read comes back empty never flashes its name
-        title?.let { SectionTitle(it) }
+        if (head != null) head() else title?.let { SectionTitle(it) }
         androidx.compose.foundation.lazy.LazyRow(
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), userScrollEnabled = false,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(gap), userScrollEnabled = false,
         ) {
             items(3) {
                 Column(Modifier.width(size)) {
-                    LoadingBox(Modifier.size(size).splashTarget(splashKey?.plus(it)), RoundedCornerShape(14.dp))
+                    LoadingBox(Modifier.size(size).splashTarget(splashKey?.plus(it)), RoundedCornerShape(radius))
                     Box(Modifier.padding(top = gapAboveTitle).height(20.dp), Alignment.CenterStart) { LoadingBox(Modifier.size(100.dp, 12.dp), RoundedCornerShape(3.dp)) }
                     Box(Modifier.height(16.dp), Alignment.CenterStart) { LoadingBox(Modifier.size(70.dp, 10.dp), RoundedCornerShape(3.dp)) }
                 }

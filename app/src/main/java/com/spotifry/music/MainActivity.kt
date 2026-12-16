@@ -463,14 +463,11 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                                 importVm.open()
                                 nav.navigate(Routes.PLAYLISTS) { popUpTo(Routes.LISTEN) { saveState = true }; launchSingleTop = true }
                             }, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }, artists = artistsHome, onOpenArtist = { nav.navigate(Routes.page(it.link)) }, onPickArtists = { pickArtists++ }, onOpenSettings = { nav.navigate(Routes.SETTINGS) }, listening = {
-                                // both entrances in one card split by a wave; with nothing heard yet Your rotation isn't there and Radio is alone
-                                val heard by listeningRow.any.collectAsStateWithLifecycle()
+                                // with nothing heard yet Your rotation draws nothing, and Radio fills the row alone
                                 val stationOn = player.current?.takeIf { it.isRadio && player.isPlaying }?.title
-                                com.spotifry.music.ui.components.WaveCard(
-                                    heard, stationOn != null,
-                                    { com.spotifry.music.ui.listening.ListeningRow(listeningRow, player.isPlaying && !showPlayer, { nav.navigate(Routes.LISTENING) { launchSingleTop = true } }, Modifier.fillMaxSize()) },
-                                    { com.spotifry.music.ui.radio.RadioRow({ nav.navigate(Routes.RADIO) { launchSingleTop = true } }, live = stationOn) },
-                                    Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp),
+                                com.spotifry.music.ui.home.TilePair(
+                                    { m -> com.spotifry.music.ui.listening.ListeningRow(listeningRow, player.isPlaying && !showPlayer, { nav.navigate(Routes.LISTENING) { launchSingleTop = true } }, m) },
+                                    { m -> com.spotifry.music.ui.radio.RadioRow({ nav.navigate(Routes.RADIO) { launchSingleTop = true } }, m, live = stationOn) },
                                 )
                             }, top = {
                                 val update by c.updates.state.collectAsStateWithLifecycle()

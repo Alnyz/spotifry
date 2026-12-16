@@ -1,6 +1,11 @@
 package com.spotifry.music.ui.radio
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.AnnotatedString
+import com.spotifry.music.ui.home.HomeTile
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,25 +29,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spotifry.music.ui.Icons
 
-/** Home's way into the Radio page: the lower half of the entrance card. [live] is the station playing now, if one is. */
+/** Home's way into the Radio page: a tile. [live] is the station playing now, if one is. */
 @Composable
 fun RadioRow(onOpen: () -> Unit, modifier: Modifier = Modifier, live: String? = null) {
     val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClickLabel = "Open Radio", onClick = onOpen).padding(start = 16.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
-        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(44.dp), Alignment.Center) { Icon(Icons.Radio, null, Modifier.size(26.dp), tint = scheme.primary) }
-        Column(Modifier.weight(1f)) {
-            Text("Radio", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
-            Text(
-                if (live == null) buildAnnotatedString { append("Live stations and nonstop music") } else buildAnnotatedString {
-                    append(live); append("  ")
-                    withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = .8.sp)) { append("LIVE") }
-                },
-                style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(Icons.Chevron, null, tint = scheme.onSurfaceVariant)
-    }
+    HomeTile(
+        { Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(scheme.primary.copy(alpha = .18f)), Alignment.Center) { Icon(Icons.Radio, null, Modifier.size(32.dp), tint = scheme.primary) } },
+        "Radio",
+        if (live == null) AnnotatedString("Live stations and nonstop music") else buildAnnotatedString {
+            append(live); append("  ")
+            withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = .8.sp)) { append("LIVE") }
+        },
+        onOpen, modifier,
+    )
 }

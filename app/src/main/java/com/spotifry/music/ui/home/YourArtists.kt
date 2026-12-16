@@ -38,15 +38,7 @@ import com.spotifry.music.ui.components.fadeIn
 /** Home's rows for the artists picked on first launch: the artists, then a few songs from each. Nothing when none were picked. */
 fun LazyListScope.artistItems(a: ArtistsHome, onOpen: (PickedArtist) -> Unit, onPlay: (List<Song>, Int) -> Unit, onEdit: () -> Unit = {}, fade: Boolean = false) {
     if (a.artists.isEmpty()) return
-    item {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
-            SectionTitle("Your artists", Modifier.weight(1f))
-            Box(
-                Modifier.padding(end = 6.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Edit your artists", onClick = onEdit).defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 14.dp),
-                Alignment.Center,
-            ) { Text("Edit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-        }
-    }
+    item { SectionHead("Picked when you started", "Your artists", { HeadLink("Edit", onEdit, "Edit your artists") }) }
     item {
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             itemsIndexed(a.artists, key = { _, x -> x.key }) { _, x -> ArtistCircle(x, onOpen) }
@@ -55,10 +47,10 @@ fun LazyListScope.artistItems(a: ArtistsHome, onOpen: (PickedArtist) -> Unit, on
     if (a.songs.isEmpty() && !a.loading) return
     // grey cards the size of the songs hold the place until they arrive; the heading waits with them, so a fast failure shows nothing
     if (a.songs.isEmpty()) {
-        item { CardRowShape(132.dp, 8.dp, title = "From your artists") }
+        item { CardRowShape(132.dp, 8.dp, head = { SectionHead(null, "From your artists") }) }
         return
     }
-    item { SectionTitle("From your artists") }
+    item { SectionHead(null, "From your artists") }
     item {
         LazyRow(Modifier.fadeIn(fade), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             itemsIndexed(a.songs, key = { _, s -> "artist-" + s.id }) { i, s -> ArtistSong(s) { onPlay(a.songs, i) } }
