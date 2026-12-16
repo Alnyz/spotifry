@@ -445,6 +445,8 @@ class Settings(private val prefs: Prefs) {
         const val FOR_YOU = "for_you"
         /** The radio stations the listener starred (a JSON list). */
         const val RADIO_FAVOURITES = "radio_favourites"
+        /** The last radio station played (one JSON station), for Home's Radio tile. */
+        const val RADIO_LAST = "radio_last"
         const val ARTIST_NAMES = "artist_names"
         /** The listener's fanart.tv account key: never in backups. */
         const val FANART_KEY = "fanart_key"

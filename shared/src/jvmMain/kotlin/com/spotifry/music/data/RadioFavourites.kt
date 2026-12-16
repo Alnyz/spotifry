@@ -23,3 +23,15 @@ class RadioFavourites(private val prefs: Prefs) {
         prefs.edit().putString(Settings.RADIO_FAVOURITES, JSONArray(next.map { it.toJson() }).toString()).apply()
     }
 }
+
+/** The station played last, for Home's Radio tile; kept in [prefs]. Null until a station has been played. */
+class LastStation(private val prefs: Prefs) {
+    private val _station = MutableStateFlow(prefs.getString(Settings.RADIO_LAST, null)?.let { runCatching { parseStations("[$it]").firstOrNull() }.getOrNull() })
+    val station: StateFlow<RadioStation?> = _station
+
+    fun remember(s: RadioStation) {
+        if (_station.value == s) return
+        _station.value = s
+        prefs.edit().putString(Settings.RADIO_LAST, s.toJson().toString()).apply()
+    }
+}

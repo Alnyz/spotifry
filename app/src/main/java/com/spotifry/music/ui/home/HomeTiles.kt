@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
@@ -45,20 +46,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.spotifry.music.ui.theme.cardGlass
 
 /** A wide tile for one of Home's ways in (Your rotation, Radio): a 64 dp [art] box, then the title and a line. The accent glows in its top right corner. */
 @Composable
-fun HomeTile(art: @Composable () -> Unit, title: String, line: AnnotatedString, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeTile(art: @Composable () -> Unit, title: String, line: AnnotatedString, onClick: () -> Unit, modifier: Modifier = Modifier, end: (@Composable () -> Unit)? = null, lineStart: (@Composable () -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
     Column(
-        modifier.heightIn(min = 156.dp).clip(RoundedCornerShape(22.dp)).background(scheme.surface)
+        modifier.heightIn(min = 156.dp).cardGlass(RoundedCornerShape(22.dp))
             .drawBehind { drawRect(Brush.radialGradient(listOf(scheme.primary.copy(alpha = .22f), Color.Transparent), Offset(size.width, 0f), size.width * .75f)) }
             .clickable(onClickLabel = "Open $title", role = Role.Button, onClick = onClick)
             .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 16.dp),
     ) {
-        Box(Modifier.size(64.dp), Alignment.Center) { art() }
+        // [end] (a play button) sits top right, level with the art, in the glow's corner
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Box(Modifier.size(64.dp), Alignment.Center) { art() }
+            end?.let { Box(Modifier.padding(top = 8.dp)) { it() } }
+        }
+        Spacer(Modifier.weight(1f))
         Text(title, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight(650)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 18.sp), color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (line.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            lineStart?.let { it(); Spacer(Modifier.width(7.dp)) }
+            Text(line, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 18.sp), color = scheme.onSurfaceVariant, maxLines = if (end == null) 2 else 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

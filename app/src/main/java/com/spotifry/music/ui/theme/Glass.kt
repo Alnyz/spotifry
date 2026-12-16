@@ -44,6 +44,18 @@ fun Modifier.glass(state: HazeState, shape: Shape): Modifier {
         .border(1.dp, edge, shape)
 }
 
+/**
+ * A card on a page whose background is already a blurred picture (Home): the page's `surface` let partly through, so the
+ * cover colour shows behind the card, and a 1 dp edge. No blur of its own: what is behind it is blurred already.
+ */
+@Composable
+fun Modifier.cardGlass(shape: Shape): Modifier {
+    val dark = isDark()
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val edge = if (dark) Color.White.copy(alpha = 0.09f) else Color(0xFF15181C).copy(alpha = 0.07f)
+    return this.clip(shape).background(scheme.surface.copy(alpha = if (dark) 0.55f else 0.62f)).border(1.dp, edge, shape)
+}
+
 /** The page's blur for the floating bars, given by the app shell; null (tests, previews) draws them nearly solid instead. */
 val LocalBarHaze = androidx.compose.runtime.staticCompositionLocalOf<HazeState?> { null }
 

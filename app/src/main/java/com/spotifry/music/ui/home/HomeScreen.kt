@@ -10,6 +10,7 @@ import com.spotifry.music.ui.components.drawCoverBackdrop
 import com.spotifry.music.ui.components.hueShift
 import com.spotifry.music.ui.components.veilColors
 import dev.chrisbanes.haze.HazeState
+import com.spotifry.music.ui.theme.cardGlass
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
@@ -538,7 +539,7 @@ private fun MixCard(art: @Composable (Modifier) -> Unit, title: String, line: St
     // a soft wash of the cover's own colour, spreading from behind the cover, like the tiles' glow
     val glow = (wash ?: scheme.primary).copy(alpha = if (isDark()) .34f else .26f)
     Row(
-        modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(scheme.surface)
+        modifier.padding(horizontal = 20.dp).fillMaxWidth().cardGlass(RoundedCornerShape(24.dp))
             .drawBehind { drawRect(Brush.radialGradient(listOf(glow, Color.Transparent), Offset(size.height * .5f, size.height * .5f), size.width * .8f)) }
             .clickable(onClickLabel = "Play mix", onClick = onPlay).padding(10.dp),
         Arrangement.spacedBy(12.dp),

@@ -41,6 +41,15 @@ class RadioTest {
         fav.toggle(st[0])
         assertEquals(listOf("a4"), RadioFavourites(prefs).stations.value.map { it.uuid })
     }
+
+    @Test fun lastStationIsRememberedAcrossAReload() {
+        val prefs = MemoryPrefs()
+        assertNull(LastStation(prefs).station.value)
+        val st = parseStations(json)
+        LastStation(prefs).remember(st[0])
+        val back = LastStation(prefs).station.value!!
+        assertEquals("a1", back.uuid); assertEquals("Hits FM", back.name); assertEquals("pop,hits,top40", back.tags)
+    }
 }
 
 class RadioServersTest {

@@ -126,6 +126,7 @@ import com.spotifry.music.ui.saved.SavedScreen
 import com.spotifry.music.data.source.isLocal
 import com.spotifry.music.data.source.isRadio
 import com.spotifry.music.data.source.toStation
+import com.spotifry.music.data.source.toSong
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -271,6 +272,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     val npVm: NowPlayingViewModel = viewModel(factory = viewModelFactory { initializer { NowPlayingViewModel(c.player, c.downloads, c.db.songs(), c.lyrics, c.db.notes(), picks = c.settings.lyricsPick) } })
 
     val player by c.player.state.collectAsStateWithLifecycle()
+    // whatever started it (Radio, a favourite, the queue), the station on air is the one Home's Radio tile offers next time
+    LaunchedEffect(player.current?.id) { player.current?.takeIf { it.isRadio }?.let { c.lastStation.remember(it.toStation()) } }
     // not read here, only inside the progress bars and lyrics, so its ticks don't redraw the whole app
     val positionState = c.player.position.collectAsStateWithLifecycle()
     val position = remember { { positionState.value } }
@@ -475,10 +478,16 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                                 nav.navigate(Routes.PLAYLISTS) { popUpTo(Routes.LISTEN) { saveState = true }; launchSingleTop = true }
                             }, onMood = { nav.navigate(Routes.mood(it)) { launchSingleTop = true } }, artists = artistsHome, onOpenArtist = { nav.navigate(Routes.page(it.link)) }, onPickArtists = { pickArtists++ }, onOpenSettings = { nav.navigate(Routes.SETTINGS) }, listening = {
                                 // with nothing heard yet Your rotation draws nothing, and Radio fills the row alone
-                                val stationOn = player.current?.takeIf { it.isRadio && player.isPlaying }?.title
+                                val station by c.lastStation.station.collectAsStateWithLifecycle()
+                                val onIt = station != null && player.current?.id == "radio:${station?.uuid}"
                                 com.spotifry.music.ui.home.TilePair(
                                     { m -> com.spotifry.music.ui.listening.ListeningRow(listeningRow, player.isPlaying && !showPlayer, { nav.navigate(Routes.LISTENING) { launchSingleTop = true } }, m) },
-                                    { m -> com.spotifry.music.ui.radio.RadioRow({ nav.navigate(Routes.RADIO) { launchSingleTop = true } }, m, live = stationOn) },
+                                    { m ->
+                                        com.spotifry.music.ui.radio.RadioRow({ nav.navigate(Routes.RADIO) { launchSingleTop = true } }, m, station, live = onIt && player.isPlaying) {
+                                            // the station already in the player only pauses or goes on; any other starts it
+                                            if (onIt) c.player.toggle() else station?.let { c.player.playList(listOf(it.toSong()), 0, "Radio") }
+                                        }
+                                    },
                                     Modifier.splashTarget("hero"),
                                 )
                             }, top = {
