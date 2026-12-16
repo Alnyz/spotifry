@@ -231,7 +231,17 @@ private fun keepLog() = runCatching {
     }, true))
 }
 
+/** Held while the app runs, so a second copy can't take it. */
+private var running: java.nio.channels.FileLock? = null
+
 fun main() {
+    // a second copy would share settings, the database, the replay files and the bot with the first one; it says so and quits
+    // (before keepLog, which would empty the open copy's last.log); a disk that can't lock lets the app start as before
+    val taken = runCatching { java.io.RandomAccessFile(File(dataDir(), "app.lock"), "rw").channel.tryLock().also { running = it } == null }.getOrDefault(false)
+    if (taken) {
+        runCatching { javax.swing.JOptionPane.showMessageDialog(null, "Spotifry is already open.", "Spotifry", javax.swing.JOptionPane.INFORMATION_MESSAGE) }
+        kotlin.system.exitProcess(0)
+    }
     keepLog()
     com.spotifry.desktop.bot.loadVoiceEncryption()
     window()
