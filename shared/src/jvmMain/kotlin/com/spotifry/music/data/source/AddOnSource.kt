@@ -82,6 +82,7 @@ class AddOnSource(
                 ?: return answered(miss(song, "the stream answer isn't JSON"))
             if (stream.optBoolean("encrypted")) return answered(miss(song, "the stream is encrypted"))
             val url = stream.optString("url").takeIf { it.isNotEmpty() }?.let { base.resolve(it) } ?: return answered(miss(song, "no stream link"))
+            if (!isSafeAddOnLink(url.scheme, isHomeHost(base.host))) return answered(miss(song, "the stream link isn't https"))
             // the first bytes say whether it really is FLAC; the range's total gives the bitrate for the label.
             // An HLS playlist, a lossy file or a server that ignores Range is no match; a DASH playlist is read below
             val total = if (stream.optString("format") == "dash" || stream.optString("manifest") == "dash") DASH
@@ -115,7 +116,7 @@ class AddOnSource(
     private suspend fun dash(song: Song, url: HttpUrl): ResolvedStream? {
         val track = client.newCall(request(url).build()).read { r ->
             if (r.code >= 500) throw IOException("HTTP ${r.code}")
-            if (r.isSuccessful) parseDash(r.body!!.string(), url.toString()) else null
+            if (r.isSuccessful) parseDash(r.body!!.textUpTo(MAX_PLAYLIST_BYTES), url.toString()) else null
         } ?: return miss(song, "a DASH playlist this can't read")
         if (!track.isFlac) return miss(song, "the DASH copy is ${track.codecs.ifEmpty { "of no codec said" }}, not FLAC")
         return ResolvedStream(url.toString(), DASH_MIME, (track.bandwidth / 1000).toInt(), now() + LINK_LIFE_MS, addOn = addOn.key).also { seen[song.id] = Seen(now(), it) }
@@ -124,7 +125,7 @@ class AddOnSource(
     /** Null for an answer that isn't a JSON object (an error page, a Wi-Fi login page); an error code is a failure. */
     private suspend fun json(url: HttpUrl): JSONObject? = client.newCall(request(url).build()).read { r ->
         if (r.code >= 500) throw IOException("HTTP ${r.code}")
-        if (!r.isSuccessful) null else runCatching { JSONObject(r.body!!.string()) }.getOrNull()
+        if (!r.isSuccessful) null else r.body!!.textUpTo(MAX_JSON_BYTES).let { runCatching { JSONObject(it) }.getOrNull() }
     }
 
     private fun answered(found: ResolvedStream?): ResolvedStream? {
@@ -148,5 +149,7 @@ class AddOnSource(
         const val SKIP_MS = 3 * 60 * 1000L
         /** The Range probe's answer for a DASH playlist. */
         const val DASH = -2L
+        /** A search or stream answer is a few KB. */
+        const val MAX_JSON_BYTES = 2L * 1_000_000
     }
 }

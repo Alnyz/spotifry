@@ -214,7 +214,8 @@ class DownloadRepository(
             part.delete()
             if (flow.value != DownloadState.Saved) flow.value = if (song.id in userCancelled) DownloadState.Idle else DownloadState.Failed("cancelled")
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable: a huge part from a bad add-on runs out of memory, and that must fail the save, not the app
             part.delete()
             flow.value = DownloadState.Failed(e.message ?: "download failed")
             _failed.update { list -> list.filter { it.id != song.id } + song }

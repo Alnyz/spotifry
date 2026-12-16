@@ -3,6 +3,7 @@ package com.spotifry.music.data.source
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
 import java.io.File
@@ -61,7 +62,11 @@ fun parseDash(xml: String, url: String): DashTrack? = runCatching {
         else -> return null
     }
     if (parts.isEmpty()) return null
-    DashTrack(rep.attr("codecs") ?: set.attr("codecs").orEmpty(), bandwidth, parts.map { base.resolve(it).toString() })
+    // only web links: never file:// or content://; plain http only when the playlist itself is on the home network
+    val home = URI(url).let { it.scheme.equals("http", true) && isHomeHost(it.host.orEmpty()) }
+    val links = parts.map { base.resolve(it) }
+    if (links.any { !isSafeAddOnLink(it.scheme, home) || it.host.isNullOrEmpty() }) return null
+    DashTrack(rep.attr("codecs") ?: set.attr("codecs").orEmpty(), bandwidth, links.map { it.toString() })
 }.getOrNull()
 
 private fun Element.attr(name: String) = getAttribute(name).takeIf { it.isNotEmpty() }
@@ -132,7 +137,7 @@ suspend fun saveDash(client: OkHttpClient, url: String, file: File, mayGo: () ->
     try {
         val track = client.newCall(Request.Builder().url(url).build()).read { r ->
             if (!r.isSuccessful) throw IOException("playlist: HTTP ${r.code}")
-            parseDash(r.body!!.string(), url)
+            parseDash(r.body!!.textUpTo(MAX_PLAYLIST_BYTES), url)
         } ?: throw IOException("a DASH playlist this can't read")
         if (!track.isFlac) throw IOException("the copy is ${track.codecs}, not FLAC")
         file.outputStream().buffered().use { out ->
@@ -154,5 +159,18 @@ suspend fun saveDash(client: OkHttpClient, url: String, file: File, mayGo: () ->
 
 private suspend fun fetchPart(client: OkHttpClient, link: String): ByteArray = client.newCall(Request.Builder().url(link).build()).read { r ->
     if (!r.isSuccessful) throw IOException("part: HTTP ${r.code}")
-    r.body!!.bytes()
+    r.body!!.bytesUpTo(MAX_PART_BYTES)
 }
+
+/** The whole answer, or an [IOException] past [max] bytes, so a stranger's server can't fill the memory. */
+internal fun ResponseBody.bytesUpTo(max: Long): ByteArray {
+    val source = source()
+    if (source.request(max + 1)) throw IOException("an answer over ${max / 1_000_000} MB")
+    return source.buffer.readByteArray()
+}
+
+internal fun ResponseBody.textUpTo(max: Long) = String(bytesUpTo(max), Charsets.UTF_8)
+
+/** A playlist is a few hundred KB at most; a FLAC part of a few seconds is about 1 MB. */
+internal const val MAX_PLAYLIST_BYTES = 4L * 1_000_000
+private const val MAX_PART_BYTES = 32L * 1_000_000
