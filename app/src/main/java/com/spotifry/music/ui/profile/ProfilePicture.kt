@@ -77,6 +77,7 @@ internal fun profilePictureLayout(context: Context, state: ProfileState): Profil
     val since = state.since
     val lineText = if (state.title != null && since != null) "${state.title} · since ${since.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))}" else null
     val line = lineText?.let { row(16f, 44f * NORMAL) }
+    @SuppressLint("WrongConstant") // Layout.BREAK_STRATEGY_BALANCED equals LineBreaker.BREAK_STRATEGY_BALANCED, which needs API 29
     val bioText = state.bio.takeIf { it.isNotBlank() }?.let { b ->
         val p = bioPaint(sans)
         val natural = p.fontMetrics.let { it.descent - it.ascent }
