@@ -28,8 +28,9 @@ import java.io.File
 
 /** The home screen widget. Android asks it to draw when placed or resized; the player redraws it on every change. */
 class MusicWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widget.draw(context)
-    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) = Widget.draw(context)
+    // drawn at once here: Android may end the app soon after this returns, before a queued draw has run
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widget.drawNow(context)
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) = Widget.drawNow(context)
 }
 
 /**
@@ -60,8 +61,14 @@ object Widget {
         Size(200f, 300f, R.layout.widget_card, titleSp = 24f, artistSp = 15f, playDp = 60f),
     )
 
+    /** Pictures are saved and read on this one thread, in order, so the player's thread never waits on them. */
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     /** Called by the player: new song, play or pause. [cover] null keeps the saved one when the song is the same. */
-    fun show(c: Context, id: String?, title: String, artist: String, playing: Boolean, cover: Bitmap? = null) {
+    fun show(c: Context, id: String?, title: String, artist: String, playing: Boolean, cover: Bitmap? = null) =
+        worker.execute { showNow(c, id, title, artist, playing, cover) }
+
+    private fun showNow(c: Context, id: String?, title: String, artist: String, playing: Boolean, cover: Bitmap?) {
         val p = prefs(c)
         if (id != p.getString("id", null)) { coverFile(c).delete(); blurFile(c).delete() }
         p.edit().putString("id", id).putString("title", title).putString("artist", artist).putBoolean("playing", playing).apply()
@@ -74,10 +81,12 @@ object Widget {
             val small = Bitmap.createScaledBitmap(b, 24, maxOf(1, 24 * b.height / b.width), true)
             Bitmap.createScaledBitmap(small, 96, maxOf(1, 96 * b.height / b.width), true).compress(Bitmap.CompressFormat.PNG, 100, it)
         } } }
-        draw(c)
+        drawNow(c)
     }
 
-    fun draw(c: Context) {
+    fun draw(c: Context) = worker.execute { drawNow(c) }
+
+    fun drawNow(c: Context) {
         // the widget draws with Android 12 features; older phones never show it (see bool/widget_enabled)
         if (Build.VERSION.SDK_INT < 31) return
         val manager = AppWidgetManager.getInstance(c)

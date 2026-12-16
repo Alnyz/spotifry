@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -64,6 +65,8 @@ class PlaybackService : MediaSessionService() {
     /** Overlapping songs on the beat; null while that setting is off. */
     private var join: BeatJoin? = null
     private val wakeTick = Channel<Unit>(Channel.CONFLATED)
+    /** The main player is playing; the timers below sleep while it isn't. */
+    private val playingNow = kotlinx.coroutines.flow.MutableStateFlow(false)
     private var tailEqualizer: EqualizerProcessor? = null
     private var tailLoudness: LoudnessProcessor? = null
     private var tailSpatial: SpatialProcessor? = null
@@ -128,6 +131,9 @@ class PlaybackService : MediaSessionService() {
             kotlinx.coroutines.flow.combine(c.settings.mono, c.settings.spatial) { m, sp -> m to sp }.collect { (m, sp) -> spatial.set(m, sp); tailSpatial?.set(m, sp) }
         }
         scope.launch { kotlinx.coroutines.flow.combine(c.settings.tune, c.settings.compare) { t, cmp -> if (cmp) com.spotifry.music.player.FineTuneSetting() else t }.collect { tune.set(it); tailTune?.set(it) } }
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playingNow.value = isPlaying; wakeTick.trySend(Unit) }
+        })
         // not immediate: a wake must run after the listener that sent it has finished, never inside it
         scope.launch(Dispatchers.Main) {
             // ponytail: polls the position 20 times a second while a fade is set and music plays; a timer per song end if battery shows it
@@ -141,7 +147,9 @@ class PlaybackService : MediaSessionService() {
                 val g = (joined ?: if (fadeMs > 0) fadeGain(player.currentPosition, player.duration, fadeMs, fadeIn) else 1f) * muffleGain
                 if (g != c.sleepTimer.songGain) c.sleepTimer.songGain = g
                 c.upgrader.bufferedAheadMs = if (player.isPlaying) player.totalBufferedDuration else Long.MAX_VALUE
-                withTimeoutOrNull(if ((fadeMs > 0 && player.isPlaying) || join?.quick == true) 50L else 500L) { wakeTick.receive() }
+                // paused with no join under way: nothing moves, so no polling until a wake (play starts, or the volume dips)
+                if (!player.isPlaying && join?.idle != false) wakeTick.receive()
+                else withTimeoutOrNull(if ((fadeMs > 0 && player.isPlaying) || join?.quick == true) 50L else 500L) { wakeTick.receive() }
             }
         }
 
@@ -375,6 +383,11 @@ class PlaybackService : MediaSessionService() {
                 val at = android.os.SystemClock.elapsedRealtime()
                 c.listenLog.write(listens.tick(join?.tailSong ?: id, player.isPlaying || join?.tailHeard == true, at - last))
                 last = at
+                // nothing sounding: this tick has written what was heard, so sleep until play starts again
+                if (!player.isPlaying && join?.tailHeard != true) {
+                    playingNow.first { it }
+                    last = android.os.SystemClock.elapsedRealtime()
+                }
             }
         }
     }
