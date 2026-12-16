@@ -1,4 +1,4 @@
-const MAX_BODY = 128 * 1024;
+const MAX_BODY = 256 * 1024;
 const DAILY_LIMIT = 50;
 const GLOBAL_DAILY_LIMIT = 5000;
 export const KEEP_MS = 365 * 24 * 60 * 60 * 1000; // a shared list lives one year from its last share

@@ -160,8 +160,8 @@ test('the 51st new list from one IP gets 429, re-posting an existing one does no
   assert.equal((await post(e, list(1, 'new'), '2.2.2.2')).status, 201);
 });
 
-test('body over 128 KB gets 413', async () => {
-  const r = await post(env(), null, '1.1.1.1', 'x'.repeat(128 * 1024 + 1));
+test('body over 256 KB gets 413', async () => {
+  const r = await post(env(), null, '1.1.1.1', 'x'.repeat(256 * 1024 + 1));
   assert.equal(r.status, 413);
 });
 
@@ -228,16 +228,16 @@ test('quota key does not contain the plain ip hash (salted)', async () => {
   assert.ok(ka && kb && ka !== kb);
 });
 
-test('chunked upload over 128 KB gets 413 without content-length', async () => {
+test('chunked upload over 256 KB gets 413 without content-length', async () => {
   const chunk = new TextEncoder().encode('x'.repeat(50 * 1024));
   let sent = 0;
-  const body = new ReadableStream({ pull(c) { if (sent++ < 3) c.enqueue(chunk); else c.close(); } });
+  const body = new ReadableStream({ pull(c) { if (sent++ < 6) c.enqueue(chunk); else c.close(); } });
   const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', headers: { 'content-type': 'application/json' }, body, duplex: 'half' }), env());
   assert.equal(r.status, 413);
 });
 
-test('declared content-length over 128 KB gets 413', async () => {
-  const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(128 * 1024 + 1) }, body: '{}' }), env());
+test('declared content-length over 256 KB gets 413', async () => {
+  const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(256 * 1024 + 1) }, body: '{}' }), env());
   assert.equal(r.status, 413);
 });
 
