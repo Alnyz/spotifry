@@ -16,6 +16,17 @@ class ExportTest {
         assertEquals("Queen - Song.webm", exportName("Song", "Queen - Topic", "webm"))
         assertEquals("Song.webm", exportName("Song", "", "webm"))
     }
+    @Test fun namesAreMadeSafeForEveryFileSystem() {
+        assertEquals("A - B_C.mp3", exportName("B\u0007C", "A", "mp3"))
+        assertEquals("CON_.mp3", exportName("CON", "", "mp3"))
+        assertEquals("nul_.x.mp3", exportName("nul.x", "", "mp3"))
+        assertEquals("Wait....opus", exportName("Wait...", "", "opus"))
+        assertEquals("_.mp3", exportName(" ", "", "mp3"))
+        val long = exportName("曲".repeat(100), "", "flac")
+        assertEquals(66, long.removeSuffix(".flac").length)
+        assertTrue(long.toByteArray().size <= 255)
+        assertEquals(100, exportName("😀".repeat(60), "", "mp3").removeSuffix(".mp3").length)
+    }
     @Test fun webmBecomesOpusAndOthersKeepTheirExtension() {
         assertEquals("opus", exportExtension("webm"))
         assertEquals("flac", exportExtension("FLAC"))

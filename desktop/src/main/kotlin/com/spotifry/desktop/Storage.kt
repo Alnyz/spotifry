@@ -11,11 +11,11 @@ data class StorageUse(val songs: Long, val covers: Long, val replay: Long, val d
  * Measures the app's data folder: saved songs and their covers (both live in songs/), the replay cache (replay/), and the
  * database with the small settings files beside it. Reads the disk, so call it off the UI thread.
  */
-fun measureStorage(dir: File): StorageUse {
+fun measureStorage(dir: File, replay: File = File(dir, "replay")): StorageUse {
     fun size(f: File) = f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     val (covers, songs) = File(dir, "songs").walkTopDown().filter { it.isFile }.partition { it.extension == "jpg" }
     val database = dir.listFiles().orEmpty().filter { it.isFile && (it.name.startsWith("music.db") || it.extension == "json") }.sumOf { it.length() }
-    return StorageUse(songs.sumOf { it.length() }, covers.sumOf { it.length() }, size(File(dir, "replay")), database)
+    return StorageUse(songs.sumOf { it.length() }, covers.sumOf { it.length() }, size(replay), database)
 }
 
 internal fun sizeText(bytes: Long) = when {

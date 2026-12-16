@@ -24,4 +24,19 @@ class CoverTest {
         val p = BufferedImage(50, 50, BufferedImage.TYPE_INT_RGB)
         assertEquals(p, trimBars(p))
     }
+
+    @Test fun coversComeFromTheWebOrTheAllowedFolders() {
+        val app = java.io.File("/home/u/.local/share/spotifry")
+        val music = java.io.File("/home/u/Music")
+        val ok = listOf(app, music)
+        assertEquals(true, coverAllowed("https://i.ytimg.com/vi/x/hq.jpg", ok))
+        assertEquals(true, coverAllowed("/home/u/.local/share/spotifry/songs/x.jpg", ok))
+        assertEquals(true, coverAllowed("file:///home/u/Music/a/cover.jpg", ok))
+        assertEquals(false, coverAllowed("/dev/zero", ok))
+        assertEquals(false, coverAllowed("file:///etc/passwd", ok))
+        assertEquals(false, coverAllowed("/home/u/Music/../.ssh/id_rsa", ok))
+        assertEquals(false, coverAllowed("/home/u/Musician/x.jpg", ok))
+        assertEquals(false, coverAllowed("ftp://example.org/x.jpg", ok))
+        assertEquals(false, coverAllowed("file:///home/u/Music/x.jpg", emptyList()))
+    }
 }

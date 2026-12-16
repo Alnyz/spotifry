@@ -355,7 +355,7 @@ class MpvPlayer(
      */
     private fun freshMpv() {
         val old = mpv
-        pcmStreams[old]?.let { mixer?.remove(it) }
+        pcmStreams[old]?.let { mixer?.remove(it); it.close() }
         mpv = newMpv().also(::observeAll)
         mpv.set("pause", !wants); mpv.set("speed", speed.toDouble()); mpv.set("pitch", pitchRatio); mpv.set("af", chain())
         applyVolume()

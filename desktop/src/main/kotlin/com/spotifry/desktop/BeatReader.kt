@@ -25,7 +25,7 @@ fun decodeMono(url: String, fromMs: Long, toMs: Long?, rate: Int, binary: String
             listOfNotNull(
                 binary, "--no-config", "--no-video", "--no-terminal", "--ytdl=no", "--ao=pcm", "--ao-pcm-file=$file", "--ao-pcm-waveheader=no",
                 "--audio-format=float", "--audio-channels=mono", "--audio-samplerate=$rate",
-                "--start=${fromMs / 1000.0}", toMs?.let { "--end=${it / 1000.0}" }, url,
+                "--start=${fromMs / 1000.0}", toMs?.let { "--end=${it / 1000.0}" }, "--", url,
             ),
         ).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         if (!p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) { p.destroyForcibly(); return null }

@@ -74,7 +74,7 @@ fun SettingsPage(services: Services, flow: BackupFlow, onEqualizer: () -> Unit =
     var clearing by remember { mutableStateOf(false) }
     var pickingColour by remember { mutableStateOf(false) }
     var changed by remember { mutableStateOf(0) }
-    val use by produceState<StorageUse?>(null, changed) { value = withContext(Dispatchers.IO) { measureStorage(lib.dir) } }
+    val use by produceState<StorageUse?>(null, changed) { value = withContext(Dispatchers.IO) { measureStorage(lib.dir, java.io.File(cacheDir(), "replay")) } }
     val scope = rememberCoroutineScope()
 
     if (pickingColour) ColourDialog(Color(settings.accentColor.value), { pickingColour = false }) { settings.setAccent(AccentChoice.CUSTOM.name, it.toArgb()); pickingColour = false }

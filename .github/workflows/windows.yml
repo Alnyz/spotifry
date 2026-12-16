@@ -8,6 +8,9 @@ on:
     paths: ["desktop/**", "shared/**", "buildSrc/**", "gradle/**", "*.kts", "gradle.properties", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
@@ -16,8 +19,6 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
@@ -29,16 +30,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       # mpv plays the music and ffmpeg reads covers and music folders; both travel inside the installed app.
-      # ponytail: the newest builds of both, not pinned; pin the release names if a new build ever breaks this.
+      # Pinned builds, checked against their sha256 before they are used. The mpv page keeps only its last 30 builds
+      # (about a month), so this step fails once 20261210 is gone: pick the newest build there and put its name and
+      # sha256 (shown on the release page) here. FFmpeg's month-end builds are kept for about two years.
       - name: mpv and ffmpeg
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p desktop/app-resources/windows tools
-          gh release download -R shinchiro/mpv-winbuild-cmake --pattern "mpv-x86_64-[0-9]*.7z" -D tools
-          7z x tools/mpv-x86_64-*.7z -odesktop/app-resources/windows -y > /dev/null
+          gh release download 20261210 -R shinchiro/mpv-winbuild-cmake --pattern "mpv-x86_64-20261210-git-afd386480c.7z" -D tools
           # the LGPL build with shared libraries: ffmpeg.exe and ffprobe.exe are tiny and share the DLLs (the static ones are 170 MB each)
-          gh release download -R BtbN/FFmpeg-Builds --pattern "ffmpeg-master-latest-win64-lgpl-shared.zip" -D tools
-          7z e tools/ffmpeg-master-latest-win64-lgpl-shared.zip "*/bin/*.exe" "*/bin/*.dll" -odesktop/app-resources/windows -y > /dev/null
+          gh release download autobuild-2026-11-30-12-45 -R BtbN/FFmpeg-Builds --pattern "ffmpeg-N-129410-g7deb6639f9-win64-lgpl-shared.zip" -D tools
+          (cd tools && sha256sum -c - <<'SUMS'
+          f91b579ecbbf620c7dcd4de100e5a79589fb5ea224e9d2e95c78c792d5eea63a  mpv-x86_64-20261210-git-afd386480c.7z
+          dac96d65fe5fd1da67489bf0502ac1cd5507d39898603e54ee51ee5fcbd9be9c  ffmpeg-N-129410-g7deb6639f9-win64-lgpl-shared.zip
+          SUMS
+          )
+          7z x tools/mpv-x86_64-*.7z -odesktop/app-resources/windows -y > /dev/null
+          7z e tools/ffmpeg-N-*-win64-lgpl-shared.zip "*/bin/*.exe" "*/bin/*.dll" -odesktop/app-resources/windows -y > /dev/null
           rm -f desktop/app-resources/windows/ffplay.exe
           ls -la desktop/app-resources/windows
 

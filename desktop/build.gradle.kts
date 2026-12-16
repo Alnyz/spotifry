@@ -31,7 +31,7 @@ dependencies {
     implementation(libs.reorderable)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     // Android has org.json built in; a desktop JVM needs it and SQLite brought along
-    implementation("org.json:json:20240303")
+    implementation("org.json:json:20261213")
     implementation("androidx.sqlite:sqlite-bundled:2.5.2")
     // media keys and the desktop's player widget: MPRIS over D-Bus
     implementation("com.github.hypfvieh:dbus-java-core:5.2.2")
@@ -41,7 +41,12 @@ dependencies {
     // the Discord bot, and Discord's voice encryption (JDAVE is built for Java 25, so the app reaches it by name only)
     implementation("net.dv8tion:JDA:6.7.0") { exclude(group = "club.minnced", module = "opus-java-natives") }
     // JDA is built on okhttp 5, the shared code on 4: the desktop takes 5 for both (it reads 4's calls), so one is packed
-    constraints { implementation("com.squareup.okhttp3:okhttp:5.5.0") }
+    // JDA's Jackson 2.22.2 has known flaws a crafted reply could use; 2.22.4 is the fixed one
+    constraints {
+        implementation("com.squareup.okhttp3:okhttp:5.5.0")
+        implementation("com.fasterxml.jackson.core:jackson-core:2.22.4")
+        implementation("com.fasterxml.jackson.core:jackson-databind:2.22.4")
+    }
     runtimeOnly("club.minnced:jdave-api:0.1.8")
     runtimeOnly("club.minnced:jdave-native-" + mapOf("win" to "win-x86-64", "mac" to "darwin", "linux" to "linux-x86-64").getValue(hostOs) + ":0.1.8")
     runtimeOnly("org.slf4j:slf4j-nop:2.0.16")

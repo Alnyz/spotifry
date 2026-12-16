@@ -60,12 +60,17 @@ DESKTOP
 cp "$here/spotifry.png" "$dir/spotifry.png"
 cp "$here/spotifry.png" "$dir/.DirIcon"
 
-tool="$out/appimagetool-x86_64.AppImage"
-if [ ! -x "$tool" ]; then
-  curl -L --fail -o "$tool" "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
-  chmod +x "$tool"
-fi
+# fixed releases of the tool and of the runtime it puts in front of the app, checked before use
+tool="$out/appimagetool-1.9.1-x86_64.AppImage"
+runtime="$out/runtime-20251108-x86_64"
+[ -f "$tool" ] || curl -L --fail -o "$tool" "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
+[ -f "$runtime" ] || curl -L --fail -o "$runtime" "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64"
+sha256sum -c - > /dev/null <<SUMS || { echo "appimagetool or its runtime is not the expected file"; rm -f "$tool" "$runtime"; exit 1; }
+ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $tool
+2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $runtime
+SUMS
+chmod +x "$tool"
 # --appimage-extract-and-run: works without FUSE
 # zstd at its strongest with 1 MB blocks packs about 4 MB tighter than the default
-ARCH=x86_64 "$tool" --appimage-extract-and-run --mksquashfs-opt -b --mksquashfs-opt 1M --mksquashfs-opt -Xcompression-level --mksquashfs-opt 19 "$dir" "$out/Spotifry-$version-x86_64.AppImage"
+ARCH=x86_64 "$tool" --appimage-extract-and-run --runtime-file "$runtime" --mksquashfs-opt -b --mksquashfs-opt 1M --mksquashfs-opt -Xcompression-level --mksquashfs-opt 19 "$dir" "$out/Spotifry-$version-x86_64.AppImage"
 echo "Built $out/Spotifry-$version-x86_64.AppImage"

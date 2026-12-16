@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,12 +40,16 @@ private data class Tags(val stamp: String, val title: String?, val artist: Strin
 class MusicFolder(private val cache: File, private val prefs: Prefs, hideNonMusic: StateFlow<Boolean>) {
     val folder = MutableStateFlow(prefs.getString(MUSIC_FOLDER_KEY, null)?.let(::File) ?: defaultMusicDir())
     private val rows = MutableStateFlow<List<Pair<AudioRow, Song>>>(emptyList())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val songs: StateFlow<List<Song>> = combine(rows, hideNonMusic) { r, hide -> r.filter { !hide || !it.first.isNonMusic() }.map { it.second } }
-        .stateIn(CoroutineScope(SupervisorJob() + Dispatchers.Default), SharingStarted.Eagerly, emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
     /** True while a read is running, for the Settings line. */
     val reading = MutableStateFlow(false)
     private val lock = Mutex()
     private val known = HashMap<String, Tags>()
+
+    /** Stops watching the setting, when the app is built again after a restore. */
+    fun close() = scope.cancel()
 
     fun choose(dir: File) {
         prefs.edit().putString(MUSIC_FOLDER_KEY, dir.path).apply()
@@ -60,7 +65,9 @@ class MusicFolder(private val cache: File, private val prefs: Prefs, hideNonMusi
 
     private suspend fun read(dir: File): List<Pair<AudioRow, Song>> = kotlinx.coroutines.coroutineScope {
         if (known.isEmpty()) loadCache()
-        val files = dir.walkTopDown().onEnter { !it.name.startsWith(".") }.filter { it.isFile && it.extension.lowercase() in AUDIO }.toList()
+        // a folder link back up would make the walk endless: each real folder is entered once
+        val seen = HashSet<String>()
+        val files = dir.walkTopDown().onEnter { !it.name.startsWith(".") && seen.add(runCatching { it.canonicalPath }.getOrDefault(it.path)) }.filter { it.isFile && it.extension.lowercase() in AUDIO }.toList()
         val probe = ffprobe != null
         val limited = Dispatchers.IO.limitedParallelism(4)
         val found = files.map { f ->
@@ -90,7 +97,7 @@ class MusicFolder(private val cache: File, private val prefs: Prefs, hideNonMusi
         val json = runCatching {
             val p = ProcessBuilder(tool, "-v", "quiet", "-print_format", "json", "-show_entries", "format=duration:format_tags:stream=codec_type:stream_tags", f.path)
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start()
-            p.inputStream.bufferedReader().readText().also { p.waitFor() }
+            stopAfter10s(p) { p.inputStream.bufferedReader().readText().also { p.waitFor() } }
         }.getOrNull()
         return parseProbe(json, stamp)
     }
@@ -126,7 +133,7 @@ class MusicFolder(private val cache: File, private val prefs: Prefs, hideNonMusi
             return runCatching {
                 val p = ProcessBuilder(tool, "-v", "quiet", "-i", path, "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=320:-2", "-f", "image2pipe", "-c:v", "mjpeg", "-")
                     .redirectError(ProcessBuilder.Redirect.DISCARD).start()
-                p.inputStream.readBytes().takeIf { p.waitFor() == 0 && it.isNotEmpty() }
+                stopAfter10s(p) { p.inputStream.readBytes().takeIf { p.waitFor() == 0 && it.isNotEmpty() } }
             }.getOrNull()
         }
 
@@ -148,6 +155,12 @@ class MusicFolder(private val cache: File, private val prefs: Prefs, hideNonMusi
             Tags(stamp, tag("title"), tag("artist"), ((format?.optString("duration")?.toDoubleOrNull() ?: 0.0) * 1000).toLong(), art)
         }.getOrDefault(Tags(stamp, null, null, 0, false))
     }
+}
+
+/** [read] of [p]'s output; a tool stuck on one bad file is stopped after 10 s, so it can't hold up every later read. */
+private fun <T> stopAfter10s(p: Process, read: () -> T): T {
+    val kill = java.util.concurrent.CompletableFuture.runAsync({ p.destroyForcibly() }, java.util.concurrent.CompletableFuture.delayedExecutor(10, java.util.concurrent.TimeUnit.SECONDS))
+    try { return read() } finally { kill.cancel(false) }
 }
 
 /** The desktop's music folder (xdg-user-dir MUSIC on Linux), or ~/Music. */

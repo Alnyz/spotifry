@@ -40,9 +40,12 @@ class ReplayStore(private val client: OkHttpClient, private val scope: Coroutine
         fun ready(at: Long): Long = if (at < have) have - at else synchronized(parts) { parts.firstOrNull { at in it }?.let { it.last + 1 - at } ?: 0 }
     }
 
+    /** In every address: other programs and users on this computer can't guess one and listen along. */
+    private val token = ByteArray(16).also(java.security.SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 8).apply {
         createContext("/") { ex -> runCatching { serve(ex) }; ex.close() }
-        executor = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r, "local-copy").apply { isDaemon = true } }
+        // mpv reads one or two songs at once; a flood of requests waits its turn instead of making a thread each
+        executor = java.util.concurrent.Executors.newFixedThreadPool(16) { r -> Thread(r, "local-copy").apply { isDaemon = true } }
         start()
     }
     /** Copies being played: one, or two while one song runs into the next (the newest last). */
@@ -80,7 +83,7 @@ class ReplayStore(private val client: OkHttpClient, private val scope: Coroutine
         if (c.file.isFile) { c.have = c.file.length(); c.total = sizes.getLong(done.name, -1L).takeIf { c.have > 0 } ?: -1L }
         c.job = scope.launch(Dispatchers.IO) { download(c, url); keep(c) }
         live = live + c
-        return "http://127.0.0.1:${server.address.port}/${c.n}"
+        return "http://127.0.0.1:${server.address.port}/$token/${c.n}"
     }
 
     private fun safe(id: String) = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
@@ -190,7 +193,7 @@ class ReplayStore(private val client: OkHttpClient, private val scope: Coroutine
     }
 
     private fun serve(ex: HttpExchange) {
-        val c = live.firstOrNull { "/${it.n}" == ex.requestURI.path }
+        val c = live.firstOrNull { "/$token/${it.n}" == ex.requestURI.path }
         if (c == null) { ex.sendResponseHeaders(404, -1); return }
         if (!waitFor(c) { c.total >= 0 }) { ex.sendResponseHeaders(503, -1); return }
         val range = ex.requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.split('-')

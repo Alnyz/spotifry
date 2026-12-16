@@ -38,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.conflate
 import okhttp3.OkHttpClient
@@ -49,6 +50,9 @@ import java.util.concurrent.TimeUnit
 
 /** Where the desktop app keeps its files: $XDG_DATA_HOME/spotifry, else ~/.local/share/spotifry; %APPDATA%\spotifry on Windows. */
 fun dataDir(): File = File(Platform.dataRoot(), "spotifry").also { it.mkdirs() }
+
+/** Where caches go: %LOCALAPPDATA%\spotifry on Windows, so gigabytes of songs don't travel with a roaming profile; elsewhere [dataDir]. */
+fun cacheDir(): File = if (!Platform.isWindows) dataDir() else File(System.getenv("LOCALAPPDATA") ?: "${System.getProperty("user.home")}/AppData/Local", "spotifry").also { it.mkdirs() }
 
 /** What the screens use. The real one is built by [productionServices]; tests build their own. */
 class Services(
@@ -123,13 +127,16 @@ fun productionServices(): Services {
     val dir = dataDir()
     library = Library.open(dir, client, resolver)
     val settings = library.settings
+    Covers.folders = { listOf(dir, library.musicFolder.folder.value) }
     addOns = com.spotifry.music.data.source.AddOns(
         client, settings, com.spotifry.music.data.source.MonochromeSource(client, log = { System.err.println("${java.time.LocalTime.now().withNano(0)} lossless: $it") })::find,
         metered = { false }, log = { System.err.println("${java.time.LocalTime.now().withNano(0)} add-on: $it") },
     )
     // SPOTIFRY_MPV_ARGS="--ao=null" turns the sound off, for tests
     val args = System.getenv("SPOTIFRY_MPV_ARGS")?.split(' ')?.filter { it.isNotBlank() }.orEmpty()
-    val replay = ReplayStore(client, scope, File(dir, "replay")) { settings.cacheMb.value }
+    val replay = ReplayStore(client, scope, File(cacheDir(), "replay")) { settings.cacheMb.value }
+    // the cache used to live in the roaming profile on Windows; it is only a cache, so the old copy goes
+    if (Platform.isWindows && cacheDir() != dir) scope.launch { File(dir, "replay").deleteRecursively() }
     lateinit var better: BetterCopies
     val player = MpvPlayer(resolver, scope, File(dir, "last_queue.json"), args, localFile = library::localFile, recorder = library.recorder, trims = library.trims,
         smartTrims = library.smartTrims, smartTrimOn = { settings.smartTrim.value }, fadeSeconds = { settings.fadeSeconds.value }, transition = { settings.transition.value },
@@ -176,7 +183,7 @@ fun productionServices(): Services {
     scope.launch { kotlinx.coroutines.flow.combine(settings.jioSaavn, settings.monochrome, settings.addOns, ::Triple).drop(1).collect { resolver.clear() } }
     val brainz = com.spotifry.music.data.spotifried.MusicBrainz(client, userAgent = "Spotifry/$APP_VERSION (https://github.com/Alnyz/spotifry)")
     lateinit var services: Services
-    services = Services(scope, source, library, player, player::setVolume, lyrics = { library.lyrics.get(it, library.settings.lyricsPick.value[it.id]) }, close = { services.mpris?.close(); player.close(); replay.close(); library.db.close() }, sleep = SleepTimer(scope, player), replay = replay, listening = player::listening,
+    services = Services(scope, source, library, player, player::setVolume, lyrics = { library.lyrics.get(it, library.settings.lyricsPick.value[it.id]) }, close = { services.discordBot?.stop(); services.mpris?.close(); player.close(); replay.close(); scope.cancel(); library.updates.close(); library.musicFolder.close(); library.db.close() }, sleep = SleepTimer(scope, player), replay = replay, listening = player::listening,
         lookUpYears = { lookUpSongYears(library, scope, brainz) }, notice = player.notice, output = output, sound = player.sound, betterComing = better.coming, addOns = addOns)
     services.lookUpYears()
     library.forYou = com.spotifry.music.data.ForYouShelf(library.db, source, library.prefs, settings, library::notSuggested, scope).also { it.start() }
@@ -225,7 +232,22 @@ private fun keepLog() = runCatching {
     }, true))
 }
 
+/** Held while the app runs, so a second copy can't take it. */
+private var running: java.nio.channels.FileLock? = null
+
 fun main() {
+    // a second copy would share settings, the database, the replay files and the bot with the first one; it says so and quits
+    // (before keepLog, which would empty the open copy's last.log); a disk that can't lock lets the app start as before
+    // tried for a few seconds: after an update the new version starts while the old one is still closing
+    val taken = runCatching {
+        val channel = java.io.RandomAccessFile(File(dataDir(), "app.lock"), "rw").channel
+        repeat(10) { if (running == null) { running = channel.tryLock(); if (running == null) Thread.sleep(500) } }
+        running == null
+    }.getOrDefault(false)
+    if (taken) {
+        runCatching { javax.swing.JOptionPane.showMessageDialog(null, "Spotifry is already open.", "Spotifry", javax.swing.JOptionPane.INFORMATION_MESSAGE) }
+        kotlin.system.exitProcess(0)
+    }
     keepLog()
     com.spotifry.desktop.bot.loadVoiceEncryption()
     window()
