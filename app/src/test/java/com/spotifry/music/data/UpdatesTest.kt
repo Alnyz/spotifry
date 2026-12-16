@@ -49,4 +49,14 @@ class UpdatesTest {
         assertEquals("https://x/b", r.apkUrl)
         assertEquals(listOf("1.0.2", "1.0.1", "1.0.0"), parseReleases(json).map { it.version })
     }
+
+    @Test fun downloadsOnlyFromSpotifryReleases() {
+        assertTrue(trustedApkUrl("https://github.com/Alnyz/spotifry/releases/download/v1.10.0/spotifry-1.10.0.apk"))
+        assertFalse(trustedApkUrl("http://github.com/Alnyz/spotifry/releases/download/v1.10.0/spotifry-1.10.0.apk"))
+        assertFalse(trustedApkUrl("https://github.com.evil.example/Alnyz/spotifry/releases/download/v1/a.apk"))
+        assertFalse(trustedApkUrl("https://github.com/Alnyz/spotifry/releases/download/../../../other/repo/releases/download/v1/a.apk"))
+        assertFalse(trustedApkUrl("https://github.com/Alnyz/spotifry/releases/download/%2e%2e/%2e%2e/%2e%2e/%2e%2e/x/a.apk"))
+        assertFalse(trustedApkUrl("https://x/spotifry-0.2.0.apk"))
+        assertFalse(trustedApkUrl("not a url"))
+    }
 }
