@@ -389,6 +389,8 @@ private fun Setup(bot: DiscordBot, lib: Library) {
             }
             Item("Add the bot to a server", "Opens Discord in your browser, where you pick the server.", onClick = { com.spotifry.desktop.bot.inviteLink(saved)?.let { runCatching { links.openUri(it) } } }) { Action("Open") }
         }
+        Text("In Discord's developer page, open Bot and turn off Public Bot, so only you can add it to a server. It leaves servers you're not in.",
+            color = Palette.ink2, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
         if (SETUP_GUIDE_URL.isNotEmpty()) Item("Setup guide", "Making the bot, step by step.", onClick = { runCatching { links.openUri(SETUP_GUIDE_URL) } }) { Action("Open") }
         Text("YouTube's rules don't allow playing its music to others. This is for you and your friends, on your own server, at your own risk.",
             color = Palette.ink2, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))

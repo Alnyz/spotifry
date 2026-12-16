@@ -198,6 +198,23 @@ class DiscordBotTest {
         clock = 99_000; assertEquals(setOf("me"), owners.get()); assertEquals(2, calls) // found: kept
     }
 
+    /** The bot stays only where an owner is; when it can't tell, it stays put. */
+    @Test fun ownerServersOnly() {
+        assertEquals(true, ownerIn(setOf("a", "me")) { if (it == "me") true else false })
+        assertEquals(false, ownerIn(setOf("a", "b")) { false })
+        assertEquals(null, ownerIn(setOf("a", "b")) { if (it == "a") null else false }) // Discord didn't answer
+        assertEquals(null, ownerIn(emptySet()) { true }) // owner unknown
+    }
+
+    @Test fun rateLimitPerPerson() {
+        var clock = 0L
+        val limit = RateLimit(max = 2, per = 10_000, now = { clock })
+        assertTrue(limit.allow("a")); assertTrue(limit.allow("a"))
+        assertEquals(false, limit.allow("a"))
+        assertTrue(limit.allow("b")) // someone else isn't held back
+        clock = 10_000; assertTrue(limit.allow("a"))
+    }
+
     // ---- the player card
 
     private val chat = object : ChatOut {
