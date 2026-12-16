@@ -47,7 +47,7 @@ class RendererFinder(
 ) {
     suspend fun find(): List<Renderer> = coroutineScope {
         val replies = withContext(Dispatchers.IO) { search() }
-        replies.distinctBy { it.second.location }
+        replies.distinctBy { it.second.location }.take(MAX_DEVICES)
             .map { (from, reply) -> async(Dispatchers.IO) { describe(from, reply) } }
             .awaitAll().filterNotNull().distinctBy { it.id }.sortedBy { it.name.lowercase() }
     }
@@ -67,6 +67,7 @@ class RendererFinder(
             val packet = DatagramPacket(buffer, buffer.size)
             try { socket.receive(packet) } catch (_: SocketTimeoutException) { break }
             parseReply(String(packet.data, 0, packet.length, Charsets.US_ASCII))?.let { found += packet.address to it }
+            if (found.size >= MAX_REPLIES) break // a flood of answers can't keep the search going or fill the memory
         }
         found
     }
@@ -74,9 +75,11 @@ class RendererFinder(
     private fun describe(from: InetAddress, reply: SsdpReply): Renderer? {
         // only from the device that answered: otherwise anything on the network could make the phone fetch any address
         val host = runCatching { URI(reply.location).host }.getOrNull() ?: return null
+        // an IP address only: a name is looked up again when connecting, and could point somewhere else by then
+        if (!IPV4.matches(host) && !host.startsWith("[")) return null
         if (runCatching { InetAddress.getByName(host) }.getOrNull() != from) return null
         // no redirects (a device could send the phone to another address) and at most MAX_DESCRIPTION bytes read
-        val plain = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+        val plain = client.newBuilder().followRedirects(false).followSslRedirects(false).callTimeout(5, java.util.concurrent.TimeUnit.SECONDS).build()
         val xml = runCatching {
             plain.newCall(Request.Builder().url(reply.location).build()).execute().use { response ->
                 val source = response.body?.source()
@@ -92,6 +95,9 @@ class RendererFinder(
         const val SSDP_PORT = 1900
         /** A description is a few KB; a device sending more than this is not described. */
         const val MAX_DESCRIPTION = 1_000_000L
+        private const val MAX_REPLIES = 200
+        private const val MAX_DEVICES = 32
+        private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
         const val MEDIA_RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
         private const val AV_TRANSPORT = "urn:schemas-upnp-org:service:AVTransport:"
         private const val RENDERING_CONTROL = "urn:schemas-upnp-org:service:RenderingControl:"
