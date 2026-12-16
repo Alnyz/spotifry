@@ -237,7 +237,12 @@ private var running: java.nio.channels.FileLock? = null
 fun main() {
     // a second copy would share settings, the database, the replay files and the bot with the first one; it says so and quits
     // (before keepLog, which would empty the open copy's last.log); a disk that can't lock lets the app start as before
-    val taken = runCatching { java.io.RandomAccessFile(File(dataDir(), "app.lock"), "rw").channel.tryLock().also { running = it } == null }.getOrDefault(false)
+    // tried for a few seconds: after an update the new version starts while the old one is still closing
+    val taken = runCatching {
+        val channel = java.io.RandomAccessFile(File(dataDir(), "app.lock"), "rw").channel
+        repeat(10) { if (running == null) { running = channel.tryLock(); if (running == null) Thread.sleep(500) } }
+        running == null
+    }.getOrDefault(false)
     if (taken) {
         runCatching { javax.swing.JOptionPane.showMessageDialog(null, "Spotifry is already open.", "Spotifry", javax.swing.JOptionPane.INFORMATION_MESSAGE) }
         kotlin.system.exitProcess(0)
