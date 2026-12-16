@@ -364,11 +364,14 @@ private fun TopTint(art: ImageBitmap?, cover: Color?, hasSong: Boolean, page: an
     }
 }
 
+/** The greeting's first line; the splash writes it in this same style so the two meet exactly. */
+internal fun greetingStyle(base: androidx.compose.ui.text.TextStyle) = base.copy(fontSize = 30.sp, lineHeight = 37.sp, letterSpacing = (-.45).sp, fontWeight = FontWeight(650))
+
 @Composable
 private fun Greeting(line2: String, modifier: Modifier = Modifier) {
-    val style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp, lineHeight = 37.sp, letterSpacing = (-.45).sp)
+    val style = greetingStyle(MaterialTheme.typography.displaySmall)
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
-        Text(greetingText(LocalTime.now().hour, MaterialTheme.colorScheme.primary), modifier, style = style.copy(fontWeight = FontWeight(650)))
+        Text(greetingText(LocalTime.now().hour, MaterialTheme.colorScheme.primary), Modifier.fillMaxWidth().then(modifier), style = style)
         Text(line2, style = style.copy(fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium), maxLines = 2, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .52f))
     }
 }

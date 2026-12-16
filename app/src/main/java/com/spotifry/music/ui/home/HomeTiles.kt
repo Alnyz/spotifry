@@ -1,5 +1,6 @@
 package com.spotifry.music.ui.home
 
+import com.spotifry.music.ui.splashTarget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,8 +71,8 @@ fun HomeTile(art: @Composable () -> Unit, title: String, line: String, onClick: 
 fun TilePair(left: @Composable (Modifier) -> Unit, right: (@Composable (Modifier) -> Unit)?, modifier: Modifier = Modifier) {
     Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp).then(modifier).fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
         val half = Modifier.weight(1f).fillMaxHeight()
-        left(half)
-        right?.invoke(half)
+        left(half.splashTarget("tile0"))
+        right?.invoke(half.splashTarget("tile1"))
     }
 }
 

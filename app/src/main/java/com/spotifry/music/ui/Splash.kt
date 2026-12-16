@@ -43,6 +43,7 @@ import com.spotifry.music.ui.components.FADE_MS
 import com.spotifry.music.ui.firstlaunch.BigHeading
 import com.spotifry.music.ui.firstlaunch.WELCOME_QUESTION
 import com.spotifry.music.ui.firstlaunch.welcomeHeading
+import com.spotifry.music.ui.home.greetingStyle
 import com.spotifry.music.ui.home.greetingText
 import com.spotifry.music.ui.theme.Ember
 import com.spotifry.music.ui.theme.EmberDeep
@@ -214,9 +215,9 @@ private fun SplashOverlay(start: SplashStart, page: () -> SplashPage?, onDone: (
                 val grey = scheme.onSurface.copy(alpha = .1f).compositeOver(scheme.background)
                 val p = when (at) {
                     SplashPage.HOME -> Plan(
-                        at, listOf(scheme.onBackground, grey, grey, grey, scheme.primary.copy(alpha = .18f).compositeOver(scheme.background)),
-                        listOf(null, 22f, null, 14f, null), scheme.background,
-                        greeting = measure(greetingText(LocalTime.now().hour, scheme.primary), type.displaySmall.copy(color = scheme.onBackground), rects.getValue("greeting").width),
+                        at, listOf(scheme.onBackground, grey, grey, scheme.surface, scheme.onBackground.copy(alpha = .11f).compositeOver(scheme.background)),
+                        listOf(null, 18f, null, 22f, null), scheme.background,
+                        greeting = measure(greetingText(LocalTime.now().hour, scheme.primary), greetingStyle(type.displaySmall).copy(color = scheme.onBackground), rects.getValue("greeting").width),
                     )
                     SplashPage.WELCOME -> {
                         val w = rects.getValue("welcome").width - 40 * density
@@ -302,9 +303,10 @@ private fun DrawScope.targets(plan: Plan, rects: Map<String, Rect>): List<Target
     return when (plan.page) {
         SplashPage.HOME -> listOf(
             rects["greeting"]?.let { g -> plan.greeting?.let { line(it, 0, g.topLeft) } },
-            rects["hero"]?.let { Target(it) },
-            parts("shortcut"),
+            // top to bottom as on the page: the Pick up covers, then the rotation and radio tiles
             parts("card"),
+            parts("shortcut"),
+            parts("tile") ?: rects["hero"]?.let { Target(it) },
             rects["tab"]?.let { Target(it) },
         )
         SplashPage.WELCOME -> {
