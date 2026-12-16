@@ -254,7 +254,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     // pages with a photo or cover across the top run under the status bar
     val artistPage = route == Routes.PLAYLIST || route == Routes.PAGE || route == Routes.PROFILE
 
-    val home: HomeViewModel = viewModel(factory = viewModelFactory { initializer { HomeViewModel(c.source, c.db.history(), c.db.songs(), c.player, c.recentSearches, c.db.plays().observeMostPlayed(10), c.localMusic.songs, c::warm, c.db.listens().observeAll(), c.forYou) } })
+    val home: HomeViewModel = viewModel(factory = viewModelFactory { initializer { HomeViewModel(c.source, c.db.history(), c.db.songs(), c.player, c.recentSearches, c.db.plays().observeMostPlayed(10), c.localMusic.songs, c::warm, c.db.listens().observeAll(), c.forYou, com.spotifry.music.data.source.SearchSuggest(c.client)::get) } })
     val savedVm: SavedViewModel = viewModel(factory = viewModelFactory { initializer { SavedViewModel(c.db.songs(), c.downloads, c.player, c.localMusic, c.db.history(), c.restoreQueue) } })
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val backupActions = com.spotifry.music.ui.settings.rememberBackupActions(viewModel(factory = viewModelFactory { initializer {

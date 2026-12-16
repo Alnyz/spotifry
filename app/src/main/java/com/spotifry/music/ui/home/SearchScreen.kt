@@ -46,6 +46,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import com.spotifry.music.data.source.Suggestions
+import com.spotifry.music.ui.components.glass
+import com.spotifry.music.ui.components.glassOnPage
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,11 +78,13 @@ fun SearchScreen(vm: HomeViewModel, onMore: (Song) -> Unit, bottomInset: Dp, act
     val history by vm.recentSearches.list.collectAsStateWithLifecycle()
     val local by vm.localResults.collectAsStateWithLifecycle()
     val type by vm.type.collectAsStateWithLifecycle()
+    val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     SearchContent(
-        text, vm::onQueryChanged, search, saved, history, local = local,
+        text, vm::typed, search, saved, history, local = local,
         onPlay = vm::playFromSearch, onRetry = vm::retry, onSubmit = vm::submit, onMore = onMore,
         onRemove = vm.recentSearches::remove, onClearHistory = vm.recentSearches::clear,
         modifier = modifier, bottomInset = bottomInset, type = type, onType = { vm.type.value = it }, actions = actions, onMood = onMood,
+        suggestions = suggestions, onWord = vm::searchWord,
     )
 }
 
@@ -83,17 +96,22 @@ fun SearchContent(
     /** Music files on the phone that match, listed first. */
     local: List<Song> = emptyList(),
     type: SearchType = SearchType.SONGS, onType: (SearchType) -> Unit = {}, actions: PageActions = PageActions(), onMood: (Mood) -> Unit = {},
+    /** Offered while typing; [onWord] searches a suggested word. */
+    suggestions: Suggestions = Suggestions(), onWord: (String) -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
+    // while suggestions show, the header steps aside so the list fits above the keyboard
+    val suggesting = text.isNotEmpty() && !suggestions.isEmpty
     // the search itself waits for a pause in typing; what the box holds is what counts here
     val results = text.isNotEmpty() && search !is SearchState.Idle
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 20.dp)) {
         item {
-            ScreenHeader("Search")
-            SearchField(text, onText, onSubmit, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp))
-            if (results) TypeRow(type, onType)
+            if (!suggesting) ScreenHeader("Search")
+            SearchField(text, onText, onSubmit, Modifier.padding(start = 20.dp, end = 20.dp, top = if (suggesting) 8.dp else 16.dp, bottom = 8.dp))
+            if (results && !suggesting) TypeRow(type, onType)
         }
         when {
+            suggesting -> suggestionList(text, suggestions, savedIds, onWord, onText, onPlay, onMore, actions)
             results -> item {
                 Column(Modifier.padding(start = 20.dp, end = 8.dp)) {
                     // phone files are songs: only under Songs
@@ -128,6 +146,60 @@ fun SearchContent(
             }
         }
         if (text.isEmpty()) moodGrid(onMood)
+    }
+}
+
+/** Version B: up to three words, the best artist on a card, then a "Songs" label and songs. */
+private fun androidx.compose.foundation.lazy.LazyListScope.suggestionList(
+    typed: String, s: Suggestions, savedIds: Set<String>, onWord: (String) -> Unit, onFill: (String) -> Unit,
+    onPlay: (List<Song>, Int) -> Unit, onMore: (Song) -> Unit, actions: PageActions,
+) {
+    items(s.words.take(3), key = { "w:$it" }) { w ->
+        val scheme = MaterialTheme.colorScheme
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).clickable(onClickLabel = "Search") { onWord(w) }.padding(start = 20.dp, end = 4.dp),
+            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Search, null, Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
+            // the part already typed is quiet, the rest is what the word adds
+            val start = if (w.startsWith(typed.trim(), ignoreCase = true)) typed.trim().length else 0
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = scheme.onSurfaceVariant)) { append(w.take(start)) }
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(w.drop(start)) }
+                },
+                Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            IconButton({ onFill(w) }, Modifier.size(48.dp)) { Icon(Icons.Fill, "Put “$w” in the search box", Modifier.size(18.dp), tint = scheme.onSurfaceVariant) }
+        }
+    }
+    s.artist?.let { a ->
+        item(key = "artist") {
+            val scheme = MaterialTheme.colorScheme
+            Row(
+                Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp).fillMaxWidth().height(72.dp).clip(RoundedCornerShape(18.dp))
+                    .background(scheme.surface).clickable(onClickLabel = "Open artist") { actions.open(a) }.padding(start = 12.dp, end = 14.dp),
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                Cover(a.url, a.thumbnailUrl, null, 52.dp, shape = CircleShape)
+                Column(Modifier.weight(1f)) {
+                    Text(a.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (s.artistLine.isNotBlank()) Text(s.artistLine, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1)
+                }
+                Icon(Icons.Chevron, null, Modifier.size(20.dp), tint = scheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (s.songs.isNotEmpty()) {
+        item(key = "songs") {
+            Text(
+                "SONGS", Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .48.sp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        itemsIndexed(s.songs, key = { _, it -> "s:${it.id}" }) { i, song ->
+            SongRow(song, song.id in savedIds, { onPlay(s.songs, i) }, { onMore(song) }, Modifier.padding(start = 20.dp, end = 8.dp), subtitleExtra = s.plays[song.id])
+        }
     }
 }
 
@@ -208,15 +280,17 @@ private fun TypeRow(type: SearchType, onType: (SearchType) -> Unit) {
 fun SearchField(text: String, onText: (String) -> Unit, onSubmit: () -> Unit, modifier: Modifier = Modifier, hint: String = "Songs or artists") {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(scheme.onSurface.copy(alpha = .06f))
-            .border(1.dp, scheme.outline, CircleShape).padding(start = 18.dp, end = 4.dp),
+        // the same glass as the round buttons, so its edge takes the page's colour instead of a fixed grey
+        modifier.fillMaxWidth().height(52.dp).glass(glassOnPage()).padding(start = 18.dp, end = 4.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Icon(Icons.Search, null, Modifier.size(22.dp), tint = scheme.onSurfaceVariant)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (text.isEmpty()) Text(hint, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+            var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+            if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
             BasicTextField(
-                text, onText, singleLine = true,
+                field, { field = it; if (it.text != text) onText(it.text) }, singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
                 cursorBrush = SolidColor(scheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

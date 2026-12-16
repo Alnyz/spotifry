@@ -382,7 +382,8 @@ internal fun DrawScope.sunRays(hours: List<Long>, c: Offset, r: Float, grow: Flo
         val d = Offset(cos(a), sin(a))
         drawLine(color, c + d * r, c + d * (r + len), line, StrokeCap.Round, alpha = alpha * .9f)
     }
-    drawCircle(Brush.radialGradient(listOf(Color(0xFF5A3A28), Color(0xFF241710)), center = c - Offset(0f, r * .3f), radius = r * 1.2f), r, c, alpha)
+    // a deep shade of the picked colour, so the middle always belongs to the rays around it
+    drawCircle(Brush.radialGradient(listOf(lerp(color, Color.Black, .65f), lerp(color, Color.Black, .86f)), center = c - Offset(0f, r * .3f), radius = r * 1.2f), r, c, alpha)
 }
 
 /** The colour of a song's cover, as [coverTint] gives it; at once when the cover is in memory, else once it loads. */

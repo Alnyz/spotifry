@@ -56,6 +56,7 @@ class HomeViewModel(
     private val warm: (List<Song>) -> Unit = {},
     listens: Flow<List<ListenRow>> = flowOf(emptyList()),
     private val forYouShelf: com.spotifry.music.data.ForYouShelf? = null,
+    private val suggest: suspend (String) -> com.spotifry.music.data.source.Suggestions = { com.spotifry.music.data.source.Suggestions() },
 ) : ViewModel() {
     /** The For you row: null until read, empty hides it. */
     val forYou: StateFlow<List<Song>?> = forYouShelf?.shown ?: MutableStateFlow(emptyList())
@@ -78,6 +79,13 @@ class HomeViewModel(
     /** Up to three music files on the phone that match the search, shown above the YouTube results. */
     val localResults: StateFlow<List<Song>> = combine(query, localSongs) { q, l -> com.spotifry.music.data.localMatches(l, q) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** True while the words in the box come from the keyboard; a search run or a word set from elsewhere turns it off. */
+    private val typing = MutableStateFlow(false)
+    /** Offered while typing; empty once a search runs, so the results take over. */
+    val suggestions: StateFlow<com.spotifry.music.data.source.Suggestions> = combine(query.debounce(150), typing) { q, t -> q.trim().takeIf { t } }
+        .flatMapLatest { q -> flow { emit(if (q.isNullOrEmpty()) com.spotifry.music.data.source.Suggestions() else suggest(q)) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.spotifry.music.data.source.Suggestions())
 
     val search: StateFlow<SearchState> = combine(query.debounce(400), type, retryTick) { q, t, _ -> q.trim() to t }
         .flatMapLatest { (q, t) ->
@@ -119,7 +127,11 @@ class HomeViewModel(
     val savedIds: StateFlow<Set<String>> = saved.map { list -> list.map { it.id }.toSet() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
-    fun onQueryChanged(text: String) { query.value = text }
+    fun onQueryChanged(text: String) { query.value = text; typing.value = false }
+    /** Letters from the keyboard, or a suggestion put in the box: suggestions follow them. */
+    fun typed(text: String) { query.value = text; typing.value = true }
+    /** A suggested word tapped: searches it, as the search key would. */
+    fun searchWord(word: String) { onQueryChanged(word); submit() }
     fun retry() { retryTick.value++ }
 
     fun play(list: List<Song>, index: Int, from: String) = player.playList(list, index, from)
@@ -131,7 +143,7 @@ class HomeViewModel(
     }
 
     /** The keyboard's search key: keeps the words and searches again. */
-    fun submit() { recentSearches.add(query.value); retry() }
+    fun submit() { typing.value = false; recentSearches.add(query.value); retry() }
 }
 
 /** How many of the top search results get their links fetched ahead, and how long the results must stay first. */

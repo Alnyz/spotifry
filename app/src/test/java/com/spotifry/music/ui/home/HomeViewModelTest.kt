@@ -54,6 +54,20 @@ class HomeViewModelTest {
 
     private fun vm() = HomeViewModel(source, db.history(), db.songs(), player)
 
+    @Test fun suggestionsFollowTypingAndGoAwayOnceASearchRuns() = runTest {
+        val asked = mutableListOf<String>()
+        val vm = HomeViewModel(source, db.history(), db.songs(), player, suggest = { q -> asked += q; com.spotifry.music.data.source.Suggestions(words = listOf("$q jovi")) })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.suggestions.collect { } }
+        vm.typed("bon"); advanceTimeBy(300); advanceUntilIdle()
+        assertEquals(listOf("bon jovi"), vm.suggestions.value.words)
+        vm.searchWord("bon jovi"); advanceTimeBy(300); advanceUntilIdle()
+        assertTrue(vm.suggestions.value.isEmpty)
+        assertEquals("bon jovi", vm.queryText.value)
+        // a word set from another page searches, without suggestions
+        vm.onQueryChanged("yellow"); advanceTimeBy(300); advanceUntilIdle()
+        assertEquals(listOf("bon"), asked)
+    }
+
     @Test fun blankQueryDoesNotSearch() = runTest {
         val vm = vm()
         listOf("", "   ", "!!!").forEach { vm.onQueryChanged(it); advanceTimeBy(1_000); advanceUntilIdle() }

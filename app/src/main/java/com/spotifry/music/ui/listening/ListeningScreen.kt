@@ -46,6 +46,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -439,7 +441,10 @@ fun ListeningRow(vm: ListeningRowViewModel, playing: Boolean, onOpen: () -> Unit
     val week by vm.week.collectAsStateWithLifecycle()
     val minutes = week.minutes
     HomeTile(
-        { Sun(week.hours, sunScale(minutes), playing, vm.motion, Modifier.fillMaxSize(), small = true) },
+        {
+            // drawn bigger than the tile's 64 dp art box, out into the empty card to its right and below
+            Sun(week.hours, sunScale(minutes), playing, vm.motion, Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(88.dp), small = true)
+        },
         "Your rotation", if (minutes > 0) "${count(minutes)} min this week" else "", onOpen, modifier,
     )
 }

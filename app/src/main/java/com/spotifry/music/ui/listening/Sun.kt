@@ -143,7 +143,9 @@ fun Sun(
     fun length(i: Int, moving: Boolean): Float {
         val a = i.toFloat() / rayCount * 2 * PI.toFloat()
         val wave = if (moving) 1 + motion.wave * (.07f * sin(motion.clock * 1.7f + a * 9) + .05f * sin(motion.clock * 2.9f - a * 17)) else 1f
-        return valueAt(motion.now, a).pow(.7f) * (.5f + .5f * spread[i * (RAYS / rayCount)]) * wave * motion.scale
+        val v = valueAt(motion.now, a).pow(.7f) * (.5f + .5f * spread[i * (RAYS / rayCount)]) * wave * motion.scale
+        // the small sun keeps short rays all the way round, so quiet hours don't leave it a bare ring
+        return if (small) maxOf(v, .22f * motion.scale) else v
     }
 
     Box(modifier.aspectRatio(1f).then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)) {
