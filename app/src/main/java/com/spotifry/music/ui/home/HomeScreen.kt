@@ -1,6 +1,5 @@
 package com.spotifry.music.ui.home
 
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -323,7 +322,10 @@ fun greetingText(hour: Int, accent: Color) = buildAnnotatedString {
 @Composable
 private fun TopRow(photo: ImageBitmap?, onOpenProfile: () -> Unit, recapYear: Int?, onRecap: () -> Unit, onOpenSettings: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp).height(48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+    // the raw height: the Scaffold has already consumed the status bar inset, so windowInsetsPadding would add nothing
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val statusH = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    Row(Modifier.fillMaxWidth().padding(top = statusH + 8.dp).height(48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             // the ring is drawn outside the photo, before the clip: a 2 dp gap, then 1.5 dp of accent
             Modifier.size(48.dp)
