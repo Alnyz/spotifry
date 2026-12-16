@@ -28,14 +28,14 @@ kotlin {
             api(libs.okhttp)
             api(libs.room.runtime)
             // org.json is built into Android, so it must not ship in the app; the desktop app adds it to its own run
-            compileOnly("org.json:json:20240303")
+            compileOnly("org.json:json:20261213")
         }
         jvmTest.dependencies {
             implementation(libs.junit)
             implementation(libs.coroutines.test)
             implementation(libs.okhttp.mockwebserver)
             implementation("androidx.sqlite:sqlite-bundled:2.5.2")
-            implementation("org.json:json:20240303")
+            implementation("org.json:json:20261213")
         }
     }
 }

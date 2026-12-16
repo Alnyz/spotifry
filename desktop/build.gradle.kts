@@ -31,7 +31,7 @@ dependencies {
     implementation(libs.reorderable)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     // Android has org.json built in; a desktop JVM needs it and SQLite brought along
-    implementation("org.json:json:20240303")
+    implementation("org.json:json:20261213")
     implementation("androidx.sqlite:sqlite-bundled:2.5.2")
     // media keys and the desktop's player widget: MPRIS over D-Bus
     implementation("com.github.hypfvieh:dbus-java-core:5.2.2")
