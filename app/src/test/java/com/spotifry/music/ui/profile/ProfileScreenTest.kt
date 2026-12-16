@@ -48,7 +48,7 @@ class ProfileScreenTest {
     @Test fun nowPlayingOnlyWhenPlaying() {
         show(state("Ali"))
         // the cards item must be on screen, or the check below passes without looking
-        scrollTo("Badges · 0 of 12")
+        scrollTo("Badges · 0 of 29")
         compose.onNodeWithText("Now playing").assertDoesNotExist()
     }
 
@@ -61,8 +61,8 @@ class ProfileScreenTest {
 
     @Test fun badgeHeaderCounts() {
         show(state("Ali", earned = 5))
-        scrollTo("Badges · 5 of 12")
-        compose.onNodeWithText("Badges · 5 of 12").assertExists()
+        scrollTo("Badges · 5 of 29")
+        compose.onNodeWithText("Badges · 5 of 29").assertExists()
     }
 
     @Test fun aFrameKeepsNameAndButtonsInPlace() {
