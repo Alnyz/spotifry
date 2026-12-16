@@ -87,12 +87,14 @@ class Updates(private val client: OkHttpClient, private val prefs: Prefs, privat
         if (!release.file.startsWith(files) || (!Platform.isWindows && appImage == null)) return open(release)
         progress.value = UpdateProgress("Downloading…", UpdateStep.Working)
         scope.launch {
+            val target = if (Platform.isWindows) File(System.getProperty("java.io.tmpdir"), "Spotifry-${release.version}-windows-x64.msi") else File(appImage!!.parentFile, appImage.name + ".new")
             val ok = runCatching {
-                val target = if (Platform.isWindows) File(System.getProperty("java.io.tmpdir"), "Spotifry-${release.version}-windows-x64.msi") else File(appImage!!.parentFile, appImage.name + ".new")
                 download(release, target)
                 if (Platform.isWindows) after = listOf("msiexec", "/i", target.path, "/passive")
                 else { swapIn(target, appImage!!); after = listOf("sh", "-c", "sleep 1; exec \"\$0\"", appImage.path) }
             }
+            // a download that broke off, or a failed swap, leaves no half file behind
+            if (ok.isFailure) target.delete()
             progress.value = if (ok.isSuccess) UpdateProgress(if (Platform.isWindows) "Ready to install" else "Updated to ${release.version}", UpdateStep.Done)
             else UpdateProgress("Couldn't update here: ${ok.exceptionOrNull()?.message}", UpdateStep.Failed).also { open(release) }
         }
