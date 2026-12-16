@@ -259,7 +259,10 @@ class DownloadRepository(
     private fun fetchThumbnail(song: Song, url: String): File? = try {
         client.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) return null
-            File(songsDir, "${song.id}.jpg").also { f -> r.body?.byteStream()?.use { i -> f.outputStream().use { i.copyTo(it) } } }
+            // written beside it and moved over, so a crash half way can't leave a broken cover
+            val part = File(songsDir, "${song.id}.jpg.part")
+            r.body?.byteStream()?.use { i -> part.outputStream().use { i.copyTo(it) } } ?: return null
+            File(songsDir, "${song.id}.jpg").also { java.nio.file.Files.move(part.toPath(), it.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
         }
     } catch (_: Exception) { null } // the cover is optional, the song is still saved
 
