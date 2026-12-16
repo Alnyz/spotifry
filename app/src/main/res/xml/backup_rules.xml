@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Saved songs would push the backup past its 25 MB limit; the lossless pass must not travel.
+     Keep in step with data_extraction_rules.xml. The Discord sign-in sits in noBackupFilesDir, never backed up. -->
+<full-backup-content>
+    <exclude domain="file" path="songs/"/>
+    <exclude domain="file" path="autoeq/"/>
+    <exclude domain="sharedpref" path="lossless_session.xml"/>
+</full-backup-content>

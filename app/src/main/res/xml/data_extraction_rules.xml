@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. Keep in step with backup_rules.xml. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- saved songs would push the backup past its 25 MB limit, after which nothing is backed up -->
+        <exclude domain="file" path="songs/"/>
+        <exclude domain="file" path="autoeq/"/>
+        <exclude domain="sharedpref" path="lossless_session.xml"/>
+    </cloud-backup>
+    <!-- a cable or Wi-Fi move to a new phone has no size limit, so saved songs come along; the lossless pass still stays -->
+    <device-transfer>
+        <exclude domain="sharedpref" path="lossless_session.xml"/>
+    </device-transfer>
+</data-extraction-rules>
