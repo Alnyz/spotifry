@@ -35,6 +35,9 @@ class SavedViewModel(songs: SongDao, val downloads: DownloadRepository, private 
     /** The list for the picked filter, worked out off the main thread: the phone's list can be thousands of songs. */
     val view: StateFlow<SavedView> = combine(filter, saved, phone, history.observeRecent()) { f, s, p, r -> SavedView(f, filterSaved(f, s, p, r)) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, SavedView())
+    /** How many songs each filter lists, for the filter menu. Not copied is counted by the page, as only it can look in the Music folder. */
+    val counts: StateFlow<Map<SavedFilter, Int>> = combine(saved, phone, history.observeRecent()) { s, p, r -> SavedFilter.entries.associateWith { filterSaved(it, s, p, r).size } }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     init { refreshPhone() }
 
     fun pick(f: SavedFilter) { filter.value = f }

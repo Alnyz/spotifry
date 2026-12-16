@@ -26,7 +26,36 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.spotifry.music.ui.components.animationsOff
+import com.spotifry.music.ui.theme.isDark
+import kotlinx.coroutines.delay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -83,22 +112,65 @@ fun PlaylistsContent(playlists: List<PlaylistWithCounts>, onOpen: (Long) -> Unit
             item(span = { GridItemSpan(2) }) {
                 Column {
                     ScreenHeader("Playlists", Modifier.offset(x = (-20).dp), subtitle = if (playlists.isEmpty()) null else "${playlists.size} ${if (playlists.size == 1) "playlist" else "playlists"}")
-                    Pill(Icons.Download, "Import a playlist", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, onImport, Modifier.padding(top = 16.dp, bottom = 4.dp))
-                    if (notFound > 0) Pill(null, "$notFound not found from the import · search them", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, onReview, Modifier.padding(top = 6.dp, bottom = 4.dp))
+                    if (notFound > 0) Pill(null, "$notFound not found from the import · search them", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, onReview, Modifier.padding(top = 16.dp, bottom = 4.dp))
                 }
             }
-            // the floating button is the one way to make a playlist, so the empty state does not repeat it
-            if (playlists.isEmpty()) item(span = { GridItemSpan(2) }) { EmptyState("No playlists yet", "Tap New playlist, then add songs from the three dots next to any song.") }
+            // the + is the one way to make a playlist, so the empty state does not repeat it
+            if (playlists.isEmpty()) item(span = { GridItemSpan(2) }) { EmptyState("No playlists yet", "Tap +, then add songs from the three dots next to any song.") }
             items(playlists, key = { it.id }) { PlaylistTile(it, covers[it.id].orEmpty(), { onOpen(it.id) }) }
         }
-        ExtendedFloatingActionButton(
-            onClick = onNew,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomInset.coerceAtLeast(16.dp)),
-            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-            shape = CircleShape,
-            icon = { Icon(Icons.Plus, null) }, text = { Text("New playlist") },
-        )
+        AddMenu(onNew, onImport, bottomInset.coerceAtLeast(16.dp))
     }
+}
+
+/** The + in the corner: opens to New playlist and Import a playlist, rising straight up over a dimmed page. */
+@Composable
+private fun BoxScope.AddMenu(onNew: () -> Unit, onImport: () -> Unit, bottom: Dp) {
+    val scheme = MaterialTheme.colorScheme
+    var open by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val still = remember { animationsOff(context) }
+    BackHandler(open) { open = false }
+    val turn by animateFloatAsState(if (open) 135f else 0f, if (still) snap() else spring(.55f, 500f), label = "plus turn")
+    val shade by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160), label = "scrim")
+    if (shade > 0f) Box(
+        Modifier.matchParentSize().testTag("add scrim").graphicsLayer { alpha = shade }
+            .background(if (isDark()) Color(0xFF060709).copy(alpha = .55f) else scheme.background.copy(alpha = .6f))
+            .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { open = false },
+    )
+    listOf(Triple(Icons.PlaylistAdd, "New playlist", onNew), Triple(Icons.Download, "Import a playlist", onImport)).forEachIndexed { i, (icon, name, run) ->
+        val rise = 64.dp * (i + 1)
+        val shown = remember { Animatable(0f) }
+        LaunchedEffect(open) {
+            if (open) { delay(45L * i); shown.animateTo(1f, if (still) tween(120) else spring(.62f, 420f)) }
+            else shown.animateTo(0f, tween(if (still) 120 else 160))
+        }
+        if (open || shown.value > 0f) Row(
+            Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = bottom + rise + 4.dp)
+                .graphicsLayer {
+                    val p = shown.value
+                    alpha = p.coerceIn(0f, 1f)
+                    if (!still) { val s = .4f + .6f * p; scaleX = s; scaleY = s; translationY = (1f - p) * rise.toPx(); transformOrigin = TransformOrigin(1f, .5f) }
+                }
+                .clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { open = false; run() }
+                .semantics(mergeDescendants = true) {},
+            Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+        ) {
+            val edge = BorderStroke(1.dp, scheme.onSurface.copy(alpha = .08f))
+            Text(
+                name, Modifier.height(36.dp).clip(CircleShape).background(scheme.surfaceContainerHigh).border(edge, CircleShape).wrapContentHeight().padding(horizontal = 14.dp),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = scheme.onSurface,
+            )
+            Box(Modifier.size(48.dp).clip(CircleShape).background(scheme.surfaceContainerHigh).border(edge, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(22.dp), tint = scheme.onSurface)
+            }
+        }
+    }
+    FloatingActionButton(
+        onClick = { open = !open },
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom).size(56.dp),
+        shape = CircleShape, containerColor = scheme.primary, contentColor = scheme.onPrimary,
+    ) { Icon(Icons.Plus, if (open) "Close" else "Add a playlist", Modifier.size(26.dp).rotate(turn)) }
 }
 
 @Composable

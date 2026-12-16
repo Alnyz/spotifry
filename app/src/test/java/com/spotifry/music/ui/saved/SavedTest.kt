@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -59,6 +60,7 @@ class SavedTest {
 
     private suspend fun <T> StateFlow<T>.await(p: (T) -> Boolean): T = withContext(Dispatchers.Default) { withTimeout(5_000) { first(p) } }
 
+    private val rows34 = (1..34).map { SavedRow(Song("s$it", "Song $it", "A", 100, null), true) }
     private fun show(filter: SavedFilter, rows: List<SavedRow> = emptyList(), allowed: Boolean = true, onFilter: (SavedFilter) -> Unit = {}, onPlay: (List<Song>, Int) -> Unit = { _, _ -> }, onFind: () -> Unit = {}, onAllow: () -> Unit = {}) =
         compose.setContent { MusicTheme { SavedContent(SavedView(filter, rows), onFilter, onFind, onPlay, {}, phoneAllowed = allowed, onAllow = onAllow) } }
 
@@ -86,13 +88,48 @@ class SavedTest {
         compose.onNodeWithText("Save a song from search, or add music files to this phone, and it shows up here.").assertIsDisplayed()
     }
 
-    @Test fun theFourChipsAreThereAndTappingOneAsksForIt() {
+    @Test fun theMenuListsEachFilterWithItsCountAndPickingOneAsksForIt() {
         val picked = ArrayList<SavedFilter>()
-        show(SavedFilter.All, onFilter = { picked += it })
-        SavedFilter.entries.forEach { compose.onNodeWithText(it.label).assertIsDisplayed() }
+        val counts = mapOf(SavedFilter.All to 34, SavedFilter.Offline to 12, SavedFilter.Phone to 22, SavedFilter.Lately to 7)
+        compose.setContent { MusicTheme { SavedContent(SavedView(SavedFilter.All, rows34), { picked += it }, {}, { _, _ -> }, {}, counts = counts) } }
+        compose.onNodeWithText("All · 34").performClick()
+        counts.forEach { (f, n) -> compose.onNodeWithText(f.label).assertIsDisplayed(); compose.onNodeWithText("$n").assertIsDisplayed() }
         compose.onNodeWithText("Played lately").performClick()
+        compose.onNodeWithText("Played lately").assertDoesNotExist()
+        compose.onNodeWithText("All · 34").performClick()
         compose.onNodeWithText("On this phone").performClick()
         assertEquals(listOf(SavedFilter.Lately, SavedFilter.Phone), picked)
+    }
+
+    @Test fun pickingAFilterChangesTheList() {
+        var now by androidx.compose.runtime.mutableStateOf(SavedView(SavedFilter.All, listOf(SavedRow(Song("a", "Kept song", "A", 100, null), true))))
+        compose.setContent { MusicTheme { SavedContent(now, { now = SavedView(it) }, {}, { _, _ -> }, {}) } }
+        compose.onNodeWithText("Kept song").assertIsDisplayed()
+        compose.onNodeWithText("All · 1").performClick()
+        compose.onNodeWithText("Played lately").performClick()
+        compose.onNodeWithText("Nothing played lately").assertIsDisplayed()
+        compose.onNodeWithText("Played lately · 0").assertIsDisplayed()
+    }
+
+    @Test fun playAndShuffleShowOnlyWhenThereAreSongs() {
+        var played = 0
+        var now by androidx.compose.runtime.mutableStateOf(SavedView(SavedFilter.All, listOf(SavedRow(Song("a", "One", "A", 100, null), true))))
+        compose.setContent { MusicTheme { SavedContent(now, {}, {}, { _, _ -> played++ }, {}) } }
+        compose.onNodeWithContentDescription("Play").performClick()
+        compose.onNodeWithText("Shuffle").assertIsDisplayed()
+        assertEquals(1, played)
+        now = SavedView(SavedFilter.Lately)
+        compose.onNodeWithText("Shuffle").assertDoesNotExist()
+        compose.onNodeWithText("Played lately · 0").assertIsDisplayed()
+    }
+
+    @Test fun countsFollowTheSavedSongs() = runBlocking<Unit> {
+        val file = File(dir, "songs").apply { mkdirs() }.resolve("abc.m4a").apply { writeText("audio") }
+        db.songs().upsert(testSong.toEntity()); db.songs().markSaved("abc", file.absolutePath, null, 1)
+        val downloads = DownloadRepository(dir, OkHttpClient(), StreamResolver(FakeMusicSource()), db.songs())
+        val vm = SavedViewModel(db.songs(), downloads, NoopPlayer(), com.spotifry.music.data.LocalMusic(androidx.test.core.app.ApplicationProvider.getApplicationContext()), db.history())
+        val counts = vm.counts.await { it[SavedFilter.Offline] == 1 }
+        assertEquals(1, counts[SavedFilter.All]); assertEquals(0, counts[SavedFilter.Lately])
     }
 
     @Test fun withoutAccessToMusicThePhoneChipShowsTheAskCard() {

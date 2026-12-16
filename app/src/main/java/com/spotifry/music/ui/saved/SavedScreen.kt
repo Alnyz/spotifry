@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -54,14 +52,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spotifry.music.data.source.Song
 import com.spotifry.music.ui.Icons
 import com.spotifry.music.ui.components.EmptyState
-import com.spotifry.music.ui.components.PlayButtons
 import com.spotifry.music.ui.components.ScreenHeader
 import com.spotifry.music.ui.components.SongRow
-import com.spotifry.music.ui.settings.Chip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun SavedScreen(vm: SavedViewModel, onFindSong: () -> Unit, onMore: (Song) -> Unit, bottomInset: Dp, modifier: Modifier = Modifier, onSaving: () -> Unit = {}) {
     val view by vm.view.collectAsStateWithLifecycle()
+    val counts by vm.counts.collectAsStateWithLifecycle()
     var allowed by remember { mutableStateOf(vm.allowed()) }
     // Android asks its own question; a no leaves the card in place
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it; if (it) vm.refreshPhone() }
@@ -86,7 +93,7 @@ fun SavedScreen(vm: SavedViewModel, onFindSong: () -> Unit, onMore: (Song) -> Un
         }
     }
     SavedContent(
-        view, vm::pick, onFindSong, vm::play, onMore, modifier, bottomInset, onShuffle = vm::shuffle, uncopied = uncopied,
+        view, vm::pick, onFindSong, vm::play, onMore, modifier, bottomInset, onShuffle = vm::shuffle, uncopied = uncopied, counts = counts,
         phoneAllowed = allowed, onAllow = { ask.launch(AUDIO_PERMISSION) },
         savingStrip = if (pending.isEmpty() && failed.isEmpty()) null else ({ SavingStrip(pending.size, done, failed.size, onSaving) }),
         restoreCard = if (queue == null || left == 0) null else ({
@@ -139,22 +146,31 @@ fun SavedContent(
     /** Above the restore card: how far the songs being saved are. */
     savingStrip: (@Composable () -> Unit)? = null,
     uncopied: Set<String>? = emptySet(),
+    /** Songs per filter for the menu; Not copied comes from [uncopied]. */
+    counts: Map<SavedFilter, Int> = emptyMap(),
 ) {
     val rows = if (view.filter != SavedFilter.NotCopied) view.rows else uncopied?.let { u -> view.rows.filter { it.song.id in u } }.orEmpty()
     val looking = view.filter == SavedFilter.NotCopied && uncopied == null
     val songs = remember(rows) { rows.map { it.song } }
-    val count = "${rows.size} ${if (rows.size == 1) "song" else "songs"}"
-    val subtitle = when {
-        rows.isEmpty() -> null
-        view.filter == SavedFilter.Offline -> "$count · plays without internet"
-        else -> count
-    }
+    val asking = view.filter == SavedFilter.Phone && !phoneAllowed
     val rowPad = Modifier.padding(start = 20.dp, end = 8.dp)
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomInset + 16.dp)) {
-        item { ScreenHeader("Saved", subtitle = subtitle) }
+        item { ScreenHeader("Saved") }
         item {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-                SavedFilter.entries.filter { it != SavedFilter.NotCopied || com.spotifry.music.data.canExport }.forEach { Chip(it.label, it == view.filter) { onFilter(it) } }
+            val shown = counts + (SavedFilter.NotCopied to (uncopied?.size ?: 0)) + (view.filter to rows.size)
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                FilterMenu(view.filter, shown, onFilter)
+                Spacer(Modifier.weight(1f))
+                if (!looking && !asking && rows.isNotEmpty()) {
+                    val scheme = MaterialTheme.colorScheme
+                    TextButton({ onShuffle(songs) }, Modifier.height(40.dp), colors = ButtonDefaults.textButtonColors(contentColor = scheme.onSurface), contentPadding = PaddingValues(horizontal = 10.dp)) {
+                        Icon(Icons.Shuffle, null, Modifier.size(20.dp))
+                        Text("Shuffle", Modifier.padding(start = 6.dp), style = calmText)
+                    }
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(scheme.primary).clickable(role = Role.Button) { onPlay(songs, 0) }.semantics { contentDescription = "Play" }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Play, null, Modifier.size(24.dp), tint = scheme.onPrimary)
+                    }
+                }
             }
         }
         val savedList = view.filter == SavedFilter.All || view.filter == SavedFilter.Offline
@@ -162,15 +178,44 @@ fun SavedContent(
         if (restoreCard != null && savedList) item { restoreCard() }
         when {
             looking -> {}
-            view.filter == SavedFilter.Phone && !phoneAllowed -> item { AskCard(onAllow) }
+            asking -> item { AskCard(onAllow) }
             rows.isEmpty() -> item { Empty(view.filter, phoneAllowed, onFindSong) }
             else -> {
-                item {
-                    PlayButtons({ onPlay(songs, 0) }, { onShuffle(songs) }, Modifier.padding(start = 20.dp, top = 4.dp))
-                    Spacer(Modifier.height(10.dp))
-                }
+                item { Spacer(Modifier.height(4.dp)) }
                 itemsIndexed(rows, key = { _, r -> r.song.id }) { i, r ->
                     SongRow(r.song, r.saved, { onPlay(songs, i) }, { onMore(r.song) }, rowPad, localCover = r.song.localThumbPath, subtitleExtra = if (uncopied?.contains(r.song.id) == true) "not in Music folder yet" else null)
+                }
+            }
+        }
+    }
+}
+
+private val calmText = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+
+/** "All · 34 ▾": the picked filter and its count; opens a menu of every filter with its count. */
+@Composable
+private fun FilterMenu(picked: SavedFilter, counts: Map<SavedFilter, Int>, onFilter: (SavedFilter) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.height(40.dp).clip(CircleShape).background(scheme.surfaceContainerHigh).clickable(onClickLabel = "Choose what to show") { open = true }.padding(start = 16.dp, end = 12.dp),
+            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+        ) {
+            Text("${picked.label} · ${counts[picked] ?: 0}", style = calmText, color = scheme.onSurface, maxLines = 1)
+            Icon(Icons.Down, null, Modifier.size(20.dp), tint = scheme.onSurface)
+        }
+        DropdownMenu(open, { open = false }, Modifier.width(220.dp).selectableGroup(), offset = DpOffset(0.dp, 6.dp), shape = RoundedCornerShape(20.dp), containerColor = scheme.surfaceContainerHigh) {
+            SavedFilter.entries.filter { it != SavedFilter.NotCopied || com.spotifry.music.data.canExport }.forEach { f ->
+                val on = f == picked
+                Row(
+                    Modifier.padding(horizontal = 6.dp).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (on) scheme.onSurface.copy(alpha = .08f) else Color.Transparent)
+                        .selectable(on, role = Role.RadioButton) { open = false; onFilter(f) }.padding(horizontal = 14.dp),
+                    Arrangement.SpaceBetween, Alignment.CenterVertically,
+                ) {
+                    Text(f.label, style = calmText.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium), color = scheme.onSurface)
+                    Text("${counts[f] ?: 0}", style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = scheme.onSurfaceVariant)
                 }
             }
         }

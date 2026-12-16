@@ -23,7 +23,7 @@ class NotCopiedTest {
 
     @Test fun listsOnlyTheSongsWithNoCopy() {
         show(setOf("b"))
-        compose.onNodeWithText("Not copied").assertIsDisplayed()
+        compose.onNodeWithText("Not copied · 1").assertIsDisplayed()
         compose.onNodeWithText("Waiting song").assertIsDisplayed()
         compose.onNodeWithText("Copied song").assertDoesNotExist()
     }
