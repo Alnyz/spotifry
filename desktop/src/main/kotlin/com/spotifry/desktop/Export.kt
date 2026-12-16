@@ -7,8 +7,18 @@ import java.util.Base64
 /** "Artist - Title.ext", safe as a file name on Linux and Windows. */
 fun exportName(title: String, artist: String, ext: String): String {
     val by = artist.removeSuffix(" - Topic").trim()
-    return (if (by.isEmpty()) title else "$by - $title").replace(Regex("[\\\\/:*?\"<>|]"), "_").trim() + ".$ext"
+    val whole = (if (by.isEmpty()) title else "$by - $title").replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim()
+    // Linux takes 255 bytes a name: 200 leaves room for the extension, cut between characters so a CJK or emoji one stays whole
+    var bytes = 0
+    var name = buildString { for (c in whole.codePoints().toArray()) { bytes += String(Character.toChars(c)).toByteArray().size; if (bytes > 200) break; appendCodePoint(c) } }
+        .ifEmpty { "_" }
+    // Windows keeps CON, NUL, COM1 and the like for devices, with any extension after them
+    val stem = name.substringBefore('.')
+    if (stem.trimEnd().uppercase() in RESERVED) name = stem + "_" + name.removePrefix(stem)
+    return "$name.$ext"
 }
+
+private val RESERVED = setOf("CON", "PRN", "AUX", "NUL") + (1..9).flatMap { listOf("COM$it", "LPT$it") }
 
 /** YouTube's audio comes as .webm, which music players and the On this computer list don't take; its Opus sound is the same as in a plain .opus file. */
 internal fun exportExtension(ext: String) = if (ext.equals("webm", true)) "opus" else ext.lowercase()
