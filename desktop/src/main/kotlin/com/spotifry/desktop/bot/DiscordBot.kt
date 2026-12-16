@@ -20,7 +20,6 @@ import net.dv8tion.jda.api.events.GenericEvent
 import net.dv8tion.jda.api.events.channel.GenericChannelEvent
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent
 import net.dv8tion.jda.api.events.guild.GuildLeaveEvent
-import net.dv8tion.jda.api.events.guild.GuildReadyEvent
 import net.dv8tion.jda.api.events.guild.override.GenericPermissionOverrideEvent
 import net.dv8tion.jda.api.events.role.GenericRoleEvent
 import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent
@@ -118,6 +117,32 @@ internal class FoundOnce<T : Any>(private val every: Long, private val now: () -
         tried?.let { if (t - it < every) return null }
         tried = t
         return runCatching(fetch).onFailure { System.err.println("discord bot: owner unknown: ${it.message}") }.getOrNull()?.also { value = it }
+    }
+}
+
+/**
+ * Whether the bot may stay in a server: one of the [owners] is a member there. Null when it can't tell yet (owner
+ * unknown, or Discord didn't answer), so a hiccup never makes it leave the owner's own server.
+ */
+internal fun ownerIn(owners: Set<String>, isMember: (String) -> Boolean?): Boolean? {
+    if (owners.isEmpty()) return null
+    var unsure = false
+    for (id in owners) when (isMember(id)) { true -> return true; null -> unsure = true; false -> Unit }
+    return if (unsure) null else false
+}
+
+/** At most [max] commands per person in any [per] ms, so nobody can flood the bot. */
+internal class RateLimit(private val max: Int = 5, private val per: Long = 10_000, private val now: () -> Long = System::currentTimeMillis) {
+    private val seen = HashMap<String, ArrayDeque<Long>>()
+
+    @Synchronized fun allow(userId: String): Boolean {
+        val t = now()
+        seen.values.forEach { q -> while (q.isNotEmpty() && t - q.first() >= per) q.removeFirst() }
+        seen.values.removeAll { it.isEmpty() }
+        val q = seen.getOrPut(userId) { ArrayDeque() }
+        if (q.size >= max) return false
+        q.addLast(t)
+        return true
     }
 }
 
@@ -341,6 +366,9 @@ private fun jdaConnection(token: String, bot: DiscordBot, members: Boolean): Bot
         val info = ready.retrieveApplicationInfo().complete()
         info.team?.members?.map { it.user.id }?.toSet() ?: setOf(info.owner.id)
     }.also { it.get() }
+    listener.owners = { owners.get() ?: emptySet() }
+    // only the owner's servers: the rest are left, the others get the commands
+    bot.botScope.launch(Dispatchers.IO) { ready.guilds.forEach(listener::vet) }
     return object : BotConnection {
         override val name: String = ready.selfUser.name
         override val owners get() = owners.get() ?: emptySet()
@@ -431,6 +459,11 @@ private fun act(command: String): Act? = when (command) {
 
 private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
     @Volatile var jda: JDA? = null
+    /** The bot's owner, or its team; empty until known. */
+    @Volatile var owners: () -> Set<String> = { emptySet() }
+    /** Servers where an owner is a member: the only ones the bot answers in. */
+    private val allowed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val limit = RateLimit()
     private var emptySince: Job? = null
 
     // the page shows the servers' channels and roles: kept fresh as they change
@@ -438,8 +471,34 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
         if (e is GuildJoinEvent || e is GuildLeaveEvent || e is GenericChannelEvent || e is GenericRoleEvent || e is GenericPermissionOverrideEvent) bot.serversChanged()
     }
 
-    override fun onGuildReady(e: GuildReadyEvent) {
-        e.guild.updateCommands().addCommands(
+    override fun onGuildJoin(e: GuildJoinEvent) { bot.botScope.launch(Dispatchers.IO) { vet(e.guild) } }
+
+    /** Stays in [g] with the commands when an owner is a member, leaves it when none is, waits when it can't tell. Blocks. */
+    fun vet(g: Guild) {
+        when (ownerIn(owners()) { isMember(g, it) }) {
+            true -> if (allowed.add(g.id)) commands(g)
+            false -> { allowed.remove(g.id); System.err.println("discord bot: leaving ${g.name}, no owner there"); g.leave().queue() }
+            null -> Unit
+        }
+    }
+
+    private fun isMember(g: Guild, id: String): Boolean? =
+        if (g.ownerId == id || g.getMemberById(id) != null) true
+        else try { g.retrieveMemberById(id).complete(); true } catch (e: ErrorResponseException) {
+            if (e.errorResponse == ErrorResponse.UNKNOWN_MEMBER || e.errorResponse == ErrorResponse.UNKNOWN_USER) false else null
+        } catch (e: Exception) { null }
+
+    /** Why [userId] gets no answer in [guild], or null when they get one. */
+    private fun refused(guild: Guild, userId: String): String? {
+        if (!limit.allow(userId)) return "Slow down a little, then try again."
+        if (guild.id in allowed) return null
+        // not known yet (the owner lookup failed at start): look again
+        bot.botScope.launch(Dispatchers.IO) { vet(guild) }
+        return "I only play in my owner's servers."
+    }
+
+    private fun commands(g: Guild) {
+        g.updateCommands().addCommands(
             Commands.slash("play", "Play a song, or add it to the queue").addOption(OptionType.STRING, "song", "Song name", true),
             Commands.slash("playlist", "Play one of the host's playlists").addOption(OptionType.STRING, "name", "Playlist", true, true),
             Commands.slash("skip", "Next song"),
@@ -453,6 +512,7 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
 
     override fun onSlashCommandInteraction(e: SlashCommandInteractionEvent) {
         val guild = e.guild ?: return
+        refused(guild, e.user.id)?.let { e.reply(it).setEphemeral(true).queue(); return }
         val caller = caller(guild, e.member, e.channel)
         // the first answer decides public or private, so a refusal is known before it
         act(e.name)?.let { bot.botCommands.check(caller, it) }?.let { e.reply(it.text).setEphemeral(true).queue(); return }
@@ -471,12 +531,12 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
                     "queue" -> c.queue(caller)
                     "nowplaying" -> c.nowPlaying(caller)
                     "leave" -> c.leave(caller).also { if (it is Reply.Text && it.text == "Bye.") leave(guild) }
-                    else -> Reply.Text("I don't know that one.")
+                    else -> Reply.Text("I don't know that one.", private = true)
                 }
-            }.getOrElse { Reply.Text("Something went wrong: ${it.message}") }
+            }.getOrElse { Reply.Text("Something went wrong: ${it.message}", private = true) }
             val out = when (reply) {
                 is Reply.Join -> runCatching { join(guild.jda.getGuildById(reply.serverId)!!, guild.jda.getVoiceChannelById(reply.channelId)!!); reply.then }
-                    .getOrElse { Reply.Text("I couldn't join the voice channel: ${it.message ?: "Discord refused."}") }
+                    .getOrElse { Reply.Text("I couldn't join the voice channel: ${it.message ?: "Discord refused."}", private = true) }
                 else -> reply
             }
             answer(e.hook, out, e.channel.id)
@@ -499,6 +559,7 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
         val id = e.componentId
         if (!id.startsWith("mb:")) return
         val guild = e.guild ?: return
+        refused(guild, e.user.id)?.let { e.reply(it).setEphemeral(true).queue(); return }
         val reply = runCatching { bot.botCommands.button(caller(guild, e.member, e.channel), id, e.messageId) }
             .getOrElse { Reply.Text("Something went wrong: ${it.message}", private = true) }
         when (reply) {
@@ -513,6 +574,9 @@ private class JdaListener(private val bot: DiscordBot) : ListenerAdapter() {
 
     override fun onCommandAutoCompleteInteraction(e: CommandAutoCompleteInteractionEvent) {
         if (e.name != "playlist") return
+        val guild = e.guild ?: return
+        // the playlist names are the owner's: only for those who may play one
+        if (guild.id !in allowed || bot.botCommands.check(caller(guild, e.member, e.channel), Act.PLAYLIST) != null) { e.replyChoiceStrings(emptyList()).queue(); return }
         bot.botScope.launch(Dispatchers.IO) { e.replyChoiceStrings(bot.botCommands.playlistNames(e.focusedOption.value)).queue() }
     }
 
