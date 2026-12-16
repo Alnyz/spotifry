@@ -5,6 +5,7 @@ import com.spotifry.music.data.isNewer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -59,6 +60,9 @@ class Updates(private val client: OkHttpClient, private val prefs: Prefs, privat
     private var after: List<String> = emptyList()
 
     fun checkDaily() { if (now() - lastChecked.value > DAY_MS) check() }
+
+    /** Stops a running check or download, when the app is built again after a restore. */
+    fun close() = scope.cancel()
 
     fun check() {
         if (checking.value) return

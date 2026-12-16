@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,12 +40,16 @@ private data class Tags(val stamp: String, val title: String?, val artist: Strin
 class MusicFolder(private val cache: File, private val prefs: Prefs, hideNonMusic: StateFlow<Boolean>) {
     val folder = MutableStateFlow(prefs.getString(MUSIC_FOLDER_KEY, null)?.let(::File) ?: defaultMusicDir())
     private val rows = MutableStateFlow<List<Pair<AudioRow, Song>>>(emptyList())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val songs: StateFlow<List<Song>> = combine(rows, hideNonMusic) { r, hide -> r.filter { !hide || !it.first.isNonMusic() }.map { it.second } }
-        .stateIn(CoroutineScope(SupervisorJob() + Dispatchers.Default), SharingStarted.Eagerly, emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
     /** True while a read is running, for the Settings line. */
     val reading = MutableStateFlow(false)
     private val lock = Mutex()
     private val known = HashMap<String, Tags>()
+
+    /** Stops watching the setting, when the app is built again after a restore. */
+    fun close() = scope.cancel()
 
     fun choose(dir: File) {
         prefs.edit().putString(MUSIC_FOLDER_KEY, dir.path).apply()
