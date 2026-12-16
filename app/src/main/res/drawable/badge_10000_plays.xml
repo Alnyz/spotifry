@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="96" android:viewportHeight="96">
+    <group android:translateX="0.0" android:translateY="2.2">
+        <path android:pathData="M62.16 13.32L82.18 33.34L82.18 61.66L62.16 81.68L33.84 81.68L13.82 61.66L13.82 33.34L33.84 13.32Z" android:fillColor="#000000" android:fillAlpha="0.45" android:strokeColor="#000000" android:strokeAlpha="0.45" android:strokeWidth="9" android:strokeLineJoin="round"/>
+    </group>
+        <path android:pathData="M62.16 13.32L82.18 33.34L82.18 61.66L62.16 81.68L33.84 81.68L13.82 61.66L13.82 33.34L33.84 13.32Z" android:strokeWidth="9" android:strokeLineJoin="round">
+            <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="20" android:startY="10" android:endX="76" android:endY="86">
+                <item android:offset="0" android:color="#FBEBC0"/>
+                <item android:offset="0.45" android:color="#D2AA55"/>
+                <item android:offset="0.7" android:color="#A27A2E"/>
+                <item android:offset="1" android:color="#E7C77A"/>
+            </gradient>
+            </aapt:attr>
+            <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="20" android:startY="10" android:endX="76" android:endY="86">
+                <item android:offset="0" android:color="#FBEBC0"/>
+                <item android:offset="0.45" android:color="#D2AA55"/>
+                <item android:offset="0.7" android:color="#A27A2E"/>
+                <item android:offset="1" android:color="#E7C77A"/>
+            </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M62.16 13.32L82.18 33.34L82.18 61.66L62.16 81.68L33.84 81.68L13.82 61.66L13.82 33.34L33.84 13.32Z" android:fillColor="#2F4C7A"/>
+        <path android:pathData="M23.1708984375 55.5V54.02294921875H26.5888671875V39.27685546875L22.79248046875 41.52294921875V39.7041015625L27.3701171875 36.9453125H31.21533203125V54.02294921875H34.6455078125V55.5ZM45.83935546875 54.42578125Q47.30419921875 54.42578125 47.847412109375 53.09521484375Q48.390625 51.7646484375 48.390625 46.40576171875Q48.390625 41.08349609375 47.847412109375 39.728515625Q47.30419921875 38.37353515625 45.83935546875 38.37353515625Q44.37451171875 38.37353515625 43.831298828125 39.7041015625Q43.2880859375 41.03466796875 43.2880859375 46.40576171875Q43.2880859375 51.7646484375 43.831298828125 53.09521484375Q44.37451171875 54.42578125 45.83935546875 54.42578125ZM45.83935546875 55.85400390625Q42.189453125 55.85400390625 40.24853515625 53.418701171875Q38.3076171875 50.9833984375 38.3076171875 46.40576171875Q38.3076171875 41.828125 40.24853515625 39.38671875Q42.189453125 36.9453125 45.83935546875 36.9453125Q49.47705078125 36.9453125 51.41796875 39.38671875Q53.35888671875 41.828125 53.35888671875 46.40576171875Q53.35888671875 50.9833984375 51.41796875 53.418701171875Q49.47705078125 55.85400390625 45.83935546875 55.85400390625ZM55.70263671875 55.5V54.02294921875H58.0341796875V38.751953125H55.70263671875V37.27490234375H65.07763671875V38.751953125H62.73388671875V45.40478515625L70.4609375 38.751953125H68.5078125V37.27490234375H75.30712890625V38.751953125H72.8779296875L66.3349609375 44.37939453125L75.23388671875 54.02294921875H77.0283203125V55.5H70.8515625L62.73388671875 46.64990234375V54.02294921875H65.07763671875V55.5Z" android:fillColor="#FBF3EA"/>
+        <path android:pathData="M24 36C26 29 30 24.5 35 22" android:strokeColor="#FFFFFF" android:strokeAlpha=".4" android:strokeWidth="2.6" android:strokeLineCap="round"/>
+</vector>
