@@ -50,6 +50,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -436,17 +440,62 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     val recapShown by c.settings.recapShownYear.collectAsStateWithLifecycle()
     val recapName by c.settings.name.collectAsStateWithLifecycle()
     var recapCard by remember { mutableStateOf(false) }
+    // until the card has opened or given up, badge shows wait: the card goes first
+    var recapPending by remember { mutableStateOf(true) }
+    var badgeShowing by remember { mutableStateOf<List<com.spotifry.music.data.BadgeId>?>(null) }
+    val badgeOn = androidx.compose.runtime.rememberUpdatedState(badgeShowing != null)
     val blocked = androidx.compose.runtime.rememberUpdatedState(covered || incoming != null || route != Routes.LISTEN)
     LaunchedEffect(Unit) {
-        // the date and "shown already" first, so the log is read only when it matters
-        if (!com.spotifry.music.data.spotifried.recapCardDue(today, c.settings.recapShownYear.value, hasStory = true)) return@LaunchedEffect
-        while (com.spotifry.music.ui.SplashTargets.active) kotlinx.coroutines.delay(100)
-        kotlinx.coroutines.delay(500)
-        if (blocked.value) return@LaunchedEffect
-        val story = com.spotifry.music.ui.spotifried.storyReady(c.db.listens().observeAll(), c.db.songYears().observeAll(), today.year, today)
-        if (!com.spotifry.music.data.spotifried.recapCardDue(today, c.settings.recapShownYear.value, story) || blocked.value) return@LaunchedEffect
-        recapCard = true
-        c.settings.setRecapShownYear(today.year)
+        try {
+            // the date and "shown already" first, so the log is read only when it matters
+            if (!com.spotifry.music.data.spotifried.recapCardDue(today, c.settings.recapShownYear.value, hasStory = true)) return@LaunchedEffect
+            while (com.spotifry.music.ui.SplashTargets.active) kotlinx.coroutines.delay(100)
+            kotlinx.coroutines.delay(500)
+            com.spotifry.music.ui.profile.openRecapWhenFree({ badgeOn.value }, { blocked.value }, {
+                val story = com.spotifry.music.ui.spotifried.storyReady(c.db.listens().observeAll(), c.db.songYears().observeAll(), today.year, today)
+                com.spotifry.music.data.spotifried.recapCardDue(today, c.settings.recapShownYear.value, story)
+            }) {
+                recapCard = true
+                c.settings.setRecapShownYear(today.year)
+            }
+        } finally { recapPending = false }
+    }
+
+    // badges earned since last time: "seen" is written first, so a show never replays, then each gets its show on any page
+    val badgeQueue = remember { androidx.compose.runtime.mutableStateListOf<List<com.spotifry.music.data.BadgeId>>() }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.flow.combine(c.db.listens().observeAll(), c.db.songs().observeSaved(), c.db.playlists().observePlaylists()) { rows, saved, lists ->
+            com.spotifry.music.data.badges(rows, saved.mapNotNull { it.savedAt }, lists.map { it.createdAt }).filter { it.earnedAt != null }.map { it.id }
+        }.flowOn(Dispatchers.Default).collectLatest { earned ->
+            kotlinx.coroutines.delay(2000) // a burst of log writes settles first
+            val stored = c.settings.badgesSeen.value
+            val news = com.spotifry.music.data.badgeNews(earned, stored)
+            val seen = news.seen.sorted().joinToString(",")
+            if (seen != stored) c.settings.setBadgesSeen(seen)
+            news.shows.forEach { badgeQueue += listOf(it) }
+            if (news.summary.isNotEmpty()) badgeQueue += news.summary
+        }
+    }
+    val resumed by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val badgeGate = androidx.compose.runtime.rememberUpdatedState(
+        resumed.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+            com.spotifry.music.ui.profile.badgeShowMayStart(false, covered, incoming != null, recapCard || recapPending, route),
+    )
+    var badgeCount by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        var n = 0
+        while (true) {
+            androidx.compose.runtime.snapshotFlow { badgeQueue.isNotEmpty() }.first { it }
+            while (com.spotifry.music.ui.SplashTargets.active || !badgeGate.value) kotlinx.coroutines.delay(200)
+            kotlinx.coroutines.delay(if (n == 0) 1000 else 150)
+            if (com.spotifry.music.ui.SplashTargets.active || !badgeGate.value || badgeQueue.isEmpty()) continue
+            n++
+            val total = n - 1 + badgeQueue.size
+            badgeCount = if (total > 1) "$n of $total" else null
+            badgeShowing = badgeQueue.removeAt(0)
+            androidx.compose.runtime.snapshotFlow { badgeShowing }.first { it == null }
+            if (badgeQueue.isEmpty()) n = 0
+        }
     }
     val recapYear = if (recapCard) null else com.spotifry.music.data.spotifried.recapButtonYear(today, recapShown)
     CompositionLocalProvider(LocalImageClient provides c.imageClient) {
@@ -717,6 +766,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                 val vm: com.spotifry.music.ui.firstlaunch.FirstLaunchViewModel = viewModel(key = "pick-artists-$pickArtists", factory = viewModelFactory { initializer { com.spotifry.music.ui.firstlaunch.FirstLaunchViewModel(c.source, c.settings, reopen = true, saved = createSavedStateHandle()) } })
                 com.spotifry.music.ui.firstlaunch.FirstLaunchScreen(vm, importVm, plCovers, onClose = { pickingOpen = false })
             }
+            // over everything, the player and sheets included
+            badgeShowing?.let { b -> androidx.compose.runtime.key(b) { com.spotifry.music.ui.profile.BadgeShow(b, { badgeShowing = null }, count = badgeCount) } }
         }
 
         menu?.let { target ->
