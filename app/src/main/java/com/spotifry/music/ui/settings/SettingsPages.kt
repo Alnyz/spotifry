@@ -154,7 +154,7 @@ fun LookSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
                         text, { editKey = it.trim() }, singleLine = true, label = { Text("fanart.tv key") },
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false),
                     )
-                    TextButton({ links.openUri("https://fanart.tv/get-an-api-key/") }) { Text("Get a free key") }
+                    TextButton({ runCatching { links.openUri("https://fanart.tv/get-an-api-key/") } }) { Text("Get a free key") }
                 }
             },
             confirmButton = { TextButton({ vm.setFanartKey(text); editKey = null }) { Text("Save") } },
