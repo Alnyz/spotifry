@@ -153,11 +153,13 @@ fun PlaylistDetailScreen(
     /** Saves the new cover (null is the default one) and offers Undo; the old picture is deleted once Undo is no longer possible. */
     suspend fun changeCover(square: Bitmap?) {
         val change = vm.setCover(id, square)
+        // an earlier cover's Undo is now this one's (see setCover), so its message goes
+        snackbar.currentSnackbarData?.dismiss()
         var undone = false
         try {
             undone = snackbar.showSnackbar(if (square == null) "Back to the default cover" else "Cover changed", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
         } finally {
-            withContext(NonCancellable) { if (undone) vm.undoCover(id, change) else vm.keepCover(change) }
+            withContext(NonCancellable) { if (undone) vm.undoCover(id, change) else vm.keepCover(id, change) }
         }
     }
     // a document picker, not the photo picker: that one doesn't list SVG files

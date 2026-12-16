@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -92,6 +93,15 @@ private fun parseRelease(o: JSONObject): Release? {
         }
     }
     return null
+}
+
+/**
+ * Only an APK attached to a Spotifry release on GitHub is downloaded. Read as a parsed address, so "../" or an
+ * encoded dot can't step out of the release folder.
+ */
+fun trustedApkUrl(url: String): Boolean {
+    val u = url.toHttpUrlOrNull() ?: return false
+    return u.isHttps && u.host == "github.com" && u.port == 443 && u.pathSegments.take(4) == listOf("Alnyz", "spotifry", "releases", "download")
 }
 
 /**
@@ -198,6 +208,7 @@ class Updates(
     private fun fetchApk(r: Release): File {
         val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
         val file = File(dir, "spotifry-${r.version}.apk")
+        check(trustedApkUrl(r.apkUrl)) { "not a Spotifry release: ${r.apkUrl}" }
         client.newCall(Request.Builder().url(r.apkUrl).header("User-Agent", "Spotifry/$currentVersion").build()).execute().use { resp ->
             check(resp.isSuccessful) { "download failed: ${resp.code}" }
             val body = resp.body!!
@@ -210,6 +221,8 @@ class Updates(
                     out.write(buf, 0, n); done += n
                     if (done - shown > 256 * 1024) { shown = done; _state.value = UpdateState.Downloading(r, done) }
                 }
+                // a cut-off or swapped download: thrown away, so a half file is never handed to the installer
+                if (r.sizeBytes > 0 && done != r.sizeBytes) { file.delete(); error("got $done bytes, GitHub said ${r.sizeBytes}") }
             }
         }
         return file
