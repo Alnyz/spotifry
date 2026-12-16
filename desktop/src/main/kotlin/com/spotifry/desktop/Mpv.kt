@@ -32,16 +32,18 @@ class Mpv(
     /** mpv's control address: a socket file on Linux, a named pipe on Windows. */
     private val endpoint = if (Platform.isWindows) "\\\\.\\pipe\\spotifry-mpv-${ProcessHandle.current().pid()}-${System.nanoTime()}" else socket.toString()
     private var pipe: AsynchronousFileChannel? = null
-    private var process: Process
+    private lateinit var process: Process
     /** mpv's own messages (warnings and errors only): read when it stops at start, so the reason can be shown; gone on close. */
     private val log = dir.resolve("mpv.log")
     private var retried = false
-    private val out: OutputStream
-    private val reader: java.io.BufferedReader
+    private lateinit var out: OutputStream
+    private lateinit var reader: java.io.BufferedReader
     /** Set by [close]: the socket then breaks on purpose, and the event reader ends without a word. */
     @Volatile private var closing = false
     /** Quit was sent: commands after it are dropped. */
     @Volatile private var quit = false
+    /** Closes mpv when the app quits; taken off again by [close], so a closed mpv isn't kept in memory until then. */
+    private val hook = Thread { close() }
 
     /** Windows has no /dev/stdout: mpv writes the raw sound into a pipe Spotifry opens instead. */
     private val windowsPipe = if (pcmPath == STDOUT && Platform.isWindows) com.spotifry.desktop.bot.WindowsPipe() else null
@@ -49,7 +51,15 @@ class Mpv(
     /** The raw sound when [pcmPath] is [STDOUT]: 48 kHz, 16-bit, stereo, little-endian. */
     val pcm: java.io.InputStream? get() = windowsPipe?.input ?: if (pcmPath == STDOUT) process.inputStream else null
 
-    init {
+    init { try { connect(binary, extraArgs) } catch (e: Throwable) {
+        // mpv started but never answered: it must not stay behind, nor its temp folder
+        if (this::process.isInitialized) runCatching { process.destroyForcibly().waitFor(2, java.util.concurrent.TimeUnit.SECONDS) }
+        runCatching { windowsPipe?.close() }
+        runCatching { Files.deleteIfExists(log); Files.deleteIfExists(socket); Files.deleteIfExists(dir) }
+        throw e
+    } }
+
+    private fun connect(binary: String, extraArgs: List<String>) {
         process = launch(binary, extraArgs)
         // the socket (or pipe) shows up a moment after mpv starts
         val until = System.currentTimeMillis() + 7_000
@@ -81,7 +91,7 @@ class Mpv(
             reader = Channels.newInputStream(channel).bufferedReader()
         }
         Thread(::listen, "mpv-events").apply { isDaemon = true }.start()
-        Runtime.getRuntime().addShutdownHook(Thread { close() })
+        Runtime.getRuntime().addShutdownHook(hook)
     }
 
     private fun launch(binary: String, extraArgs: List<String>): Process = try { ProcessBuilder(
@@ -131,6 +141,8 @@ class Mpv(
 
     override fun close() {
         closing = true
+        // the app is already quitting when this runs from the hook itself
+        runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
         runCatching { command("quit") }
         quit = true
         process.destroy()
