@@ -4,6 +4,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -107,6 +108,11 @@ class MonochromeSource(
             // asked too often (429): a short pause. Any other failure: the server is left alone for a few minutes
             downUntil = now() + if (e.message?.contains("429") == true) RATE_LIMITED_MS else DOWN_MS
             log("${song.id}: server left alone for ${(downUntil - now()) / 1000} s after $e")
+            return null
+        } catch (e: JSONException) {
+            // an error page or a new format: without the pause every song, look-ahead and upgrade check would ask again
+            downUntil = now() + DOWN_MS
+            log("${song.id}: server left alone for ${DOWN_MS / 1000} s after an unreadable answer: $e")
             return null
         }
     }
