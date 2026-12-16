@@ -45,8 +45,10 @@ fun clipText(ms: Long): String {
 class Trims(private val prefs: Prefs) {
     operator fun get(id: String): Trim? {
         val parts = prefs.getString(id, null)?.split(',') ?: return null
-        val start = parts[0].toLongOrNull() ?: return null
-        return Trim(start, parts.getOrNull(1)?.toLongOrNull()).takeUnless { it.isWhole }
+        val start = (parts[0].toLongOrNull() ?: return null).coerceAtLeast(0)
+        // a restored backup can hold any pair; an end not after the start plays to the natural end
+        val end = parts.getOrNull(1)?.toLongOrNull()?.takeIf { it > start }
+        return Trim(start, end).takeUnless { it.isWhole }
     }
 
     operator fun set(id: String, trim: Trim?) {

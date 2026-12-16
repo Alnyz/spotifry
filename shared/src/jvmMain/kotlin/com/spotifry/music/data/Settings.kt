@@ -41,15 +41,15 @@ class Settings(private val prefs: Prefs) {
     val smartTrim: StateFlow<Boolean> = _smartTrim
     fun setSmartTrim(on: Boolean) { _smartTrim.value = on; prefs.edit().putBoolean(SMART_TRIM, on).apply() }
 
-    private val _speed = MutableStateFlow(prefs.getFloat(SPEED, 1f))
+    private val _speed = MutableStateFlow(safeSpeed(prefs.getFloat(SPEED, 1f)))
     /** Playback speed, 0.5 to 2. Kept for every song until set back. */
     val speed: StateFlow<Float> = _speed
-    fun setSpeed(x: Float) { _speed.value = x; prefs.edit().putFloat(SPEED, x).apply() }
+    fun setSpeed(x: Float) { val v = safeSpeed(x); _speed.value = v; prefs.edit().putFloat(SPEED, v).apply() }
 
-    private val _pitch = MutableStateFlow(prefs.getInt(PITCH, 0))
+    private val _pitch = MutableStateFlow(prefs.getInt(PITCH, 0).coerceIn(-6, 6))
     /** Pitch in semitones, -6 to +6, separate from speed. */
     val pitch: StateFlow<Int> = _pitch
-    fun setPitch(steps: Int) { _pitch.value = steps; prefs.edit().putInt(PITCH, steps).apply() }
+    fun setPitch(steps: Int) { val v = steps.coerceIn(-6, 6); _pitch.value = v; prefs.edit().putInt(PITCH, v).apply() }
 
     private val _fadeSeconds = MutableStateFlow(prefs.getInt(FADE, 0))
     /** Seconds the end of a song fades out and the next fades in, when one runs into the next. 0 is off. */
@@ -472,6 +472,8 @@ class Settings(private val prefs: Prefs) {
         const val SKIP_SILENCE = "skip_silence"
         const val SMART_TRIM = "smart_trim"
         const val SPEED = "speed"
+        /** A restored backup can hold any number; the player refuses 0, below zero or NaN for good. */
+        fun safeSpeed(x: Float) = if (x.isFinite()) x.coerceIn(.25f, 4f) else 1f
         const val PITCH = "pitch"
         const val FADE = "fade_seconds"
         const val EQ_ON = "eq_on"
