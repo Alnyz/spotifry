@@ -51,6 +51,9 @@ import java.util.concurrent.TimeUnit
 /** Where the desktop app keeps its files: $XDG_DATA_HOME/spotifry, else ~/.local/share/spotifry; %APPDATA%\spotifry on Windows. */
 fun dataDir(): File = File(Platform.dataRoot(), "spotifry").also { it.mkdirs() }
 
+/** Where caches go: %LOCALAPPDATA%\spotifry on Windows, so gigabytes of songs don't travel with a roaming profile; elsewhere [dataDir]. */
+fun cacheDir(): File = if (!Platform.isWindows) dataDir() else File(System.getenv("LOCALAPPDATA") ?: "${System.getProperty("user.home")}/AppData/Local", "spotifry").also { it.mkdirs() }
+
 /** What the screens use. The real one is built by [productionServices]; tests build their own. */
 class Services(
     val scope: CoroutineScope, val source: MusicSource, val library: Library, val player: MusicPlayer, val setVolume: (Int) -> Unit,
@@ -130,7 +133,9 @@ fun productionServices(): Services {
     )
     // SPOTIFRY_MPV_ARGS="--ao=null" turns the sound off, for tests
     val args = System.getenv("SPOTIFRY_MPV_ARGS")?.split(' ')?.filter { it.isNotBlank() }.orEmpty()
-    val replay = ReplayStore(client, scope, File(dir, "replay")) { settings.cacheMb.value }
+    val replay = ReplayStore(client, scope, File(cacheDir(), "replay")) { settings.cacheMb.value }
+    // the cache used to live in the roaming profile on Windows; it is only a cache, so the old copy goes
+    if (Platform.isWindows && cacheDir() != dir) scope.launch { File(dir, "replay").deleteRecursively() }
     lateinit var better: BetterCopies
     val player = MpvPlayer(resolver, scope, File(dir, "last_queue.json"), args, localFile = library::localFile, recorder = library.recorder, trims = library.trims,
         smartTrims = library.smartTrims, smartTrimOn = { settings.smartTrim.value }, fadeSeconds = { settings.fadeSeconds.value }, transition = { settings.transition.value },
