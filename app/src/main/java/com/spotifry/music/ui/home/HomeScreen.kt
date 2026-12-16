@@ -549,25 +549,34 @@ private fun MixCard(art: @Composable (Modifier) -> Unit, title: String, line: St
     val scheme = MaterialTheme.colorScheme
     // a soft wash of the cover's own colour, spreading from behind the cover, like the tiles' glow
     val glow = (wash ?: scheme.primary).copy(alpha = if (isDark()) .34f else .26f)
-    Row(
+    // the cover is as tall as the card's text, so it keeps the same 10 dp gap all round and its corners follow the card's
+    androidx.compose.ui.layout.Layout(
+        {
+            art(Modifier)
+            Column(Modifier.fillMaxWidth().heightIn(min = 128.dp).padding(top = 4.dp, end = 2.dp)) {
+                Text("Mix", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp), color = scheme.onSurfaceVariant)
+                Text(title, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight(650)), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(line, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp), color = scheme.onSurfaceVariant)
+                // a two-line title would otherwise put Play right under the line; short titles still fit in 128 dp
+                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.weight(1f))
+                Row(
+                    Modifier.align(Alignment.End).height(48.dp).clip(CircleShape).background(scheme.primary).padding(start = 16.dp, end = 22.dp),
+                    Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Play, null, Modifier.size(22.dp), tint = scheme.onPrimary)
+                    Text("Play", style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = scheme.onPrimary)
+                }
+            }
+        },
         modifier.padding(horizontal = 20.dp).fillMaxWidth().cardGlass(RoundedCornerShape(24.dp))
             .drawBehind { drawRect(Brush.radialGradient(listOf(glow, Color.Transparent), Offset(size.height * .5f, size.height * .5f), size.width * .8f)) }
             .clickable(onClickLabel = "Play mix", onClick = onPlay).padding(10.dp),
-        Arrangement.spacedBy(12.dp),
-    ) {
-        art(Modifier.size(128.dp))
-        Column(Modifier.weight(1f).heightIn(min = 128.dp).padding(top = 4.dp, end = 2.dp)) {
-            Text("Mix", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp), color = scheme.onSurfaceVariant)
-            Text(title, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight(650)), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(line, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp), color = scheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
-            Row(
-                Modifier.align(Alignment.End).height(48.dp).clip(CircleShape).background(scheme.primary).padding(start = 16.dp, end = 22.dp),
-                Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Play, null, Modifier.size(22.dp), tint = scheme.onPrimary)
-                Text("Play", style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = scheme.onPrimary)
-            }
-        }
+    ) { (cover, text), c ->
+        val side = 128.dp.roundToPx(); val gap = 12.dp.roundToPx()
+        val words = text.measure(androidx.compose.ui.unit.Constraints(maxWidth = (c.maxWidth - side - gap).coerceAtLeast(0)))
+        val h = maxOf(side, words.height)
+        val art = cover.measure(androidx.compose.ui.unit.Constraints.fixed(side, h))
+        layout(c.maxWidth, h) { art.place(0, 0); words.place(side + gap, 0) }
     }
 }
