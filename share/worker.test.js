@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { validate, escapeHtml, newCode, page, quotaIp } from './worker.js';
+import worker, { validate, escapeHtml, newCode, page, quotaIp, cleanup, KEEP_MS } from './worker.js';
 
 const ID = 'abcdefghijk';
 const song = (i = 0, extra = {}) => ({ id: ID, title: 't' + i, artist: 'a' + i, ...extra });
@@ -11,6 +11,7 @@ function fakeDb() {
   const quota = new Map();
   return {
     lists,
+    quota,
     prepare(sql) {
       const verb = sql.trim().split(/\s+/)[0].toUpperCase();
       return {
@@ -26,14 +27,29 @@ function fakeDb() {
                 const r = [...lists.values()].find((x) => x.hash === a[0]);
                 return r ? { code: r.code } : null;
               }
-              if (verb === 'SELECT') return lists.get(a[0]) ?? null;
+              if (verb === 'SELECT') {
+                const r = lists.get(a[0]);
+                return r && r.expires > a[1] ? r : null;
+              }
               throw new Error('unhandled ' + sql);
             },
             async run() {
               if (verb === 'INSERT' && sql.includes('lists')) {
-                const [code, hash, body, created] = a;
+                const [code, hash, body, created, expires] = a;
                 if (lists.has(code) || [...lists.values()].some((x) => x.hash === hash)) throw new Error('UNIQUE');
-                lists.set(code, { code, hash, body, created });
+                lists.set(code, { code, hash, body, created, expires });
+                return {};
+              }
+              if (verb === 'UPDATE') {
+                lists.get(a[1]).expires = a[0];
+                return {};
+              }
+              if (verb === 'DELETE' && sql.includes('lists')) {
+                for (const [k, r] of lists) if (r.expires <= a[0]) lists.delete(k);
+                return {};
+              }
+              if (verb === 'DELETE') {
+                for (const k of quota.keys()) if (k < a[0]) quota.delete(k);
                 return {};
               }
               throw new Error('unhandled ' + sql);
@@ -50,7 +66,7 @@ const post = (e, body, ip = '1.1.1.1', raw) =>
   worker.fetch(
     new Request('https://x.dev/api/lists', {
       method: 'POST',
-      headers: { 'CF-Connecting-IP': ip },
+      headers: { 'CF-Connecting-IP': ip, 'content-type': 'application/json; charset=utf-8' },
       body: raw ?? JSON.stringify(body),
     }),
     e,
@@ -82,6 +98,49 @@ test('POST then GET round-trips name and songs', async () => {
   assert.equal(g.status, 200);
   assert.equal(g.headers.get('access-control-allow-origin'), '*');
   assert.deepEqual(await g.json(), list(3));
+  assert.equal(r.headers.get('access-control-allow-origin'), null);
+});
+
+test('POST without a json content type gets 415, and the preflight does not allow POST', async () => {
+  const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(list(1)) }), env());
+  assert.equal(r.status, 415);
+  const o = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'OPTIONS' }), env());
+  assert.equal(o.headers.get('access-control-allow-methods'), 'GET');
+});
+
+test('a list expires a year after its last share, and re-sharing renews it', async () => {
+  const e = env();
+  const { code } = await (await post(e, list(2))).json();
+  const row = e.DB.lists.get(code);
+  assert.ok(Math.abs(row.expires - (Date.now() + KEEP_MS)) < 5000);
+  row.expires = Date.now() - 1;
+  assert.equal((await get(e, '/api/lists/' + code)).status, 404);
+  assert.equal((await get(e, '/' + code)).status, 404);
+  assert.equal((await post(e, list(2))).status, 200);
+  assert.equal((await get(e, '/api/lists/' + code)).status, 200);
+});
+
+test('cleanup drops expired lists and quota rows of earlier days', async () => {
+  const e = env();
+  const { code: keep } = await (await post(e, list(1, 'keep'))).json();
+  const { code: old } = await (await post(e, list(1, 'old'))).json();
+  e.DB.lists.get(old).expires = Date.now() - 1;
+  e.DB.quota.set('2000-01-01:abc', 3);
+  e.DB.quota.set('2000-01-01:all', 3);
+  await cleanup(e);
+  assert.deepEqual([...e.DB.lists.keys()], [keep]);
+  assert.ok(![...e.DB.quota.keys()].some((k) => k.startsWith('2000-')));
+  assert.ok(e.DB.quota.size > 0); // today's rows stay
+});
+
+test('html pages send a CSP and nosniff', async () => {
+  const e = env();
+  const { code } = await (await post(e, list(1))).json();
+  for (const p of ['/' + code, '/abcdefg']) {
+    const r = await get(e, p);
+    assert.match(r.headers.get('content-security-policy'), /default-src 'none'/);
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  }
 });
 
 test('POST the same list twice gives the same code and 200 the second time', async () => {
@@ -101,8 +160,8 @@ test('the 51st new list from one IP gets 429, re-posting an existing one does no
   assert.equal((await post(e, list(1, 'new'), '2.2.2.2')).status, 201);
 });
 
-test('body over 512 KB gets 413', async () => {
-  const r = await post(env(), null, '1.1.1.1', 'x'.repeat(512 * 1024 + 1));
+test('body over 128 KB gets 413', async () => {
+  const r = await post(env(), null, '1.1.1.1', 'x'.repeat(128 * 1024 + 1));
   assert.equal(r.status, 413);
 });
 
@@ -169,16 +228,16 @@ test('quota key does not contain the plain ip hash (salted)', async () => {
   assert.ok(ka && kb && ka !== kb);
 });
 
-test('chunked upload over 512 KB gets 413 without content-length', async () => {
-  const chunk = new TextEncoder().encode('x'.repeat(100 * 1024));
+test('chunked upload over 128 KB gets 413 without content-length', async () => {
+  const chunk = new TextEncoder().encode('x'.repeat(50 * 1024));
   let sent = 0;
-  const body = new ReadableStream({ pull(c) { if (sent++ < 10) c.enqueue(chunk); else c.close(); } });
-  const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', body, duplex: 'half' }), env());
+  const body = new ReadableStream({ pull(c) { if (sent++ < 3) c.enqueue(chunk); else c.close(); } });
+  const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', headers: { 'content-type': 'application/json' }, body, duplex: 'half' }), env());
   assert.equal(r.status, 413);
 });
 
-test('declared content-length over 512 KB gets 413', async () => {
-  const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', headers: { 'content-length': String(512 * 1024 + 1) }, body: '{}' }), env());
+test('declared content-length over 128 KB gets 413', async () => {
+  const r = await worker.fetch(new Request('https://x.dev/api/lists', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(128 * 1024 + 1) }, body: '{}' }), env());
   assert.equal(r.status, 413);
 });
 

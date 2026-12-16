@@ -1,6 +1,7 @@
-const MAX_BODY = 512 * 1024;
+const MAX_BODY = 128 * 1024;
 const DAILY_LIMIT = 50;
 const GLOBAL_DAILY_LIMIT = 5000;
+export const KEEP_MS = 365 * 24 * 60 * 60 * 1000; // a shared list lives one year from its last share
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const CORS = { 'access-control-allow-origin': '*' };
 
@@ -77,8 +78,12 @@ export function page(list, code, base, android = false) {
 <ul>${rows}</ul></main></body></html>`;
 }
 
+const NOSNIFF = { 'x-content-type-options': 'nosniff' };
+const CSP = "default-src 'none'; img-src https://i.ytimg.com; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+// no CORS by default: only reading a list is open to web pages
 const json = (obj, status = 200, extra = {}) =>
-  new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', ...CORS, ...extra } });
+  new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', ...NOSNIFF, ...extra } });
 
 // reads the body as a stream and gives up once it passes MAX_BODY
 async function readCapped(request) {
@@ -99,6 +104,8 @@ async function readCapped(request) {
 
 async function create(request, env) {
   if (!env.IP_SALT) return json({ error: 'server not configured' }, 500);
+  // a json content type makes browsers preflight, and the preflight does not allow POST
+  if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return json({ error: 'json only' }, 415);
   const text = await readCapped(request);
   if (text === null) return json({ error: 'too large' }, 413);
   let parsed;
@@ -112,7 +119,10 @@ async function create(request, env) {
 
   const hash = await sha256(JSON.stringify(v));
   const existing = await env.DB.prepare('SELECT code FROM lists WHERE hash = ?').bind(hash).first();
-  if (existing) return json({ code: existing.code }, 200);
+  if (existing) {
+    await env.DB.prepare('UPDATE lists SET expires = ? WHERE code = ?').bind(Date.now() + KEEP_MS, existing.code).run();
+    return json({ code: existing.code }, 200);
+  }
 
   const day = new Date().toISOString().slice(0, 10);
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
@@ -125,7 +135,7 @@ async function create(request, env) {
   for (let i = 0; i < 5; i++) {
     const code = newCode();
     try {
-      await env.DB.prepare('INSERT INTO lists (code, hash, body, created) VALUES (?, ?, ?, ?)').bind(code, hash, JSON.stringify(v), Date.now()).run();
+      await env.DB.prepare('INSERT INTO lists (code, hash, body, created, expires) VALUES (?, ?, ?, ?, ?)').bind(code, hash, JSON.stringify(v), Date.now(), Date.now() + KEEP_MS).run();
       return json({ code }, 201);
     } catch {
       // code taken, or the same content landed a moment ago
@@ -137,11 +147,17 @@ async function create(request, env) {
 }
 
 const loadList = async (env, code) => {
-  const r = await env.DB.prepare('SELECT body FROM lists WHERE code = ?').bind(code).first();
+  const r = await env.DB.prepare('SELECT body FROM lists WHERE code = ? AND expires > ?').bind(code, Date.now()).first();
   return r ? JSON.parse(r.body) : null;
 };
 
-const html = (s, status = 200) => new Response(s, { status, headers: { 'content-type': 'text/html; charset=utf-8' } });
+const html = (s, status = 200) => new Response(s, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP, ...NOSNIFF } });
+
+// daily cron: drop expired lists and the quota rows of earlier days (keys start with the day)
+export async function cleanup(env, now = Date.now()) {
+  await env.DB.prepare('DELETE FROM lists WHERE expires <= ?').bind(now).run();
+  await env.DB.prepare('DELETE FROM quota WHERE key < ?').bind(new Date(now).toISOString().slice(0, 10)).run();
+}
 
 export default {
   async fetch(request, env) {
@@ -149,14 +165,14 @@ export default {
     const path = url.pathname;
 
     if (path.startsWith('/api/') && request.method === 'OPTIONS')
-      return new Response(null, { status: 204, headers: { ...CORS, 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type' } });
+      return new Response(null, { status: 204, headers: { ...CORS, 'access-control-allow-methods': 'GET', 'access-control-allow-headers': 'content-type' } });
 
     if (path === '/api/lists' && request.method === 'POST') return create(request, env);
 
     let m = path.match(/^\/api\/lists\/([0-9a-zA-Z]{7})$/);
     if (m && request.method === 'GET') {
       const list = await loadList(env, m[1]);
-      return list ? json(list) : json({ error: 'not found' }, 404);
+      return list ? json(list, 200, CORS) : json({ error: 'not found' }, 404, CORS);
     }
 
     if (path === '/.well-known/assetlinks.json')
@@ -176,5 +192,9 @@ export default {
     }
 
     return new Response('not found', { status: 404 });
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(cleanup(env));
   },
 };

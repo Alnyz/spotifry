@@ -2,8 +2,10 @@ CREATE TABLE IF NOT EXISTS lists (
   code TEXT PRIMARY KEY,
   hash TEXT UNIQUE,
   body TEXT NOT NULL,
-  created INTEGER NOT NULL
+  created INTEGER NOT NULL,
+  expires INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS lists_expires ON lists (expires);
 CREATE TABLE IF NOT EXISTS quota (
   key TEXT PRIMARY KEY,
   n INTEGER NOT NULL
