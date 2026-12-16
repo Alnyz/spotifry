@@ -85,6 +85,7 @@ import com.spotifry.music.ui.components.GlassOnPhoto
 import com.spotifry.music.ui.components.glassOnPage
 import com.spotifry.music.ui.components.glass
 import com.spotifry.music.ui.components.drawCoverBackdrop
+import com.spotifry.music.ui.components.hueShift
 import com.spotifry.music.ui.components.pale
 import com.spotifry.music.ui.components.GlassLook
 import com.spotifry.music.ui.components.Cover
@@ -699,9 +700,3 @@ private fun InfoPill(icon: androidx.compose.ui.graphics.vector.ImageVector, text
     }
 }
 
-/** [c] with its hue turned by [deg]: the cover gives one colour, the lyrics page makes its neighbours. */
-private fun hueShift(c: Color, deg: Float): Color {
-    val hsv = FloatArray(3); android.graphics.Color.colorToHSV(c.toArgb(), hsv)
-    hsv[0] = (hsv[0] + deg + 360f) % 360f
-    return Color(android.graphics.Color.HSVToColor(hsv))
-}

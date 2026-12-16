@@ -215,7 +215,17 @@ class MainActivity : ComponentActivity() {
                 com.spotifry.music.ui.theme.accentFor(com.spotifry.music.ui.theme.AccentChoice.of(accent), accentColor, context)
             }
             val black by container.settings.pureBlack.collectAsStateWithLifecycle()
-            MusicTheme(theme, colors, black) { AppShell(container, shared.value, splash) { shared.value = null } }
+            // the playing song's cover as an accent: for the "Cover" choice, and for its preview in the picker
+            val song = container.player.state.collectAsStateWithLifecycle().value.current
+            val fromCover by androidx.compose.runtime.produceState<com.spotifry.music.ui.theme.Accent?>(null, song?.id) {
+                value = song?.let { com.spotifry.music.ui.components.coverAccent(container.imageClient, it.thumbnailUrl, it.localThumbPath, context.contentResolver) }
+            }
+            val wanted = if (accent == com.spotifry.music.ui.theme.AccentChoice.COVER.name) fromCover ?: colors else colors
+            val dark by androidx.compose.animation.animateColorAsState(wanted.dark, androidx.compose.animation.core.tween(500), label = "accent dark")
+            val light by androidx.compose.animation.animateColorAsState(wanted.light, androidx.compose.animation.core.tween(500), label = "accent light")
+            androidx.compose.runtime.CompositionLocalProvider(com.spotifry.music.ui.theme.LocalCoverAccent provides fromCover) {
+                MusicTheme(theme, com.spotifry.music.ui.theme.Accent(dark, light), black) { AppShell(container, shared.value, splash) { shared.value = null } }
+            }
         }
     }
 
@@ -237,7 +247,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
     // pages with a photo or cover across the top run under the status bar
     val artistPage = route == Routes.PLAYLIST || route == Routes.PAGE || route == Routes.PROFILE
 
-    val home: HomeViewModel = viewModel(factory = viewModelFactory { initializer { HomeViewModel(c.source, c.db.history(), c.db.songs(), c.player, c.recentSearches, c.db.plays().observeMostPlayed(5), c.localMusic.songs, c::warm, c.db.listens().observeAll(), c.forYou) } })
+    val home: HomeViewModel = viewModel(factory = viewModelFactory { initializer { HomeViewModel(c.source, c.db.history(), c.db.songs(), c.player, c.recentSearches, c.db.plays().observeMostPlayed(10), c.localMusic.songs, c::warm, c.db.listens().observeAll(), c.forYou) } })
     val savedVm: SavedViewModel = viewModel(factory = viewModelFactory { initializer { SavedViewModel(c.db.songs(), c.downloads, c.player, c.localMusic, c.db.history(), c.restoreQueue) } })
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val backupActions = com.spotifry.music.ui.settings.rememberBackupActions(viewModel(factory = viewModelFactory { initializer {

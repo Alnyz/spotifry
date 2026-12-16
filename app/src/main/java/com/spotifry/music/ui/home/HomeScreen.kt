@@ -1,5 +1,18 @@
 package com.spotifry.music.ui.home
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.lerp
+import com.spotifry.music.ui.components.blurOf
+import com.spotifry.music.ui.components.drawCoverBackdrop
+import com.spotifry.music.ui.components.hueShift
+import com.spotifry.music.ui.components.veilColors
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -59,7 +72,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -70,10 +82,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import com.spotifry.music.ui.components.GlassOnPhoto
-import com.spotifry.music.ui.components.CoverBackdrop
 import com.spotifry.music.ui.components.LocalImageClient
 import com.spotifry.music.ui.components.coverBitmap
-import com.spotifry.music.ui.components.fadeOutBottom
 import com.spotifry.music.ui.components.glass
 import com.spotifry.music.ui.components.glassOnPage
 import com.spotifry.music.ui.components.tintOf
@@ -190,7 +200,14 @@ fun HomeContent(
         value = heroSong?.let { withContext(Dispatchers.IO) { coverBitmap(client, it.thumbnailUrl, it.localThumbPath, files) }?.asImageBitmap() }
     }
     val cover = remember(art) { art?.let { tintOf(it.asAndroidBitmap()) } }
+    val mixSong = recent.firstOrNull()
+    val mixArt by produceState<ImageBitmap?>(null, mixSong?.id, client) {
+        value = mixSong?.let { withContext(Dispatchers.IO) { coverBitmap(client, it.thumbnailUrl, it.thumbPath, files) }?.asImageBitmap() }
+    }
+    val mixWash = remember(mixArt) { mixArt?.let { tintOf(it.asAndroidBitmap()) } }
+    val blur by produceState<ImageBitmap?>(null, art) { value = art?.let { withContext(Dispatchers.Default) { blurOf(it.asAndroidBitmap()).asImageBitmap() } } }
     val page = rememberLazyListState()
+    val strip = remember { HazeState() }
     // shapes were up and the real shelves are replacing them: the rows fade in once, then nothing animates
     val shapes = loading || artists.loading || !mostRead
     var hadShapes by remember { mutableStateOf(false) }
@@ -198,7 +215,8 @@ fun HomeContent(
     LaunchedEffect(shapes) { if (shapes) hadShapes = true else { delay(FADE_MS + 100L); settled = true } }
     val fade = hadShapes && !settled
     Box(modifier.fillMaxSize()) {
-    TopTint(art, cover, heroSong != null, page)
+    Box(Modifier.fillMaxSize().hazeSource(strip)) {
+    HomeBackdrop(blur, cover, heroSong != null)
     LazyColumn(Modifier.fillMaxSize(), state = page, contentPadding = PaddingValues(bottom = bottomInset + 20.dp)) {
         item { TopRow(photo, onOpenProfile, recapYear, onRecap, onOpenSettings) }
         item { Greeting(if (loading || heroSong != null) "Pick up where you left off" else "Let's find your first song", Modifier.splashTarget("greeting")) }
@@ -248,7 +266,7 @@ fun HomeContent(
             item {
                 val s = recent[0]
                 // one song queued alone: when it ends, the player adds similar songs, so this plays as a mix
-                MixCard({ CoverArt(s.id, s.thumbnailUrl, s.thumbPath, it, RoundedCornerShape(16.dp)) }, "Mix from ${s.title}", "Plays it, then similar songs", Modifier.fadeIn(fade)) {
+                MixCard({ CoverArt(s.id, s.thumbnailUrl, s.thumbPath, it, RoundedCornerShape(16.dp)) }, "Mix from ${s.title}", "Plays it, then similar songs", Modifier.fadeIn(fade), mixWash) {
                     onPlay(listOf(songs[0]), 0, "Mix from ${songs[0].title}")
                 }
             }
@@ -301,6 +319,8 @@ fun HomeContent(
         }
     }
     }
+    StatusBlur(strip, page)
+    }
 }
 
 private val FOR_YOU_HEAD: @Composable () -> Unit = { SectionHead("New songs close to what you play", "For you") }
@@ -344,24 +364,58 @@ private fun TopRow(photo: ImageBitmap?, onOpenProfile: () -> Unit, recapYear: In
     }
 }
 
-/** The last played cover blurred over the top of the page, fading to clear; with no song, a soft glow of the accent. It scrolls away with the page. */
-/** How far the list has scrolled: the heights of the items above the first visible one plus its own offset; far off-screen if one was never seen (a jump). */
-internal fun tintOffset(first: Int, offset: Int, sizes: Map<Int, Int>): Int =
-    (0 until first).sumOf { sizes[it] ?: return 4000 } + offset
-
+/**
+ * Home's still background, as on the lyrics page but not moving: the hero song's cover blurred to fill the screen under a veil
+ * of its colour, three soft patches of its neighbouring hues, and the plain background rising from the bottom so the lower
+ * shelves read easily and the bars down there meet it without an edge. A new song fades in over half a second.
+ * With no song yet, a soft glow of the accent.
+ */
 @Composable
-private fun TopTint(art: ImageBitmap?, cover: Color?, hasSong: Boolean, page: androidx.compose.foundation.lazy.LazyListState) {
-    val strength = if (isDark()) .62f else .42f
-    val accent = MaterialTheme.colorScheme.primary
-    val sizes = remember { mutableMapOf<Int, Int>() }
-    Box(
-        Modifier.fillMaxWidth().height(470.dp)
-            .graphicsLayer { translationY = -tintOffset(page.firstVisibleItemIndex, page.firstVisibleItemScrollOffset, sizes.also { m -> page.layoutInfo.visibleItemsInfo.forEach { m[it.index] = it.size } }).toFloat(); this.alpha = if (hasSong) strength else strength * .55f }
-            .fadeOutBottom(.25f),
-    ) {
-        if (hasSong) CoverBackdrop(art, cover, Modifier.fillMaxSize())
-        else Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(accent, Color.Transparent), Offset(size.width * .3f, size.height * .2f), size.width * .7f)) })
+private fun HomeBackdrop(blur: ImageBitmap?, cover: Color?, hasSong: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val ground = scheme.background
+    if (!hasSong) {
+        val accent = scheme.primary.copy(alpha = if (isDark()) .34f else .23f)
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(accent, Color.Transparent), Offset(size.width * .3f, size.height * .1f), size.width * .8f)) })
+        return
     }
+    val dark = isDark()
+    val c by animateColorAsState(cover ?: Color(0xFF2A2E35), tween(500), label = "home colour")
+    val (top, bottom) = veilColors(c)
+    val blobs = remember(top, dark) { listOf(hueShift(top, -40f), hueShift(top, 40f), lerp(top, if (dark) Color.Black else Color.White, .55f)) }
+    Crossfade(blur, Modifier.fillMaxSize(), tween(500), label = "home cover") { b -> Box(Modifier.fillMaxSize().drawBehind { drawCoverBackdrop(b, top, bottom) }) }
+    Box(Modifier.fillMaxSize().drawBehind {
+        // where the lyrics page's patches start their drift, held still
+        blobs.forEachIndexed { i, col ->
+            val ph = i * 2.1f
+            val at = Offset(size.width * (.5f + .4f * kotlin.math.cos(ph)), size.height * (.5f + .4f * kotlin.math.sin(ph * .8f + i)))
+            drawRect(Brush.radialGradient(listOf(col.copy(alpha = .6f), Color.Transparent), at, size.maxDimension * .6f))
+        }
+        drawRect(Brush.verticalGradient(.4f to Color.Transparent, 1f to ground))
+    })
+}
+
+/**
+ * Once the page scrolls, a light blur behind the status bar, so rows passing under the clock and icons go soft
+ * instead of fighting them. Nothing at the top of the page, where the backdrop reaches the edge as it is.
+ */
+@Composable
+private fun StatusBlur(strip: HazeState, page: androidx.compose.foundation.lazy.LazyListState) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val statusPx = WindowInsets.statusBars.getTop(density).toFloat()
+    val reach = statusPx + with(density) { 16.dp.toPx() }
+    val k by remember(reach) { derivedStateOf { if (page.firstVisibleItemIndex > 0) 1f else (page.firstVisibleItemScrollOffset / reach).coerceIn(0f, 1f) } }
+    if (k == 0f || statusPx == 0f) return
+    val ground = MaterialTheme.colorScheme.background
+    Box(
+        Modifier.fillMaxWidth().height(with(density) { reach.toDp() }).hazeEffect(strip) {
+            backgroundColor = ground
+            blurRadius = 10.dp
+            tints = listOf(HazeTint(ground.copy(alpha = .28f)))
+            mask = Brush.verticalGradient(0f to Color.Black, statusPx / reach to Color.Black, 1f to Color.Transparent)
+            alpha = k
+        },
+    )
 }
 
 /** The greeting's first line; the splash writes it in this same style so the two meet exactly. */
@@ -479,10 +533,13 @@ private fun RecentCard(
 }
 
 @Composable
-private fun MixCard(art: @Composable (Modifier) -> Unit, title: String, line: String, modifier: Modifier, onPlay: () -> Unit) {
+private fun MixCard(art: @Composable (Modifier) -> Unit, title: String, line: String, modifier: Modifier, wash: Color?, onPlay: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    // a soft wash of the cover's own colour, spreading from behind the cover, like the tiles' glow
+    val glow = (wash ?: scheme.primary).copy(alpha = if (isDark()) .34f else .26f)
     Row(
         modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(scheme.surface)
+            .drawBehind { drawRect(Brush.radialGradient(listOf(glow, Color.Transparent), Offset(size.height * .5f, size.height * .5f), size.width * .8f)) }
             .clickable(onClickLabel = "Play mix", onClick = onPlay).padding(10.dp),
         Arrangement.spacedBy(12.dp),
     ) {

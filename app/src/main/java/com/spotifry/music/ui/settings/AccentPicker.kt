@@ -66,17 +66,19 @@ fun AccentPicker(choice: String, color: Int, onDone: (String, Int) -> Unit, onDi
     val context = LocalContext.current
     val dark = isDark()
     var picked by remember { mutableStateOf(AccentChoice.of(choice)) }
-    val start = remember { hsv(if (picked == AccentChoice.CUSTOM) Color(color) else accentFor(picked, color, context).dark) }
+    val fromCover = com.spotifry.music.ui.theme.LocalCoverAccent.current
+    val shown = { c: AccentChoice -> if (c == AccentChoice.COVER) fromCover ?: accentFor(c, color, context) else accentFor(c, color, context) }
+    val start = remember { hsv(if (picked == AccentChoice.CUSTOM) Color(color) else shown(picked).dark) }
     var h by remember { mutableFloatStateOf(start.first) }
     var s by remember { mutableFloatStateOf(start.second) }
     var v by remember { mutableFloatStateOf(start.third) }
     val raw = Color.hsv(h, s, v)
-    val accent = if (picked == AccentChoice.CUSTOM) readableAccent(raw) else accentFor(picked, color, context)
+    val accent = if (picked == AccentChoice.CUSTOM) readableAccent(raw) else shown(picked)
     val shade = accent.forTheme(dark)
     val custom = { picked = AccentChoice.CUSTOM }
     val pick = { c: AccentChoice ->
         picked = c
-        hsv(accentFor(c, color, context).dark).let { (a, b, d) -> h = a; s = b; v = d }
+        hsv(shown(c).dark).let { (a, b, d) -> h = a; s = b; v = d }
     }
     val scheme = MaterialTheme.colorScheme
 
@@ -124,8 +126,8 @@ fun AccentPicker(choice: String, color: Int, onDone: (String, Int) -> Unit, onDi
                         }
                     },
             ) { Knob(hueColor, maxWidth.value * h / 360f, maxHeight.value / 2) }
-            Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {
-                listOfNotNull(AccentChoice.PHONE.takeIf { android.os.Build.VERSION.SDK_INT >= 31 }, AccentChoice.EMBER, AccentChoice.BLUE, AccentChoice.GOLDEN, AccentChoice.CHILI).forEach { c ->
+            Row(Modifier.padding(top = 16.dp).fillMaxWidth(), Arrangement.SpaceBetween) {
+                listOfNotNull(AccentChoice.PHONE.takeIf { android.os.Build.VERSION.SDK_INT >= 31 }, AccentChoice.COVER, AccentChoice.EMBER, AccentChoice.BLUE, AccentChoice.GOLDEN, AccentChoice.CHILI).forEach { c ->
                     val on = picked == c
                     Column(
                         Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.RadioButton, onClickLabel = c.label) { pick(c) }.padding(4.dp),
@@ -135,6 +137,7 @@ fun AccentPicker(choice: String, color: Int, onDone: (String, Int) -> Unit, onDi
                         Box(
                             (if (on) Modifier.border(2.dp, scheme.onSurface, CircleShape).padding(4.dp) else Modifier.padding(4.dp)).then(
                                 if (c == AccentChoice.PHONE) dot.background(Brush.sweepGradient(listOf(Color(0xFFE8B4A0), Color(0xFF9FB7D6), Color(0xFFB9D39F), Color(0xFFE8B4A0))))
+                                else if (c == AccentChoice.COVER) dot.background(Brush.linearGradient(listOf(shown(c).dark, Color(0xFF2A2E35))))
                                 else dot.background(c.accent!!.dark),
                             ),
                         )
@@ -143,7 +146,9 @@ fun AccentPicker(choice: String, color: Int, onDone: (String, Int) -> Unit, onDi
                 }
             }
             val note = when {
-                picked != AccentChoice.CUSTOM -> if (picked == AccentChoice.PHONE) "Taken from your wallpaper." else "A ready colour, checked for both themes."
+                picked == AccentChoice.PHONE -> "Taken from your wallpaper."
+                picked == AccentChoice.COVER -> "Follows the cover of the song playing. Grey covers keep orange."
+                picked != AccentChoice.CUSTOM -> "A ready colour, checked for both themes."
                 accent.dark != raw && accent.light != raw -> "Adjusted to stay readable on the dark and light themes."
                 accent.dark != raw -> "Adjusted to stay readable on the dark theme (made lighter)."
                 accent.light != raw -> "Adjusted to stay readable on the light theme (made deeper)."

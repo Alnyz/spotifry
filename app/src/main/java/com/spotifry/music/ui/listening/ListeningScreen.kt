@@ -433,7 +433,9 @@ private fun DaysGrid(stats: ListeningStats) {
 fun ListeningRow(vm: ListeningRowViewModel, playing: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     LifecycleResumeEffect(vm) { vm.refresh(); onPauseOrDispose {} }
     val any by vm.any.collectAsStateWithLifecycle()
-    if (!any) return
+    val read by vm.anyRead.collectAsStateWithLifecycle()
+    // until the listens are read, hold the tile's place so Radio doesn't fill the row and then jump to half
+    if (!any) { if (!read) com.spotifry.music.ui.components.LoadingBox(modifier, androidx.compose.foundation.shape.RoundedCornerShape(22.dp)); return }
     val week by vm.week.collectAsStateWithLifecycle()
     val minutes = week.minutes
     HomeTile(

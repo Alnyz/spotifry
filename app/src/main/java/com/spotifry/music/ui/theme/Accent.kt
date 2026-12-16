@@ -19,6 +19,8 @@ enum class AccentChoice(val label: String, val accent: Accent?) {
     GOLDEN("Golden", Accent(Color(0xFFF5B03D), Color(0xFF9A5800))),
     CHILI("Chili red", Accent(Color(0xFFFF6A55), Color(0xFFC42B1C))),
     PHONE("Phone", null),
+    /** The playing song's cover colour; see [coverAccent]. */
+    COVER("Cover", null),
     CUSTOM("Custom", null);
 
     companion object {
@@ -30,6 +32,8 @@ enum class AccentChoice(val label: String, val accent: Accent?) {
 fun accentFor(choice: AccentChoice, custom: Int, context: Context): Accent = when (choice) {
     AccentChoice.PHONE -> if (Build.VERSION.SDK_INT < 31) AccentChoice.EMBER.accent!! else Accent(dynamicDarkColorScheme(context).primary, dynamicLightColorScheme(context).primary)
     AccentChoice.CUSTOM -> readableAccent(Color(custom))
+    // the cover's colour is only known while composing (MainActivity); places drawn without a song, like the widget, keep orange
+    AccentChoice.COVER -> AccentChoice.EMBER.accent!!
     else -> choice.accent!!
 }
 

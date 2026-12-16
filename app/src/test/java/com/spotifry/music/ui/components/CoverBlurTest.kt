@@ -23,4 +23,12 @@ class CoverBlurTest {
         assertTrue(row.zipWithNext().all { (a, b) -> b - a in 0..60 })
         assertTrue(row.first() < 20 && row.last() > 235)
     }
+
+    @Test fun aCoverGivesAnAccentOfItsHueAndAGreyOneNone() {
+        fun plain(c: Int) = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(c) }
+        assertEquals(null, accentOf(plain(Color.rgb(120, 120, 124))))
+        val a = accentOf(plain(Color.rgb(40, 60, 140)))!!
+        assertEquals(230f, com.spotifry.music.ui.theme.hsv(a.dark).first, 6f)
+        assertTrue(com.spotifry.music.ui.theme.contrast(a.light, androidx.compose.ui.graphics.Color.White) >= 4.5f)
+    }
 }

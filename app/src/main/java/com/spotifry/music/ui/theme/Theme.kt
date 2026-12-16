@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
@@ -16,7 +17,11 @@ import com.spotifry.music.data.ThemeMode
 
 private val LocalDark = staticCompositionLocalOf { false }
 /** The accent picked in Settings, both shades: for places that need the dark-theme one in light mode too. */
-val LocalAccent = staticCompositionLocalOf { AccentChoice.EMBER.accent!! }
+// not static: with the "Cover" accent it changes with each song, and only the places that read it should redraw
+val LocalAccent = compositionLocalOf { AccentChoice.EMBER.accent!! }
+
+/** The accent the playing song's cover gives, whatever accent is picked; null with no song or a grey cover. */
+val LocalCoverAccent = compositionLocalOf<Accent?> { null }
 
 /** Dark or light as the app shows it: the phone's setting, unless Settings picks one. Use this, not isSystemInDarkTheme. */
 @Composable

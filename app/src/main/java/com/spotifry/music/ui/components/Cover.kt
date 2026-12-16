@@ -215,6 +215,20 @@ suspend fun coverTint(client: OkHttpClient?, url: String?, localPath: String?, f
     return withContext(Dispatchers.Default) { tintOf(img.asAndroidBitmap()) }
 }
 
+/** The accent a cover gives, for the "Cover" accent choice: its colour made bright and readable; null for a grey cover or none. */
+suspend fun coverAccent(client: OkHttpClient?, url: String?, localPath: String?, files: ContentResolver? = null): com.spotifry.music.ui.theme.Accent? {
+    val img = load(client, url, localPath, large = false, files = files) ?: return null
+    return withContext(Dispatchers.Default) { accentOf(img.asAndroidBitmap()) }
+}
+
+/** [cover]'s average hue, strong and bright, then checked for both themes; null when the cover is near grey. */
+internal fun accentOf(cover: android.graphics.Bitmap): com.spotifry.music.ui.theme.Accent? {
+    val one = android.graphics.Bitmap.createScaledBitmap(cover, 1, 1, true)
+    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(one.getPixel(0, 0), it) }
+    if (hsv[1] < .12f) return null
+    return com.spotifry.music.ui.theme.readableAccent(Color.hsv(hsv[0], (hsv[1] * 1.4f).coerceIn(.5f, .85f), .95f))
+}
+
 /** The [coverTint] colour of a cover already loaded. */
 fun tintOf(cover: android.graphics.Bitmap): Color {
     val one = android.graphics.Bitmap.createScaledBitmap(cover, 1, 1, true)

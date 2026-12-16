@@ -34,6 +34,13 @@ internal fun pale(c: Color, keep: Float, value: Float): Color {
     return Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], hsv[1] * keep, value)))
 }
 
+/** [c] with its hue turned by [deg]: the cover gives one colour, the lyrics page and Home make its neighbours. */
+internal fun hueShift(c: Color, deg: Float): Color {
+    val hsv = FloatArray(3); android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+    hsv[0] = (hsv[0] + deg + 360f) % 360f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
 /** The veil over a blurred cover, top and bottom, from the cover's colour: deep on a dark page, pale on a light one, near-black in pure black. */
 @Composable
 internal fun veilColors(cover: Color): Pair<Color, Color> = when {
