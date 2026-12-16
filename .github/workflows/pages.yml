@@ -24,7 +24,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
       - name: Put the newest release version into the page
@@ -34,7 +34,8 @@ jobs:
           new=$(gh api repos/${{ github.repository }}/releases/latest --jq .tag_name | sed 's/^v//')
           old=$(grep -oP 'data-ver>\K[0-9.]+' site/index.html | head -1)
           echo "page has $old, newest release is $new"
-          if [ -n "$new" ] && [ -n "$old" ]; then sed -i "s/${old//./\\.}/$new/g" site/index.html; fi
+          # only the text inside the version spans, so look-alike numbers elsewhere stay
+          if [[ "$new" =~ ^[0-9.]+$ ]]; then sed -i -E "s#(<span data-ver(-desktop)?>)[0-9.]+(</span>)#\1$new\3#g" site/index.html; fi
       - name: List every release for the download page
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,8 +43,8 @@ jobs:
           gh api "repos/${{ github.repository }}/releases?per_page=100" \
             --jq '[.[] | {tag_name, name, body, draft, prerelease, published_at, html_url, assets: [.assets[] | {name, size, browser_download_url, download_count}]}]' \
             > site/download/releases.json
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
