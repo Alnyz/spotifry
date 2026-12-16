@@ -101,7 +101,6 @@ import com.spotifry.music.data.source.Song
 import com.spotifry.music.player.PlayerUiState
 import com.spotifry.music.ui.Icons
 import com.spotifry.music.ui.components.CoverArt
-import com.spotifry.music.ui.components.CoverMosaic
 import com.spotifry.music.ui.components.ErrorRow
 import com.spotifry.music.ui.components.CardRowShape
 import com.spotifry.music.ui.components.FADE_MS
@@ -113,11 +112,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.spotifry.music.ui.components.LoadingBox
-import com.spotifry.music.ui.components.LoadingRow
 import com.spotifry.music.ui.components.LoadingShapes
 import com.spotifry.music.ui.components.PlaylistTile
 import com.spotifry.music.ui.components.SectionTitle
-import com.spotifry.music.ui.components.SongRow
 import com.spotifry.music.ui.splashTarget
 import java.time.LocalTime
 
@@ -268,9 +265,7 @@ fun HomeContent(
         if (timeMixes.isNotEmpty()) {
             item { SectionHead("Made from when you listen", "Your times of day") }
             itemsIndexed(timeMixes, key = { _, it -> "time-" + it.kind }) { i, m ->
-                MixCard({ CoverMosaic(m.songs.take(4), it.clip(RoundedCornerShape(16.dp)), large = false) }, m.title, m.line, Modifier.fadeIn(fade).padding(top = if (i > 0) 12.dp else 0.dp)) {
-                    onPlay(m.songs.map { it.toSong() }, 0, m.title)
-                }
+                TimeBanner(m, { onPlay(m.songs.map { it.toSong() }, 0, m.title) }, Modifier.fadeIn(fade).padding(top = if (i > 0) 12.dp else 0.dp))
             }
         }
         if (forYou == null) item { CardRowShape(140.dp, 9.dp, head = FOR_YOU_HEAD) }
@@ -291,12 +286,7 @@ fun HomeContent(
         else if (mostPlayed.size >= 5) {
             item { SectionHead("Played the most, all time", "Most played") }
             val top = mostPlayed.map { it.toSong() }
-            itemsIndexed(top, key = { _, s -> "most-" + s.id }) { i, s ->
-                Row(Modifier.fadeIn(fade).padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${i + 1}", Modifier.width(22.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    SongRow(s, s.id in savedIds, { onPlay(top, i, "Most played") }, { onMore(s) }, Modifier.padding(start = 6.dp, end = 8.dp), localCover = mostPlayed[i].thumbPath)
-                }
-            }
+            item { MostPlayedGrid(mostPlayed.take(2 * MOST_ROWS), { onPlay(top, it, "Most played") }, { onMore(top[it]) }) }
         }
         artistItems(artists, onOpenArtist, { list, i -> onPlay(list, i, "From your artists") }, onPickArtists, fade)
         // the start card already offers this when no artists are picked
@@ -317,7 +307,7 @@ fun HomeContent(
 private val FOR_YOU_HEAD: @Composable () -> Unit = { SectionHead("New songs close to what you play", "For you") }
 
 private fun LazyListScope.mostPlayedShape() {
-    item { LoadingShapes { SectionHead("Played the most, all time", "Most played"); repeat(5) { LoadingRow(Modifier.padding(start = 48.dp, end = 20.dp)) } } }
+    item { LoadingShapes { SectionHead("Played the most, all time", "Most played"); Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp)) { repeat(2) { Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) { repeat(MOST_ROWS) { LoadingBox(Modifier.fillMaxWidth().height(56.dp), RoundedCornerShape(12.dp)) } } } } } }
 }
 
 /** Past this many songs in the history, Home has enough of your own to show. */

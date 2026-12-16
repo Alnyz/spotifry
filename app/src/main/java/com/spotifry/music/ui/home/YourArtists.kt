@@ -4,10 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -32,7 +28,6 @@ import com.spotifry.music.data.source.Song
 import com.spotifry.music.ui.components.CardRowShape
 import com.spotifry.music.ui.components.Cover
 import com.spotifry.music.ui.components.CoverArt
-import com.spotifry.music.ui.components.SectionTitle
 import com.spotifry.music.ui.components.fadeIn
 
 /** Home's rows for the artists picked on first launch: the artists, then a few songs from each. Nothing when none were picked. */

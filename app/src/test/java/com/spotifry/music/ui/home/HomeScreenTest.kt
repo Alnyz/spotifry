@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -291,5 +293,63 @@ class HomeScreenTest {
         compose.mainClock.advanceTimeBy(300)
         compose.onNodeWithText("Made by you").assertExists()
         compose.onNodeWithText("Played the most, all time").assertExists()
+    }
+
+    private fun mix(kind: String, songs: List<com.spotifry.music.data.db.SongEntity>) = com.spotifry.music.data.TimeMix(kind, songs, 12)
+
+    @Test fun timeBannersPlay() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h4000dp")
+        val songs = many(8)
+        var played: Triple<List<Song>, Int, String>? = null
+        compose.setContent { MusicTheme { HomeContent(songs, emptySet(), { l, i, n -> played = Triple(l, i, n) }, {}, timeMixes = listOf(mix("Evening", songs), mix("Night", songs))) } }
+        list.performScrollToNode(hasText("Your evenings"))
+        compose.onNodeWithText("Your evenings").assertExists()
+        compose.onNodeWithText("Your late nights").assertExists()
+        compose.onNodeWithContentDescription("Play Your evenings").performClick()
+        assertEquals(Triple(songs.map { it.toSong() }, 0, "Your evenings"), played)
+    }
+
+    @Test fun oneTimeMix() {
+        val songs = many(8)
+        compose.setContent { MusicTheme { HomeContent(songs, emptySet(), { _, _, _ -> }, {}, timeMixes = listOf(mix("Evening", songs))) } }
+        list.performScrollToNode(hasText("Your evenings"))
+        compose.onNodeWithText("Your evenings").assertExists()
+        compose.onAllNodesWithText("Your late nights").assertCountEquals(0)
+        compose.onNodeWithText("Your times of day").assertExists()
+    }
+
+    @Test fun noTimeMix() {
+        compose.setContent { MusicTheme { HomeContent(many(8), emptySet(), { _, _, _ -> }, {}) } }
+        compose.onAllNodesWithText("Your times of day").assertCountEquals(0)
+    }
+
+    private fun mostHome(n: Int, played: (Triple<List<Song>, Int, String>) -> Unit = {}, more: (Song) -> Unit = {}) {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h4000dp")
+        compose.setContent { MusicTheme { HomeContent(history, emptySet(), { l, i, s -> played(Triple(l, i, s)) }, more, mostPlayed = many(n)) } }
+        compose.mainClock.advanceTimeBy(300)
+    }
+
+    @Test fun mostPlayedGrid() {
+        var played: Triple<List<Song>, Int, String>? = null
+        var more: Song? = null
+        mostHome(10, { played = it }, { more = it })
+        list.performScrollToNode(hasText("Song 7"))
+        for (i in 1..10) compose.onNodeWithText("Song $i").assertExists()
+        for (i in 1..10) compose.onAllNodesWithText("$i").assertCountEquals(0)
+        compose.onNodeWithText("Song 7").performClick()
+        assertEquals(Triple(many(10).map { it.toSong() }, 6, "Most played"), played)
+        compose.onNodeWithText("Song 3").performTouchInput { longClick() }
+        assertEquals("id3", more?.id)
+    }
+
+    @Test fun mostPlayedSeven() {
+        mostHome(7)
+        list.performScrollToNode(hasText("Song 7"))
+        for (i in 1..7) compose.onNodeWithText("Song $i").assertExists()
+    }
+
+    @Test fun mostPlayedFour() {
+        mostHome(4)
+        compose.onAllNodesWithText("Most played").assertCountEquals(0)
     }
 }
