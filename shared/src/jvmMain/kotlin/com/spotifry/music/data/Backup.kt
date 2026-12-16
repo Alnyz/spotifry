@@ -23,7 +23,7 @@ import java.io.InputStream
 const val DESKTOP_KEY_PREFIX = "desktop_"
 
 /** Keys in the `app` prefs that describe this phone or this install, not the listener's choices. */
-private fun aboutThisPhone(key: String) = key.startsWith(DESKTOP_KEY_PREFIX) || key == FIRST_LAUNCH_SEEN || key == UPDATE_LAST_CHECK || key == UPDATE_LATER || key.startsWith(PlaylistOrders.KEY_PREFIX) || key == Settings.FOR_YOU || key == Settings.FANART_KEY || key == Settings.PHOTO || key == Settings.BANNER
+private fun aboutThisPhone(key: String) = key.startsWith(DESKTOP_KEY_PREFIX) || key == FIRST_LAUNCH_SEEN || key == UPDATE_LAST_CHECK || key == UPDATE_LATER || key.startsWith(PlaylistOrders.KEY_PREFIX) || key == Settings.FOR_YOU || key == Settings.FANART_KEY || key == Settings.PHOTO || key == Settings.BANNER || key == Settings.BADGES_SEEN
 
 /**
  * What the app reads each setting as. Reading a pref as another type throws, and Settings reads them all as the app starts,
@@ -115,6 +115,7 @@ class Backups(
             // a playlist already on this phone keeps the order picked here
             b.playlists.zip(ids).forEach { (p, id) -> if (id.second) p.order?.let { putString(PlaylistOrders.key(id.first), it) } }
             putBoolean(FIRST_LAUNCH_SEEN, true) // a phone with a restored library has no use for the first-launch screens
+            putString(Settings.BADGES_SEEN, BadgeSeen.ALL) // badges earned in the restored history are not news
         }.commit()) { "settings not written" }
         b.playlists.zip(ids).forEach { (p, id) -> p.cover?.let { restoreCover(id.first, it) } }
         b.playlists.zip(ids).forEach { (p, id) -> p.nameLogo?.let { restoreNameLogo(id.first, it) } }

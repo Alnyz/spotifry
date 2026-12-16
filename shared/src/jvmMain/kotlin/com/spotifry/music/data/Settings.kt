@@ -253,6 +253,11 @@ class Settings(private val prefs: Prefs) {
     val performance: StateFlow<Boolean> = _performance
     fun setPerformance(on: Boolean) { _performance.value = on; prefs.edit().putBoolean(PERFORMANCE, on).apply() }
 
+    private val _badgesSeen = MutableStateFlow(prefs.getString(BADGES_SEEN, null))
+    /** Comma-joined badge ids already celebrated; null before the first check, [BadgeSeen.ALL] after a backup restore. */
+    val badgesSeen: StateFlow<String?> = _badgesSeen
+    fun setBadgesSeen(v: String) { _badgesSeen.value = v; prefs.edit().putString(BADGES_SEEN, v).apply() }
+
     private val _recapShownYear = MutableStateFlow(prefs.getInt(RECAP_YEAR, 0))
     /** The last year whose "your Spotifried is ready" card was shown; 0 for none. */
     val recapShownYear: StateFlow<Int> = _recapShownYear
@@ -508,6 +513,7 @@ class Settings(private val prefs: Prefs) {
         const val PURE_BLACK = "pure_black"
         const val PERFORMANCE = "performance_mode"
         const val RECAP_YEAR = "recap_shown_year"
+        const val BADGES_SEEN = "badges_seen"
         const val ACCENT_COLOR = "accent_color"
     }
 }

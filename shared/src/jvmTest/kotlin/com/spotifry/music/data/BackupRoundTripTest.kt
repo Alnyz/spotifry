@@ -77,4 +77,14 @@ class BackupRoundTripTest {
         backups2.restore(backups1.build())
         assertEquals("gold", app2.getString(Settings.FRAME, ""))
     }
+
+    @Test fun badgesSeenStaysOnTheDeviceAndRestoreMarksAllSeen() = runBlocking {
+        val (_, app1, backups1) = device()
+        app1.edit().putString(Settings.BADGES_SEEN, "FIRST_NOTE").apply()
+        val b = backups1.build()
+        assertFalse(Settings.BADGES_SEEN in b.settings)
+        val (_, app2, backups2) = device()
+        backups2.restore(b)
+        assertEquals(BadgeSeen.ALL, app2.getString(Settings.BADGES_SEEN, null))
+    }
 }
