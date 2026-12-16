@@ -65,7 +65,9 @@ class MusicFolder(private val cache: File, private val prefs: Prefs, hideNonMusi
 
     private suspend fun read(dir: File): List<Pair<AudioRow, Song>> = kotlinx.coroutines.coroutineScope {
         if (known.isEmpty()) loadCache()
-        val files = dir.walkTopDown().onEnter { !it.name.startsWith(".") }.filter { it.isFile && it.extension.lowercase() in AUDIO }.toList()
+        // a folder link back up would make the walk endless: each real folder is entered once
+        val seen = HashSet<String>()
+        val files = dir.walkTopDown().onEnter { !it.name.startsWith(".") && seen.add(runCatching { it.canonicalPath }.getOrDefault(it.path)) }.filter { it.isFile && it.extension.lowercase() in AUDIO }.toList()
         val probe = ffprobe != null
         val limited = Dispatchers.IO.limitedParallelism(4)
         val found = files.map { f ->
@@ -95,7 +97,7 @@ class MusicFolder(private val cache: File, private val prefs: Prefs, hideNonMusi
         val json = runCatching {
             val p = ProcessBuilder(tool, "-v", "quiet", "-print_format", "json", "-show_entries", "format=duration:format_tags:stream=codec_type:stream_tags", f.path)
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start()
-            p.inputStream.bufferedReader().readText().also { p.waitFor() }
+            stopAfter10s(p) { p.inputStream.bufferedReader().readText().also { p.waitFor() } }
         }.getOrNull()
         return parseProbe(json, stamp)
     }
@@ -131,7 +133,7 @@ class MusicFolder(private val cache: File, private val prefs: Prefs, hideNonMusi
             return runCatching {
                 val p = ProcessBuilder(tool, "-v", "quiet", "-i", path, "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=320:-2", "-f", "image2pipe", "-c:v", "mjpeg", "-")
                     .redirectError(ProcessBuilder.Redirect.DISCARD).start()
-                p.inputStream.readBytes().takeIf { p.waitFor() == 0 && it.isNotEmpty() }
+                stopAfter10s(p) { p.inputStream.readBytes().takeIf { p.waitFor() == 0 && it.isNotEmpty() } }
             }.getOrNull()
         }
 
@@ -153,6 +155,12 @@ class MusicFolder(private val cache: File, private val prefs: Prefs, hideNonMusi
             Tags(stamp, tag("title"), tag("artist"), ((format?.optString("duration")?.toDoubleOrNull() ?: 0.0) * 1000).toLong(), art)
         }.getOrDefault(Tags(stamp, null, null, 0, false))
     }
+}
+
+/** [read] of [p]'s output; a tool stuck on one bad file is stopped after 10 s, so it can't hold up every later read. */
+private fun <T> stopAfter10s(p: Process, read: () -> T): T {
+    val kill = java.util.concurrent.CompletableFuture.runAsync({ p.destroyForcibly() }, java.util.concurrent.CompletableFuture.delayedExecutor(10, java.util.concurrent.TimeUnit.SECONDS))
+    try { return read() } finally { kill.cancel(false) }
 }
 
 /** The desktop's music folder (xdg-user-dir MUSIC on Linux), or ~/Music. */
