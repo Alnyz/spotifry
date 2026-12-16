@@ -205,6 +205,11 @@ class PlayerController(
         setUpcoming(c, up)
     }
 
+    /** The badge show's dip and burst on the playing song. Not held for later: a dip sent before the player is there is dropped. */
+    fun muffle(on: Boolean) {
+        controller?.sendCustomCommand(SessionCommand(PlaybackService.MUFFLE, Bundle.EMPTY), Bundle().apply { putBoolean(PlaybackService.MUFFLE_ON, on) })
+    }
+
     private fun setUpcoming(c: MediaController, upcoming: List<Int>) =
         c.sendCustomCommand(SessionCommand(PlaybackService.SET_UPCOMING, Bundle.EMPTY), Bundle().apply { putIntArray(PlaybackService.UPCOMING, upcoming.toIntArray()) })
     override fun cycleRepeat() = run {

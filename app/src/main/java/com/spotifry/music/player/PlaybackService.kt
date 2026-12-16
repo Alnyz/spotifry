@@ -70,6 +70,10 @@ class PlaybackService : MediaSessionService() {
     private var tailTune: FineTuneProcessor? = null
     private var mainSweep: SweepProcessor? = null
     private var tailSweep: SweepProcessor? = null
+    /** The badge show's dip on the playing song; its gain goes on top of the fade's. */
+    private var muffleGain = 1f
+    private val muffle = Muffle({ v -> mainSweep?.set(v.mode, v.hz); muffleGain = v.gain; wakeTick.trySend(Unit) }, { join?.tailSong != null })
+    private var muffleJob: kotlinx.coroutines.Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -134,7 +138,7 @@ class PlaybackService : MediaSessionService() {
                 // null with the setting off, and whenever no join is under way: the fade below goes on as always
                 val joined = join?.tick(matching)
                 if (!matching && join?.idle == true) { join?.release(); join = null }
-                val g = joined ?: if (fadeMs > 0) fadeGain(player.currentPosition, player.duration, fadeMs, fadeIn) else 1f
+                val g = (joined ?: if (fadeMs > 0) fadeGain(player.currentPosition, player.duration, fadeMs, fadeIn) else 1f) * muffleGain
                 if (g != c.sleepTimer.songGain) c.sleepTimer.songGain = g
                 c.upgrader.bufferedAheadMs = if (player.isPlaying) player.totalBufferedDuration else Long.MAX_VALUE
                 withTimeoutOrNull(if ((fadeMs > 0 && player.isPlaying) || join?.quick == true) 50L else 500L) { wakeTick.receive() }
@@ -286,7 +290,7 @@ class PlaybackService : MediaSessionService() {
             .setCallback(object : MediaSession.Callback {
                 override fun onConnect(s: MediaSession, controller: MediaSession.ControllerInfo) =
                     MediaSession.ConnectionResult.AcceptedResultBuilder(s).setAvailableSessionCommands(
-                        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(SessionCommand(SMART_SHUFFLE, Bundle.EMPTY)).add(SessionCommand(SET_UPCOMING, Bundle.EMPTY)).build(),
+                        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(SessionCommand(SMART_SHUFFLE, Bundle.EMPTY)).add(SessionCommand(SET_UPCOMING, Bundle.EMPTY)).add(SessionCommand(MUFFLE, Bundle.EMPTY)).build(),
                     ).build()
 
                 override fun onCustomCommand(s: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
@@ -302,6 +306,12 @@ class PlaybackService : MediaSessionService() {
                             withUpcoming(player.order(), player.currentMediaItemIndex, up)?.let {
                                 player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(it.toIntArray(), kotlin.random.Random.nextLong()))
                             }
+                        }
+                        MUFFLE -> {
+                            val on = args.getBoolean(MUFFLE_ON)
+                            muffleJob?.cancel()
+                            // a dip lasts under a second; if the app never sends the "open" (it was killed mid-show), the song opens by itself
+                            muffleJob = scope.launch(Dispatchers.Main) { muffle.set(on); if (on) { kotlinx.coroutines.delay(3_000); muffle.set(false) } }
                         }
                         else -> return super.onCustomCommand(s, controller, command, args)
                     }
@@ -601,6 +611,9 @@ class PlaybackService : MediaSessionService() {
         /** Sets what plays after the current song while shuffle is on; [UPCOMING] holds the queue positions in order. */
         const val SET_UPCOMING = "com.spotifry.music.SET_UPCOMING"
         const val UPCOMING = "upcoming"
+        /** The badge show: [MUFFLE_ON] true dims the playing song, false opens it again. */
+        const val MUFFLE = "com.spotifry.music.MUFFLE"
+        const val MUFFLE_ON = "muffle_on"
     }
 
     override fun onDestroy() {

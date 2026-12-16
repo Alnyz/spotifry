@@ -767,7 +767,8 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                 com.spotifry.music.ui.firstlaunch.FirstLaunchScreen(vm, importVm, plCovers, onClose = { pickingOpen = false })
             }
             // over everything, the player and sheets included
-            badgeShowing?.let { b -> androidx.compose.runtime.key(b) { com.spotifry.music.ui.profile.BadgeShow(b, { badgeShowing = null }, count = badgeCount) } }
+            badgeShowing?.let { b -> androidx.compose.runtime.key(b) { com.spotifry.music.ui.profile.BadgeShow(b, { badgeShowing = null }, count = badgeCount,
+                onMuffle = { on -> if (!on || c.player.state.value.isPlaying) c.player.muffle(on) }) } }
         }
 
         menu?.let { target ->
