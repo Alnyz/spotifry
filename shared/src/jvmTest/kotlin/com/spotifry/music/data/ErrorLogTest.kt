@@ -34,6 +34,13 @@ class ErrorLogTest {
         assertTrue(text.startsWith("2025-11-24 12:00:00 tag: entry "))
     }
 
+    @Test fun staysSmallWithWideCharacters() {
+        val l = log(maxBytes = 1_000)
+        repeat(100) { l.add("tag", "曲名の長いタイトル $it") }
+        assertTrue(l.text().toByteArray().size <= 1_000)
+        assertTrue(l.text().endsWith("タイトル 99\n"))
+    }
+
     @Test fun reportStartsWithTheVersions() {
         val l = log()
         assertEquals("Spotifry 1.3.0 · NewPipe Extractor v0.24 · Pixel 7, Android 15\n\nNothing logged yet.\n", l.report("1.3.0", "v0.24", "Pixel 7, Android 15"))
