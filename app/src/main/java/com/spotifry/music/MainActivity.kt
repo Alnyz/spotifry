@@ -583,7 +583,7 @@ fun AppShell(c: AppContainer, sharedText: String? = null, splash: com.spotifry.m
                         }
                         composable(Routes.PROFILE_BADGES) {
                             val profile by profileVm.state.collectAsStateWithLifecycle()
-                            com.spotifry.music.ui.profile.BadgesScreen(profile.badges, { nav.popBackStack() }, Modifier.padding(bottom = inset))
+                            com.spotifry.music.ui.profile.BadgesScreen(profile.badges, { nav.popBackStack() }, bottom = inset)
                         }
                         composable(Routes.PROFILE) {
                             val profile by profileVm.state.collectAsStateWithLifecycle()

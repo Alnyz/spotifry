@@ -96,7 +96,7 @@ private fun Modifier.tierRim(t: Tier, shape: Shape, dark: Boolean) =
 
 /** "9 of 29 earned", a count per tier, the earned pins newest first, the rest by tier with how far along each is, then the hidden riddles. */
 @Composable
-fun BadgesScreen(badges: List<Badge>, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun BadgesScreen(badges: List<Badge>, onBack: () -> Unit, modifier: Modifier = Modifier, bottom: androidx.compose.ui.unit.Dp = 0.dp) {
     val earned = badges.filter { it.earnedAt != null }.sortedByDescending { it.earnedAt }
     val todo = badges.filter { it.earnedAt == null && !it.id.hidden }
         .sortedWith(compareBy<Badge> { it.id.tier }.thenByDescending { it.progress.toFloat() / it.id.goal })
@@ -105,7 +105,8 @@ fun BadgesScreen(badges: List<Badge>, onBack: () -> Unit, modifier: Modifier = M
     val scheme = MaterialTheme.colorScheme
     val dark = isDark()
     val tile = RoundedCornerShape(18.dp)
-    LazyColumn(modifier) {
+    // the list runs under the mini player and tab bar so their glass has something to blur
+    LazyColumn(modifier, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottom)) {
         item { ScreenHeader("Badges", subtitle = "${earned.size} of ${badges.size} earned", onBack = onBack) }
         item {
             Row(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp).fillMaxWidth().height(IntrinsicSize.Min).cardGlass(tile)) {
