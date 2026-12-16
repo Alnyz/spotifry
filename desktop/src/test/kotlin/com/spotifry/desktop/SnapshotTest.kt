@@ -286,6 +286,7 @@ class SnapshotTest {
         // a cover from disk, so the record and the blurred picture behind show
         val before = fakePlayer.state.value
         val art = File("src/main/resources/banner/evening.jpg").absolutePath
+        Covers.folders = { listOf(File("src/main/resources")) }
         fakePlayer.state.value = before.copy(current = before.current!!.copy(thumbnailUrl = "file://$art"), from = "Road trip 2019")
         for ((name, w, h) in listOf(Triple("nowplaying", 1280, 800), Triple("nowplaying-wide", 1920, 1040), Triple("fulllyrics", 1280, 800))) {
             startFullLyrics = name == "fulllyrics"
@@ -364,6 +365,7 @@ class SnapshotTest {
         val db = androidx.room.Room.inMemoryDatabaseBuilder<com.spotifry.music.data.db.AppDatabase>(factory = { com.spotifry.music.data.db.AppDatabase_Impl() })
             .setDriver(androidx.sqlite.driver.bundled.BundledSQLiteDriver()).setQueryCoroutineContext(kotlinx.coroutines.Dispatchers.IO).build()
         val dir = java.nio.file.Files.createTempDirectory("spotifry-real").toFile()
+        Covers.folders = { listOf(dir) }
         val lib = Library(db, com.spotifry.music.data.MemoryPrefs(), com.spotifry.music.data.MemoryPrefs(), com.spotifry.music.data.MemoryPrefs(), dir, okhttp3.OkHttpClient(), com.spotifry.music.data.StreamResolver(fakeSource))
         kotlinx.coroutines.runBlocking { lib.backups.restore(com.spotifry.music.data.readBackup(File(path).inputStream())) }
         for ((name, route) in listOf("real-home" to Route.Home, "real-playlists" to Route.Library(LibraryView.Playlists), "real-playlist" to Route.Playlist(1), "real-saved" to Route.Library())) {

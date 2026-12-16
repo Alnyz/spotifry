@@ -127,6 +127,7 @@ fun productionServices(): Services {
     val dir = dataDir()
     library = Library.open(dir, client, resolver)
     val settings = library.settings
+    Covers.folders = { listOf(dir, library.musicFolder.folder.value) }
     addOns = com.spotifry.music.data.source.AddOns(
         client, settings, com.spotifry.music.data.source.MonochromeSource(client, log = { System.err.println("${java.time.LocalTime.now().withNano(0)} lossless: $it") })::find,
         metered = { false }, log = { System.err.println("${java.time.LocalTime.now().withNano(0)} add-on: $it") },

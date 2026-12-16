@@ -26,10 +26,14 @@ import javax.imageio.ImageIO
 /** Covers fetched once and kept for the session. */
 object Covers {
     lateinit var client: OkHttpClient
+    /** The only folders a cover may be read from: the app's own and the music folder. */
+    var folders: () -> List<java.io.File> = { emptyList() }
     private val cache = ConcurrentHashMap<String, ImageBitmap>()
 
     suspend fun load(url: String): ImageBitmap? = cache[url] ?: withContext(Dispatchers.IO) {
         runCatching {
+            // covers come from saved data (a backup, say): not any file on the computer, nor any address ffmpeg can open
+            check(coverAllowed(url, folders())) { "not a cover address" }
             // a song from the music folder: its picture is read from the disk
             val bytes = if (url.startsWith("file://")) MusicFolder.art(url.removePrefix("file://"))!!
             // a picture on this computer: a saved song's cover or a playlist's chosen cover
@@ -40,6 +44,14 @@ object Covers {
                 ?: org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
         }.onFailure { System.err.println("cover failed: ${url.take(80)}: $it") }.getOrNull()?.also { cache[url] = it }
     }
+}
+
+/** A web cover (http or https), or a file inside one of [folders]; `..` can't climb out of them. */
+internal fun coverAllowed(url: String, folders: List<java.io.File>): Boolean {
+    val path = if (url.startsWith("file://")) url.removePrefix("file://") else if (url.startsWith("/")) url
+        else return url.startsWith("https://") || url.startsWith("http://")
+    val file = java.nio.file.Path.of(path).toAbsolutePath().normalize()
+    return folders.any { file.startsWith(it.toPath().toAbsolutePath().normalize()) }
 }
 
 /**
