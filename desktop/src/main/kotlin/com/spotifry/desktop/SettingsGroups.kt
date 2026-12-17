@@ -352,6 +352,13 @@ internal fun HistoryGroup(services: Services, onClearHistory: () -> Unit) {
         Item("Clear recent searches", if (recent.isEmpty()) "Nothing to clear" else "${recent.size} kept", onClick = if (recent.isEmpty()) null else lib.recentSearches::clear) { if (recent.isNotEmpty()) Action("Clear") }
         Item("Clear listening history", "Empties Recently played, Most played and your listening", danger = true, onClick = onClearHistory) { Action("Clear", danger = true) }
     }
+    val years by lib.settings.yearLookup.collectAsState()
+    Section(null) {
+        Toggle("Look up song years", "Sends the title and artist of songs you play to MusicBrainz, for your listening age in Spotifried.", years) {
+            lib.settings.setYearLookup(it)
+            if (it) services.lookUpYears()
+        }
+    }
 }
 
 @Composable

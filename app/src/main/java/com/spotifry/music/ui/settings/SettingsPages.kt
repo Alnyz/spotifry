@@ -201,11 +201,19 @@ fun LyricsSettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
 @Composable
 fun HistorySettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) {
     val searches by vm.recentSearches.list.collectAsStateWithLifecycle()
+    val years by vm.settings.yearLookup.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var confirm by remember { mutableStateOf(false) }
     Page("History", onBack, bottomInset) {
         Group("") {
             Item("Clear recent searches", if (searches.isEmpty()) "Nothing to clear" else "${searches.size} saved", onClick = vm::clearSearches)
             Item("Clear listening history", "Empties Recently played, Most played and Taste", danger = true, onClick = { confirm = true })
+        }
+        Group("") {
+            SwitchItem("Look up song years", "Sends the title and artist of songs you play to MusicBrainz, for your listening age in Spotifried.", years) {
+                vm.settings.setYearLookup(it)
+                if (it) com.spotifry.music.data.spotifried.enqueueYearLookup(context)
+            }
         }
     }
     if (confirm) AlertDialog(

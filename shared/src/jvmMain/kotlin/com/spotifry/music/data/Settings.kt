@@ -347,6 +347,10 @@ class Settings(private val prefs: Prefs) {
     /** Short clips, WAV files, recordings and system sounds are left out of the music on the phone. On unless turned off. */
     val hideNonMusic: StateFlow<Boolean> = _hideNonMusic
     fun setHideNonMusic(on: Boolean) { _hideNonMusic.value = on; prefs.edit().putBoolean(HIDE_NON_MUSIC, on).apply() }
+    /** Played songs' title and artist go to MusicBrainz for their release year (the listening age card). On unless turned off. */
+    private val _yearLookup = MutableStateFlow(prefs.getBoolean(YEAR_LOOKUP, true))
+    val yearLookup: StateFlow<Boolean> = _yearLookup
+    fun setYearLookup(on: Boolean) { _yearLookup.value = on; prefs.edit().putBoolean(YEAR_LOOKUP, on).apply() }
 
     private val _lyricsOff = MutableStateFlow(prefs.getString(LYRICS_OFF, "").orEmpty().split(',').filter { it.isNotEmpty() }.toSet())
     /** Lyrics sources the listener turned off (names from [Lyrics.SOURCES]). All on unless turned off. */
@@ -446,6 +450,7 @@ class Settings(private val prefs: Prefs) {
         const val ADD_ON_NAMES = "add_on_names"
         const val LOSSLESS_ORDER = "lossless_order"
         const val HIDE_NON_MUSIC = "hide_non_music"
+        const val YEAR_LOOKUP = "year_lookup"
         const val LYRICS_OFF = "lyrics_off"
         /** Followed by a song id. */
         const val LYRICS_SHIFT = "lyrics_shift_"

@@ -139,7 +139,7 @@ fun lookUpSongYears(library: Library, scope: CoroutineScope, mb: MusicBrainz) {
     scope.launch {
         try {
             var wait = 60_000L
-            while (true) {
+            while (library.settings.yearLookup.value) {
                 val plays = library.db.listens().playCounts().associate { it.songId to it.n }
                 val ids = nextToLookUp(plays, library.db.songYears().all(), System.currentTimeMillis())
                 val songs = ids.mapNotNull { library.db.songs().get(it) }

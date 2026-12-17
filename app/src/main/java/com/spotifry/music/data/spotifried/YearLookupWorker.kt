@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 class YearLookupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val c = (applicationContext as MusicApp).container
-        while (true) {
+        while (c.settings.yearLookup.value) {
             val plays = c.db.listens().playCounts().associate { it.songId to it.n }
             val ids = nextToLookUp(plays, c.db.songYears().all(), System.currentTimeMillis())
             if (ids.isEmpty()) return Result.success()
@@ -25,6 +25,7 @@ class YearLookupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
             if (songs.isEmpty()) return Result.success()
             if (!lookUpYears(songs, c.musicBrainz, c.db.songYears(), System::currentTimeMillis) { delay(1000) }) return Result.retry()
         }
+        return Result.success()
     }
 }
 
