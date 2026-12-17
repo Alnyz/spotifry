@@ -4,27 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Spotifry privacy policy</title>
-<meta name="description" content="Spotifry collects nothing about you: no server, no account, no ads, no tracking. What stays on your device and what the app connects to.">
+<meta name="description" content="Spotifry collects nothing about you: no account, no ads, no tracking. What stays on your device, what the app connects to, and what a share link stores.">
 <meta name="theme-color" content="#0c0d10">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://alnyz.github.io/spotifry/privacy/">
 <meta property="og:title" content="Spotifry privacy policy">
-<meta property="og:description" content="Spotifry collects nothing about you: no server, no account, no ads, no tracking. What stays on your device and what the app connects to.">
+<meta property="og:description" content="Spotifry collects nothing about you: no account, no ads, no tracking. What stays on your device, what the app connects to, and what a share link stores.">
 <meta property="og:image" content="https://alnyz.github.io/spotifry/img/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://alnyz.github.io/spotifry/privacy/">
 <link rel="icon" href="../img/logo.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..600&display=swap" rel="stylesheet">
 <link rel="preload" href="../fonts/albertsans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/system.css">
 <link rel="stylesheet" href="../assets/motion/motion.css">
 <link rel="stylesheet" href="../assets/layout/layout.css">
 <style>
 @font-face { font-family: "Albert Sans"; src: url("../fonts/albertsans.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Figtree"; src: url("../fonts/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
 :root {
   --p-bg: #f7f1e8; --p-surface: #eee5d8; --p-ink: #1c1410; --p-muted: #6b5d52;
   --p-accent: #c2410c; --p-accent-ink: #fffaf4; --p-action: #c2410c; --p-action-ink: #fffaf4;
@@ -121,8 +120,8 @@ body { background: #0c0d10; }
   <section class="ground-inverse tone legal" aria-labelledby="legal-h">
     <div class="wrap"><div class="legal__in" id="text">
       <h1 id="legal-h">Privacy policy</h1>
-      <p class="legal__date">Last changed 9 December 2026</p>
-      <p class="legal__lead">Spotifry collects nothing about you. There is no Spotifry server, no account, no ads and no tracking.</p>
+      <p class="legal__date">Last changed 17 December 2026</p>
+      <p class="legal__lead">Spotifry collects nothing about you. There is no account, no ads and no tracking. The only Spotifry server is the one behind playlist share links.</p>
 
       <h2>What stays on your device</h2>
       <p>Everything the app keeps is stored on your phone or computer only: your playlists, saved songs, play history, settings, the Spotifried story and the error log. Spotifry never uploads any of it. Uninstalling the app deletes it.</p>
@@ -135,12 +134,18 @@ body { background: #0c0d10; }
         <li><b>JioSaavn</b> and <b>Monochrome</b>: only if you turn on the 320 kbps or Lossless switch, to find better copies of songs.</li>
         <li><b>Lyrics services</b> (such as LRCLIB, Kugou, NetEase, Deezer and others listed in the lyrics settings): the song's title and artist, to find its lyrics.</li>
         <li><b>MusicBrainz</b>, <b>Wikidata</b> and <b>fanart.tv</b>: artist names, so artist pictures and logos can be shown.</li>
+        <li><b>MusicBrainz</b> also gets the title and artist of songs you play, to find the year each song came out for the Spotifried story.</li>
         <li><b>SponsorBlock</b>: a song's YouTube id, to skip silent or non-music parts of music videos.</li>
         <li><b>Spotify</b> and <b>YouTube</b> playlist pages: only when you import a playlist from a link you paste.</li>
         <li><b>GitHub</b>: to check whether a new version of Spotifry is out.</li>
         <li><b>Discord</b>: only if you connect your Discord account in Settings, to show the song you're playing on your Discord profile. You sign in on Discord's own page; Spotifry never sees your password, and the sign-in stays on your device. On the computer, also the music bot, if you set one up yourself.</li>
       </ul>
       <p>None of these requests carry an account, a name or anything that identifies you beyond what any web request does.</p>
+
+      <h2>Playlist share links</h2>
+      <p>When you share a playlist as a link, the app sends the playlist's name and each song's title, artist and YouTube id to the Spotifry share server. Anyone with the link can see that list. Nothing else is sent.</p>
+      <p>To stop one person from filling up the server, it keeps a scrambled form of your IP address for the day you share. It can't be turned back into your address, and it is deleted after that day.</p>
+      <p>A shared list is deleted one year after it was last shared. The server runs on Cloudflare, which sees your IP address like any website host does.</p>
 
       <h2>Permissions on Android</h2>
       <ul>
