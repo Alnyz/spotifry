@@ -101,7 +101,9 @@ class Mpv(
             "--audio-display=no", "--ytdl=no", "--audio-client-name=Spotifry", "--input-ipc-server=$endpoint",
             // the whole song is fetched ahead: a lossless file's server takes seconds per request, and a jump into a
             // part not yet fetched could need several (mpv has to search the file for the spot)
-            "--cache=yes", "--demuxer-max-bytes=200MiB", "--demuxer-readahead-secs=3600") + extraArgs + pcmArgs(),
+            "--cache=yes", "--demuxer-max-bytes=200MiB", "--demuxer-readahead-secs=3600") +
+            // mpv quits once its input pipe closes, which happens when this app dies, even force-killed (not on Windows: no fd://)
+            (if (Platform.isWindows) emptyList() else listOf("--input-ipc-client=fd://0")) + extraArgs + pcmArgs(),
     ).let { pb ->
         // with raw sound on mpv's output, its messages keep going to the log through the error stream alone
         if (pcmPath == STDOUT && windowsPipe == null) pb.redirectError(log.toFile()) else pb.redirectErrorStream(true).redirectOutput(log.toFile())
