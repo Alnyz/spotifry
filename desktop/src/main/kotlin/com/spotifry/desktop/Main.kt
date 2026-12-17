@@ -244,13 +244,31 @@ fun main() {
         repeat(10) { if (running == null) { running = channel.tryLock(); if (running == null) Thread.sleep(500) } }
         running == null
     }.getOrDefault(false)
+    val portFile = File(dataDir(), "app.port")
     if (taken) {
-        runCatching { javax.swing.JOptionPane.showMessageDialog(null, "Spotifry is already open.", "Spotifry", javax.swing.JOptionPane.INFORMATION_MESSAGE) }
+        // the open copy brings its window forward; the message only when it can't be reached
+        val told = runCatching {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), portFile.readText().trim().toInt()), 1000) }
+        }.isSuccess
+        if (!told) runCatching { javax.swing.JOptionPane.showMessageDialog(null, "Spotifry is already open.", "Spotifry", javax.swing.JOptionPane.INFORMATION_MESSAGE) }
         kotlin.system.exitProcess(0)
     }
+    listenForSecondCopy(portFile)
     keepLog()
     com.spotifry.desktop.bot.loadVoiceEncryption()
     window()
+}
+
+/** The open window, brought forward when a second copy starts. */
+@Volatile private var raiseOpen: () -> Unit = {}
+
+/** A second copy only connects to this port (on this computer alone); that is the whole message. */
+private fun listenForSecondCopy(portFile: File) = runCatching {
+    val server = java.net.ServerSocket(0, 4, java.net.InetAddress.getLoopbackAddress())
+    portFile.writeText(server.localPort.toString())
+    Thread({
+        while (true) runCatching { server.accept().close(); javax.swing.SwingUtilities.invokeLater { raiseOpen() } }
+    }, "second copy").apply { isDaemon = true }.start()
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -319,6 +337,7 @@ private fun ApplicationScope.MainWindow(services: Services, restarting: Boolean,
     ) {
         LaunchedEffect(services) {
             services.raise = { shown = true; window.toFront(); window.requestFocus() }
+            raiseOpen = { services.raise() }
             services.quit = { services.close(); exitApplication() }
         }
         window.minimumSize = java.awt.Dimension(900, 600)
