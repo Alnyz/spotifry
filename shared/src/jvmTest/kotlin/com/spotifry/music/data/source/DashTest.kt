@@ -87,6 +87,10 @@ class DashTest {
         // plain http parts only from a playlist on the home network
         assertNull(parseDash(mpd("http://cdn.example/x"), "https://a/m.mpd"))
         assertTrue(parseDash(mpd("http://192.168.1.5/x"), "http://192.168.1.5/m.mpd") != null)
+        // an add-on out on the internet can't point the app at the home network
+        assertNull(parseDash(mpd("https://192.168.1.1/x"), "https://a/m.mpd"))
+        assertNull(parseDash(mpd("https://[fd00::1]/x"), "https://a/m.mpd"))
+        assertTrue(parseDash(mpd("https://fcbarcelona.example/x"), "https://a/m.mpd") != null)
     }
 
     @Test fun anOversizedPartIsRefused() = runBlocking {

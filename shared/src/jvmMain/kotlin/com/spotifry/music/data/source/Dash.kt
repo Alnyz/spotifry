@@ -62,10 +62,10 @@ fun parseDash(xml: String, url: String): DashTrack? = runCatching {
         else -> return null
     }
     if (parts.isEmpty()) return null
-    // only web links: never file:// or content://; plain http only when the playlist itself is on the home network
-    val home = URI(url).let { it.scheme.equals("http", true) && isHomeHost(it.host.orEmpty()) }
+    // only web links: never file:// or content://; plain http, or home-network parts, only when the playlist itself is on the home network
+    val home = isHomeHost(URI(url).host.orEmpty())
     val links = parts.map { base.resolve(it) }
-    if (links.any { !isSafeAddOnLink(it.scheme, home) || it.host.isNullOrEmpty() }) return null
+    if (links.any { !isSafeAddOnLink(it.scheme, it.host, home) || it.host.isNullOrEmpty() }) return null
     DashTrack(rep.attr("codecs") ?: set.attr("codecs").orEmpty(), bandwidth, links.map { it.toString() })
 }.getOrNull()
 

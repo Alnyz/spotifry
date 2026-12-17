@@ -82,7 +82,7 @@ class AddOnSource(
                 ?: return answered(miss(song, "the stream answer isn't JSON"))
             if (stream.optBoolean("encrypted")) return answered(miss(song, "the stream is encrypted"))
             val url = stream.optString("url").takeIf { it.isNotEmpty() }?.let { base.resolve(it) } ?: return answered(miss(song, "no stream link"))
-            if (!isSafeAddOnLink(url.scheme, isHomeHost(base.host))) return answered(miss(song, "the stream link isn't https"))
+            if (!isSafeAddOnLink(url.scheme, url.host, isHomeHost(base.host))) return answered(miss(song, "the stream link isn't https, or points at the home network"))
             // the first bytes say whether it really is FLAC; the range's total gives the bitrate for the label.
             // An HLS playlist, a lossy file or a server that ignores Range is no match; a DASH playlist is read below
             val total = if (stream.optString("format") == "dash" || stream.optString("manifest") == "dash") DASH
