@@ -37,6 +37,8 @@ private val covers = HashMap<String, ImageBitmap>()
 fun Cover(song: Song, size: Dp, large: Boolean = false, modifier: Modifier = Modifier) {
     val url = song.thumbnailUrl?.let { artAt(it, large) }
     val bmp by produceState(url?.let { covers[it] }, url) {
+        // the state outlives a change of song: start from this song's own cover, not the last one's
+        value = url?.let { covers[it] }
         if (value == null && url != null) value = try {
             val img = SkiaImage.makeFromEncoded(Http.get(url).readRawBytes()).toComposeImageBitmap()
             if (covers.size > 150) covers.clear()
