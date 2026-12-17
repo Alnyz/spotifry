@@ -62,9 +62,19 @@ data class BackupFile(
     val artistLogos: Map<String, ByteString> = emptyMap(),
 )
 
-/** "12 playlists, 340 songs, 5 trims" */
-fun BackupFile.summary() = listOf(playlists.size to "playlist", songs.size to "song", trims.size to "trim")
-    .joinToString(", ") { (n, word) -> "$n $word${if (n == 1) "" else "s"}" }
+/** "12 playlists, 340 songs, 5 trims", plus the add-ons it brings: each one sees the songs looked up through it, so they're named before a restore. */
+fun BackupFile.summary(): String {
+    val counts = listOf(playlists.size to "playlist", songs.size to "song", trims.size to "trim")
+        .joinToString(", ") { (n, word) -> "$n $word${if (n == 1) "" else "s"}" }
+    val addOns = runCatching {
+        val a = org.json.JSONArray(settings[Settings.ADD_ONS] as? String ?: return counts)
+        List(a.length()) { a.getJSONObject(it) }.map { o ->
+            val host = runCatching { java.net.URI(o.optString("base")).host }.getOrNull()
+            o.optString("name").ifBlank { "unnamed" } + (host?.let { " ($it)" } ?: "")
+        }
+    }.getOrDefault(emptyList())
+    return if (addOns.isEmpty()) counts else "$counts, and ${if (addOns.size == 1) "this add-on" else "these add-ons"}: ${addOns.joinToString(", ")}"
+}
 
 fun backupFileName(today: java.time.LocalDate = java.time.LocalDate.now()) = "spotifry-backup-$today.zip"
 

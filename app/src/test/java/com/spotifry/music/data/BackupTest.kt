@@ -490,6 +490,12 @@ class BackupTest {
         assertEquals("1 playlist, 2 songs, 0 trims", file(songs = listOf(song("a"), song("b")), playlists = listOf(playlist("x"))).summary())
     }
 
+    @Test fun summaryNamesTheAddOnsItBrings() {
+        val addOns = """[{"key":"x","base":"https://lossless.example/api","name":"Lossless X"}]"""
+        assertEquals("0 playlists, 0 songs, 0 trims, and this add-on: Lossless X (lossless.example)", file(settings = mapOf(Settings.ADD_ONS to addOns)).summary())
+        assertEquals("0 playlists, 0 songs, 0 trims", file(settings = mapOf(Settings.ADD_ONS to "[]")).summary())
+    }
+
     // the queue
 
     private fun queueOf(saveIt: suspend (String) -> Boolean, metered: () -> Boolean = { false }): RestoreQueue {
