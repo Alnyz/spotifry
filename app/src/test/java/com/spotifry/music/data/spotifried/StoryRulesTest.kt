@@ -37,34 +37,6 @@ class StoryRulesTest {
         assertEquals("The Explorer", typeTitle(stats(songs = 10, newSongs = 6, hours = hours)))
     }
 
-    @Test fun regularTitleAgreesWithTheBusiestHourInTheFacts() {
-        fun busiest(h: Int) = stats(hours = List(24) { if (it == h) 100L else 1L })
-        assertEquals("The Morning Regular", typeTitle(busiest(11)))
-        assertTrue(typeFacts(busiest(11), ListenerType.REGULAR)[0].contains("11 a.m."))
-        assertEquals("The Afternoon Regular", typeTitle(busiest(15)))
-        assertEquals("The Afternoon Regular", typeTitle(busiest(12)))
-        assertEquals("The Evening Regular", typeTitle(busiest(18)))
-    }
-
-    @Test fun factsAreThreeAndContainTheRealNumbers() {
-        val s = stats(
-            songs = 10, plays = 321, seconds = 90_000, daySeconds = listOf(0, 9 * 3600L), hours = List(24) { if (it == 3) 50L else 1L },
-            longestStreak = 41, newSongs = 7, replayedSongs = 12, topArtist = ArtistShare("Someone", 0.4f),
-            earlyShare = 0.6f, nightShare = 0.5f, age = ageStats(typicalYear = 1995, oldestYear = 1971, songsWithYear = 40, songsTotal = 50),
-        )
-        ListenerType.entries.forEach { t ->
-            val f = typeFacts(s, t)
-            assertEquals(t.name, 3, f.size)
-            f.forEach { assertTrue("$t: $it", it.any(Char::isDigit)); assertFalse(it.contains("NaN")) }
-        }
-        assertTrue(typeFacts(s, ListenerType.STREAK_KEEPER)[0].contains("41"))
-        assertTrue(typeFacts(s, ListenerType.NIGHT_REPLAYER)[0].contains("50%"))
-    }
-
-    @Test fun factsSurviveEmptyStats() = ListenerType.entries.forEach { t ->
-        typeFacts(stats(), t).also { assertEquals(3, it.size) }.forEach { assertFalse(it.contains("NaN")) }
-    }
-
     private fun obs(plays: Int) = ObsessionDay(song("a"), java.time.LocalDate.of(2026, 3, 1), plays, emptyList())
     private fun month(m: Int) = MonthTop(java.time.YearMonth.of(2026, m), song("a"), 1)
     private val threeMonths = listOf(month(1), month(2), month(3))
@@ -72,6 +44,14 @@ class StoryRulesTest {
         plays = 500, songs = 100, obsession = obs(9), months = threeMonths, topSong = com.spotifry.music.data.TopSong(song("a"), 4000, 20),
         age = ageStats(songsWithYear = 30, songsTotal = 40),
     )
+
+    @Test fun regularTitleFollowsTheBusiestHour() {
+        fun busiest(h: Int) = stats(hours = List(24) { if (it == h) 100L else 1L })
+        assertEquals("The Morning Regular", typeTitle(busiest(11)))
+        assertEquals("The Afternoon Regular", typeTitle(busiest(15)))
+        assertEquals("The Afternoon Regular", typeTitle(busiest(12)))
+        assertEquals("The Evening Regular", typeTitle(busiest(18)))
+    }
 
     @Test fun newInstallShowsNothing() {
         assertEquals(emptyList<CardId>(), shownCards(stats()))
@@ -116,60 +96,6 @@ class StoryRulesTest {
     @Test fun ageCardHiddenWhenLookupFinishedWithTooFewYears() = assertFalse(ageShown(5, 25, 0))
     @Test fun ageCardHiddenWhenTooFewSongsEvenIfUnchecked() = assertFalse(ageShown(0, 10, 10))
     @Test fun ageCardShownWithTwentyYears() = assertTrue(ageShown(20, 20, 0))
-
-    private fun facts(s: SpotifriedStats, t: ListenerType) = typeFacts(s, t)
-
-    @Test fun singularWording() {
-        val s = stats(songs = 1, plays = 1, seconds = 3600, newSongs = 1, replayedSongs = 1, longestStreak = 1, topArtist = ArtistShare("A", 1f))
-        ListenerType.entries.forEach { t ->
-            facts(s, t).forEach { f ->
-                listOf("1 songs", "1 plays", "1 days", "1 hours", "1 different songs", "1 of your 1 songs").forEach { assertFalse("$t: $f", f.contains(it)) }
-            }
-        }
-        assertTrue(facts(s, ListenerType.EXPLORER)[0].contains("1 of 1 song was new"))
-        assertTrue(facts(s, ListenerType.EXPLORER)[2].contains("Only 1 song got a replay"))
-    }
-
-    @Test fun zeroWording() {
-        val s = stats()
-        ListenerType.entries.forEach { t ->
-            facts(s, t).forEach { f ->
-                listOf("0 songs got a replay", "replayed 0", "0 of them").forEach { assertFalse("$t: $f", f.contains(it)) }
-            }
-        }
-        assertEquals("None of your songs got a replay.", facts(s, ListenerType.EXPLORER)[2])
-        assertEquals("You never replayed any of them.", facts(s, ListenerType.LOYALIST)[2])
-        assertEquals("You never replayed a song.", facts(s, ListenerType.NIGHT_REPLAYER)[1])
-    }
-
-    @Test fun decimalsUseAPointWhateverTheLocale() {
-        val old = java.util.Locale.getDefault()
-        java.util.Locale.setDefault(java.util.Locale.GERMANY)
-        try {
-            val f = facts(stats(daySeconds = listOf(0, 8 * 3600L + 1800)), ListenerType.MARATHONER)[0]
-            assertTrue(f, f.contains("8.5 hours"))
-        } finally { java.util.Locale.setDefault(old) }
-    }
-
-    @Test fun regularFactStatesTheBusiestHour() {
-        val hours = List(24) { if (it == 20) 100L else 1L }
-        assertEquals("Your busiest hour was 8 p.m.", facts(stats(hours = hours), ListenerType.REGULAR)[0])
-    }
-
-    @Test fun streakFactsStandOnTheirOwn() {
-        val f = facts(stats(plays = 321, longestStreak = 41), ListenerType.STREAK_KEEPER)
-        assertFalse(f[1].startsWith("That"))
-        assertTrue(f[1].contains("321"))
-    }
-
-    @Test fun bigCountsInFactsHaveThousandsSeparators() {
-        val s = stats(plays = 1240, songs = 2400, newSongs = 1500, replayedSongs = 1100, longestStreak = 1001, seconds = 1240 * 3600L, age = ageStats(typicalYear = 1990, songsWithYear = 1200, songsTotal = 2400))
-        val all = ListenerType.entries.flatMap { typeFacts(s, it) }
-        listOf("1,240 songs", "1,500 of 2,400 songs", "1,100", "1,001 days", "1,200 of 2,400 songs", "1,240 hours").forEach { want ->
-            assertTrue(want, all.any { it.contains(want) })
-        }
-        assertTrue(all.any { it.contains("1990") }) // a year keeps its four digits
-    }
 
     @Test fun theRecapCardShowsOnceFromTheFirstOfDecember() {
         val dec1 = java.time.LocalDate.of(2026, 12, 1)

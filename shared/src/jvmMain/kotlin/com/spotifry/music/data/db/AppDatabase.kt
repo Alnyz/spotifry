@@ -2,9 +2,6 @@ package com.spotifry.music.data.db
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
-import androidx.room.migration.Migration
-import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.execSQL
 
 @Database(
     entities = [SongEntity::class, PlaylistEntity::class, PlaylistSongEntity::class, HistoryEntity::class, PlayCountEntity::class, ListenEntity::class, SongYearEntity::class, SongNoteEntity::class, RelatedEntity::class],
@@ -22,7 +19,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun notes(): SongNoteDao
     abstract fun related(): RelatedDao
 
-    /** One upgrade as plain SQL. The phone and the desktop each wrap it in the kind of migration their Room needs. */
+    /** One upgrade as plain SQL, which the app wraps in the kind of migration its Room needs. */
     class Step(val from: Int, val to: Int, val sql: List<String>)
 
     companion object {
@@ -51,12 +48,5 @@ abstract class AppDatabase : RoomDatabase() {
         val ADD_NAME_LOOK = Step(8, 9, listOf("nameStyle TEXT", "nameLogo TEXT", "logoTint INTEGER NOT NULL DEFAULT 1", "nameShow TEXT").map { "ALTER TABLE `playlists` ADD COLUMN $it" })
 
         val STEPS = listOf(ADD_PLAYS, ADD_ADDED_AT, ADD_LISTENS, ADD_SONG_YEARS, ADD_SONG_NOTES, ADD_PLAYLIST_COVER, ADD_RELATED, ADD_NAME_LOOK)
-
-        /** The upgrades for a Room that opens the file through a SQLite driver, which is how the desktop app does it. */
-        fun driverMigrations(): Array<Migration> = STEPS.map { step ->
-            object : Migration(step.from, step.to) {
-                override fun migrate(connection: SQLiteConnection) = step.sql.forEach { connection.execSQL(it) }
-            }
-        }.toTypedArray()
     }
 }

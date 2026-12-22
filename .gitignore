@@ -17,7 +17,6 @@ keystore.properties
 /PRODUCT.md
 .kotlin/
 spotifry-backup-*.zip
-desktop/app-resources/
 site/download/releases.json
 share/node_modules/
 share/.wrangler/

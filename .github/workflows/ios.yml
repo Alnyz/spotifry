@@ -106,7 +106,7 @@ jobs:
           if-no-files-found: warn
 
   # Only when started by hand with "release" ticked. Makes the pre-release ios-vX.Y.Z-beta (never "latest", so the
-  # Android and desktop update checks don't see it) and updates the source file the site serves for the install apps.
+  # Android update check doesn't see it) and updates the source file the site serves for the install apps.
   release:
     needs: ios
     if: github.event_name == 'workflow_dispatch' && inputs.release

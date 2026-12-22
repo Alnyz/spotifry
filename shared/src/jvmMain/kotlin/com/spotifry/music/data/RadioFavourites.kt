@@ -14,8 +14,6 @@ class RadioFavourites(private val prefs: Prefs) {
 
     private fun read() = prefs.getString(Settings.RADIO_FAVOURITES, null)?.let { runCatching { parseStations(it) }.getOrNull() }.orEmpty()
 
-    fun isFavourite(uuid: String) = _stations.value.any { it.uuid == uuid }
-
     fun toggle(s: RadioStation) {
         val now = _stations.value
         val next = if (now.any { it.uuid == s.uuid }) now.filterNot { it.uuid == s.uuid } else listOf(s) + now

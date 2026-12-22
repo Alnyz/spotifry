@@ -3,17 +3,15 @@
 <img src=".github/assets/banner.jpg" alt="Spotifry: Ads are for someone else. Music for your ears. An ad-free music player for Android, Linux and Windows" width="100%">
 
 [![Download the latest release](https://img.shields.io/badge/download-latest-FF8A3D?style=for-the-badge&labelColor=2B1408)](../../releases/latest)
-[![Android 7 or newer, Linux, Windows](https://img.shields.io/badge/Android%207%2B%20%C2%B7%20Linux%20%C2%B7%20Windows-FF8A3D?style=for-the-badge&labelColor=2B1408)](#download)
+[![Android 7 or newer, iPhone beta](https://img.shields.io/badge/Android%207%2B%20%C2%B7%20iPhone%20beta-FF8A3D?style=for-the-badge&labelColor=2B1408)](#download)
 [![GPL-3.0 license](https://img.shields.io/badge/license-GPL--3.0-FF8A3D?style=for-the-badge&labelColor=2B1408)](LICENSE)
 
-[**Website**](https://alnyz.github.io/spotifry/) · [**Download**](#download) · [**Features**](#features) · [**Music bot**](#discord-music-bot) · [**Disclaimer**](#disclaimer) · [**Build**](#build) · [**Discord**](https://discord.gg/HXEdru9u2y)
+[**Website**](https://alnyz.github.io/spotifry/) · [**Download**](#download) · [**Features**](#features) · [**Disclaimer**](#disclaimer) · [**Build**](#build) · [**Discord**](https://discord.gg/HXEdru9u2y)
 
 </div>
 
 > [!IMPORTANT]
-> Spotifry is not affiliated with or endorsed by YouTube, Google, Spotify, JioSaavn or Monochrome. Songs come from YouTube through [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor), fetched by your phone or computer itself. Two optional switches in Settings add other sources: 320 kbps reads JioSaavn's website and Lossless reads Monochrome's server, for songs they also have. There is no Spotifry server in between.
-
-<p align="center"><img src=".github/assets/desktop-home.jpg" alt="Spotifry on Linux: the Home page with your rotation, recently played songs and the player bar" width="100%"></p>
+> Spotifry is not affiliated with or endorsed by YouTube, Google, Spotify, JioSaavn or Monochrome. Songs come from YouTube through [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor), fetched by your phone itself. Two optional switches in Settings add other sources: 320 kbps reads JioSaavn's website and Lossless reads Monochrome's server, for songs they also have. There is no Spotifry server in between.
 
 ---
 
@@ -37,7 +35,7 @@
 | Share | Send a song or playlist as a link, a list or a picture. |
 | Lyrics | Word by word as they are sung when [BetterLyrics](https://github.com/better-lyrics/better-lyrics) has the song, otherwise line by line from [LRCLIB](https://lrclib.net). Now playing shows the previous, current and next line. Tap them to open all the lyrics. |
 | Background playback | Keeps playing with the screen off. Control it from the lock screen, the notification or a home screen widget. When the queue ends, similar songs play. A song that can't play is skipped right away. |
-| Discord status | Your Discord profile shows the song you are playing. Off until you turn it on. On a computer: Settings, with the Discord app open. On a phone: Connect Discord in Settings. The phone way is unofficial: it can stop working, and Discord could act against accounts that use it. |
+| Discord status | Your Discord profile shows the song you are playing. Off until you turn it on. Connect Discord in Settings. It is unofficial: it can stop working, and Discord could act against accounts that use it. |
 | Data saver | Lower quality on mobile data. Wi-Fi stays at high quality. |
 | 320 kbps from JioSaavn | Off by default, switch in Settings. If JioSaavn has the song (matched by title, artist and length), it plays at 320 kbps instead of YouTube's roughly 160 kbps. Unofficial: it reads JioSaavn's public website, has mostly Indian music, and may not work outside India. Without a sure match, the song plays from YouTube. |
 | Lossless (Monochrome) | Off by default, switch in Settings. If Monochrome has the song (matched by title, artist and length), it plays as lossless FLAC, which uses 5 to 10 times the data. Unofficial: the server isn't ours and can stop working any day. Without a sure match, the song plays from YouTube. Now playing says Lossless or Hi-Res Lossless, and tapping that label shows the path the sound takes. |
@@ -46,53 +44,6 @@
 | Look | Light, dark or follow the phone, pure black, and any accent colour, including your wallpaper's. |
 | Updates | The app tells you when a new version is out and installs it. |
 | Error log | Settings → About → Copy error log copies the last problems, with your app and Android version, to paste into a bug report. It is kept only on your phone and never sent anywhere. |
-
----
-
-<h2 align="center"><a id="discord-music-bot"></a>Discord music bot</h2>
-
-The desktop app can play your music into a Discord voice channel through a bot of your own. Friends in the channel use slash commands to add songs, see the queue and skip. The bot only runs while Spotifry is open on your computer, and the sound comes from your computer.
-
-> [!WARNING]
-> YouTube's rules don't allow playing its music to others. Use this for you and your friends, on your own server, at your own risk.
-
-### 1. Create the bot
-
-1. Go to [discord.com/developers/applications](https://discord.com/developers/applications) and click **New Application**. Give it any name.
-2. Open **Bot** and click **Reset Token**, then copy the token. Keep it private: anyone who has it can control your bot.
-3. Optional: on the same page, turn on **Server Members Intent**. Without it, when you pick DJs you can only choose people who are in a voice channel at that moment.
-
-### 2. Connect it to Spotifry
-
-1. In Spotifry, open **Settings → Discord → Music bot**.
-2. Paste the token and click **Save**. The token stays on your computer only and is never included in backups.
-
-### 3. Add it to your server
-
-Click **Add the bot to a server**. Discord opens in your browser, where you pick the server. The bot only asks for permission to connect and speak in voice channels.
-
-### Commands
-
-Join a voice channel first, then type:
-
-| Command | What it does | Who can use it |
-|---|---|---|
-| `/play <song>` | Plays the song, or adds it to the queue. The bot joins your channel if it isn't in one. | Everyone |
-| `/queue` | What's playing and what's next | Everyone |
-| `/nowplaying` | Shows the player card with buttons | Everyone |
-| `/playlist <name>` | Plays one of your playlists. This replaces the queue. | DJs |
-| `/skip` | Next song | DJs |
-| `/pause`, `/resume` | Pause and play again | DJs |
-| `/leave` | The bot leaves the voice channel | DJs |
-
-Only people in the bot's voice channel can use the commands. The bot leaves by itself 30 seconds after everyone else has left the channel.
-
-### Who's a DJ, and where the bot answers
-
-On the Music bot page you can:
-
-- **Add DJs** by role or by person. You're always a DJ, so nobody can lock you out.
-- **Limit which channels it answers in.** If someone types a command in another channel, the bot replies privately to tell them where it answers. It always answers you, in any channel.
 
 ---
 
@@ -126,14 +77,9 @@ What to expect with a free Apple ID:
 
 Needs iOS 16 or newer. It is a beta, so things can break.
 
-### Linux and Windows
+### Linux, Windows and Mac
 
-On [Releases](../../releases), pick the newest one named **Spotifry desktop**.
-
-- **Linux:** download `Spotifry-x.y.z-x86_64.AppImage`, make it executable (`chmod +x`) and open it. It needs `mpv` and `ffmpeg` installed.
-- **Windows:** download the `.msi` and run it. I don't have a Windows PC myself; each version is built and started on a Windows machine on GitHub with all tests passing.
-
-The desktop app looks like the phone app. It has Your rotation, lyrics and the sound settings, restores a phone backup, and updates itself from Settings.
+The desktop app has its own repository. Download it from [Spotifry desktop releases](https://github.com/Spotifry/spotifry-desktop/releases).
 
 > [!NOTE]
 > YouTube changes its site from time to time. When that breaks search or playback, it stays broken until NewPipe Extractor is fixed and a new Spotifry release comes out.
@@ -155,7 +101,6 @@ The desktop app looks like the phone app. It has Your rotation, lyrics and the s
 
 ```sh
 ./gradlew assembleRelease              # Android APK
-./gradlew :desktop:run                 # desktop app (needs mpv)
 ```
 
 Without a release key, the build is signed with your debug key. The release key is read from `~/keys/spotifry-keystore.properties` and never goes into this repository.

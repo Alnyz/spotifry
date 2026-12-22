@@ -11,7 +11,7 @@ import com.spotifry.music.data.db.SongDao
 import com.spotifry.music.data.source.MusicSource
 import kotlinx.coroutines.flow.StateFlow
 
-/** The phone's handle on [PlaylistImport], which holds the work and is shared with the desktop app. */
+/** The phone's handle on [PlaylistImport], which holds the work. */
 class ImportViewModel(
     fetch: suspend (String) -> SpotifyPlaylist,
     source: MusicSource,

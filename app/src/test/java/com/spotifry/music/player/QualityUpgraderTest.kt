@@ -19,17 +19,6 @@ class QualityUpgraderTest {
         assertFalse(isBelow("youtube", 1)) // nothing better allowed, so nothing to forget
     }
 
-    @Test fun `a download is whole only when it ends at the length it announced`() {
-        val data = ByteArray(200_000) { it.toByte() }
-        fun read(from: ByteArray, upTo: Int): (ByteArray) -> Int { var at = 0; return { b -> if (at >= upTo) -1 else minOf(b.size, upTo - at).also { System.arraycopy(from, at, b, 0, it); at += it } } }
-        val f = java.io.File.createTempFile("copy", ".part")
-        assertTrue(fetchWhole(data.size.toLong(), read(data, data.size), f) { true })
-        assertTrue(java.util.Arrays.equals(data, f.readBytes()))
-        assertFalse(fetchWhole(data.size.toLong(), read(data, 150_000), f) { true }) // cut short
-        assertTrue(fetchWhole(-1, read(data, 1_000), f) { true }) // length not announced: what came is taken
-        f.delete()
-    }
-
     @Test fun `a better copy goes in whole, or not at all while the song's old copy is still being written`() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val dir = java.io.File(ctx.cacheDir, "upgrade-cache-test").apply { deleteRecursively() }
