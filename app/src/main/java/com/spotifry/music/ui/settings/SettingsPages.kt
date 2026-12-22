@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -280,6 +281,9 @@ fun AboutSettings(updates: com.spotifry.music.data.Updates, onBack: () -> Unit, 
         val links = androidx.compose.ui.platform.LocalUriHandler.current
         Group("Community") {
             Item("Discord server", "Questions, bug reports and ideas.", onClick = { runCatching { links.openUri("https://discord.gg/HXEdru9u2y") } })
+            var support by rememberSaveable { mutableStateOf(false) }
+            Item("Support Spotifry", "Free and no ads. Help keep it going.", onClick = { support = true })
+            if (support) SupportDialog { support = false }
         }
         ErrorLogGroup(onOpenErrorLog)
     }
