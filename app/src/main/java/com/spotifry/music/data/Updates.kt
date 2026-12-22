@@ -101,7 +101,9 @@ private fun parseRelease(o: JSONObject): Release? {
  */
 fun trustedApkUrl(url: String): Boolean {
     val u = url.toHttpUrlOrNull() ?: return false
-    return u.isHttps && u.host == "github.com" && u.port == 443 && u.pathSegments.take(4) == listOf("Alnyz", "spotifry", "releases", "download")
+    return u.isHttps && u.host == "github.com" && u.port == 443 &&
+        // both owners: the repo is moving from Alnyz to Spotifry, and installed apps must follow it
+        u.pathSegments.firstOrNull() in setOf("Alnyz", "Spotifry") && u.pathSegments.drop(1).take(3) == listOf("spotifry", "releases", "download")
 }
 
 /**

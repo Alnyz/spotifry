@@ -52,6 +52,8 @@ class UpdatesTest {
 
     @Test fun downloadsOnlyFromSpotifryReleases() {
         assertTrue(trustedApkUrl("https://github.com/Alnyz/spotifry/releases/download/v1.10.0/spotifry-1.10.0.apk"))
+        assertTrue(trustedApkUrl("https://github.com/Spotifry/spotifry/releases/download/v1.10.0/spotifry-1.10.0.apk"))
+        assertFalse(trustedApkUrl("https://github.com/someone-else/spotifry/releases/download/v1.10.0/spotifry-1.10.0.apk"))
         assertFalse(trustedApkUrl("http://github.com/Alnyz/spotifry/releases/download/v1.10.0/spotifry-1.10.0.apk"))
         assertFalse(trustedApkUrl("https://github.com.evil.example/Alnyz/spotifry/releases/download/v1/a.apk"))
         assertFalse(trustedApkUrl("https://github.com/Alnyz/spotifry/releases/download/../../../other/repo/releases/download/v1/a.apk"))
