@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter
 
 /**
  * The last warnings and crashes, kept in one small file on this device so they can be pasted into a bug report
- * (About > Copy error log). Nothing here is ever sent anywhere: the person copies it themselves.
+ * (About > Error log). Nothing here is ever sent anywhere: the person copies or saves it themselves.
  */
 class ErrorLog(
     private val file: File,
@@ -36,7 +36,7 @@ class ErrorLog(
     @Synchronized fun clear() { file.delete() }
 
     /**
-     * What gets copied: the versions a bug report needs, then the log. [system] is the phone or computer and its
+     * What gets copied or saved: the versions a bug report needs, then the log. [system] is the phone or computer and its
      * Android version or operating system.
      */
     fun report(app: String, newPipe: String, system: String): String =

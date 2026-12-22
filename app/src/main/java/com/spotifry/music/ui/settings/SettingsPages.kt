@@ -1,15 +1,27 @@
 package com.spotifry.music.ui.settings
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,10 +32,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,6 +49,9 @@ import com.spotifry.music.data.UpdateState
 import com.spotifry.music.ui.Icons
 import com.spotifry.music.ui.components.ScreenHeader
 import com.spotifry.music.ui.theme.AccentChoice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The frame every settings sub-page shares: a header with Back, then the cards. */
 @Composable
@@ -226,7 +244,7 @@ fun HistorySettings(vm: SettingsViewModel, onBack: () -> Unit, bottomInset: Dp) 
 }
 
 @Composable
-fun AboutSettings(updates: com.spotifry.music.data.Updates, errorLog: com.spotifry.music.data.ErrorLog, onBack: () -> Unit, bottomInset: Dp) {
+fun AboutSettings(updates: com.spotifry.music.data.Updates, onBack: () -> Unit, bottomInset: Dp, onOpenErrorLog: () -> Unit) {
     val update by updates.state.collectAsStateWithLifecycle()
     val checking by updates.checking.collectAsStateWithLifecycle()
     val checked by updates.lastChecked.collectAsStateWithLifecycle()
@@ -263,31 +281,72 @@ fun AboutSettings(updates: com.spotifry.music.data.Updates, errorLog: com.spotif
         Group("Community") {
             Item("Discord server", "Questions, bug reports and ideas.", onClick = { runCatching { links.openUri("https://discord.gg/HXEdru9u2y") } })
         }
-        ErrorLogGroup(errorLog)
+        ErrorLogGroup(onOpenErrorLog)
     }
 }
 
 /** Spotifry carries its own fanart.tv key, so official logos need nothing from the listener. */
 private val BUILT_IN_LOGOS = BuildConfig.FANART_PROJECT_KEY.isNotEmpty()
 
-/** Copies what went wrong lately, for a bug report. Nothing leaves the phone unless the person pastes it somewhere. */
 @Composable
-internal fun ErrorLogGroup(errorLog: com.spotifry.music.data.ErrorLog) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var empty by remember { mutableStateOf(errorLog.text().isEmpty()) }
+internal fun ErrorLogGroup(onOpen: () -> Unit) {
     Group("Problems") {
-        Item(
-            "Copy error log",
-            if (empty) "Nothing went wrong lately." else "What went wrong lately, with your app and Android version, to paste into a bug report. It stays on this phone.",
-            onClick = {
-                val system = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}"
-                val clip = android.content.ClipData.newPlainText("Spotifry error log", errorLog.report(BuildConfig.VERSION_NAME, BuildConfig.NEWPIPE_VERSION, system))
+        Item("Error log", "What went wrong lately. It stays on this phone.", onClick = onOpen) { Chevron() }
+    }
+}
+
+/** What went wrong lately, to copy or save for a bug report. Nothing leaves the phone unless the person shares it. */
+@Composable
+fun ErrorLogSettings(errorLog: com.spotifry.music.data.ErrorLog, onBack: () -> Unit, bottomInset: Dp) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var empty by remember { mutableStateOf(errorLog.text().isEmpty()) }
+    val report = remember {
+        val system = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}"
+        errorLog.report(BuildConfig.VERSION_NAME, BuildConfig.NEWPIPE_VERSION, system)
+    }
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) scope.launch(Dispatchers.Main) {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri)!!.use { it.write(report.toByteArray()) } }.isSuccess
+            }
+            toast(if (saved) "Saved" else "Couldn't save the file")
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(bottom = bottomInset)) {
+        ScreenHeader("Error log", onBack = onBack) {
+            if (!empty) TextButton({ errorLog.clear(); empty = true }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Clear") }
+        }
+        if (empty) Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+            Text("Nothing went wrong lately.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text(
+                "It stays on this phone unless you share it.", Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                report,
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
+            val size = Modifier.weight(1f).heightIn(min = 52.dp)
+            Button(
+                // some phones have no file picker at all
+                { runCatching { create.launch("spotifry-log-${java.time.LocalDate.now()}.txt") }.onFailure { toast("Couldn't save the file") } },
+                size, enabled = !empty,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
+            ) { Text("Save as file") }
+            Button({
+                val clip = android.content.ClipData.newPlainText("Spotifry error log", report)
                 context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
                 // Android 13 and newer show their own note when something is copied
-                if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
-            },
-        )
-        if (!empty) Item("Clear error log", onClick = { errorLog.clear(); empty = true })
+                if (android.os.Build.VERSION.SDK_INT < 33) toast("Copied")
+            }, size, enabled = !empty) { Text("Copy") }
+        }
     }
 }
 
