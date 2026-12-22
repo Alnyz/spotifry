@@ -243,7 +243,7 @@ class Updates(
     }
 
     companion object {
-        private const val RELEASES = "https://api.github.com/repos/Alnyz/spotifry/releases"
+        private const val RELEASES = "https://api.github.com/repos/Spotifry/spotifry/releases"
         const val LOG = "change_log"
         const val LAST_CHECK = UPDATE_LAST_CHECK
         const val LATER = UPDATE_LATER

@@ -434,7 +434,7 @@ class LyricsSource(
         }
 
         /** Says who is asking, so a lyrics site's owner can reach us instead of blocking us. */
-        private val UA get() = "Spotifry/" + AppVersion.name + " (+https://github.com/Alnyz/spotifry)"
+        private val UA get() = "Spotifry/" + AppVersion.name + " (+https://github.com/Spotifry/spotifry)"
 
         /**
          * The ISRC (recording code) of the hit that is this recording, or null if none is sure to be. A miss just means

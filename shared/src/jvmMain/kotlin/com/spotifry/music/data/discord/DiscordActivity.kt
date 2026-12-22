@@ -9,9 +9,9 @@ import kotlin.math.abs
 const val DISCORD_APP_ID = "1575113956924588182"
 
 /** The app's logo, which Discord fetches itself, so it has to be a public picture. */
-const val DISCORD_LOGO = "https://raw.githubusercontent.com/Alnyz/spotifry/main/.github/assets/discord-logo.png"
+const val DISCORD_LOGO = "https://raw.githubusercontent.com/Spotifry/spotifry/main/.github/assets/discord-logo.png"
 
-private const val SITE = "https://alnyz.github.io/spotifry/"
+private const val SITE = "https://spotifry.alnyz.space/"
 private const val BUTTON = "Get Spotifry"
 
 /** What the profile shows. [startMs] is the clock time the song would have started at, which Discord counts from. */

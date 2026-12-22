@@ -7,14 +7,14 @@
 <meta name="description" content="Download Spotifry for Android, Linux, Windows or Mac. The newest version first, every older version below with what changed.">
 <meta name="theme-color" content="#0c0d10">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://alnyz.github.io/spotifry/download/">
+<meta property="og:url" content="https://spotifry.alnyz.space/download/">
 <meta property="og:title" content="Download Spotifry: every version for Android, Linux, Windows and Mac">
 <meta property="og:description" content="Download Spotifry for Android, Linux, Windows or Mac. The newest version first, every older version below with what changed.">
-<meta property="og:image" content="https://alnyz.github.io/spotifry/img/og.jpg">
+<meta property="og:image" content="https://spotifry.alnyz.space/img/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://alnyz.github.io/spotifry/download/">
+<link rel="canonical" href="https://spotifry.alnyz.space/download/">
 <link rel="icon" href="../img/logo.svg" type="image/svg+xml">
 <link rel="preload" href="../fonts/albertsans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
@@ -73,13 +73,15 @@ main > section.dlh { padding-top: calc(var(--s-9, 96px) + 40px); padding-bottom:
 .new li b { color: var(--ink); font-weight: 500; }
 .new__more { display: inline-block; margin-top: 16px; font-size: 15px; color: var(--ink); }
 
-.plats { margin-top: var(--s-8, 72px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.plat { border: 1px solid var(--line); border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 6px; }
+.plats { margin-top: var(--s-8, 72px); display: grid; gap: 12px; }
+.plat { border: 1px solid var(--line); border-radius: 20px; padding: 22px; display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); column-gap: 32px; row-gap: 6px; align-content: start; }
+.plat > * { grid-column: 1; margin: 0; }
+.plat > .plat__files, .plat > .plat__none { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 .plat.is-you { border-color: var(--line-strong); background: var(--chip); }
 .plat__name { display: flex; align-items: center; gap: 10px; font: 500 20px/1.2 var(--font-display); letter-spacing: -0.01em; }
 .plat__you { margin-left: auto; font: 500 12px/1 var(--font-text); color: var(--muted); }
-.plat__need { color: var(--muted); font-size: 14px; line-height: 1.4; min-height: 2.8em; }
-.plat__files { margin-top: 10px; display: grid; gap: 8px; }
+.plat__need { color: var(--muted); font-size: 14px; line-height: 1.4; }
+.plat__files { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .file { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 16px;
         border-radius: 14px; background: var(--chip); color: var(--ink); text-decoration: none; font-size: 15px;
         transition: background .18s ease, transform .18s ease; }
@@ -87,14 +89,9 @@ main > section.dlh { padding-top: calc(var(--s-9, 96px) + 40px); padding-bottom:
 .file:active { transform: scale(.98); }
 .file small { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .file__arrow { width: 14px; height: 14px; flex: none; }
-.plat--ios { grid-column: 1 / -1; }
-.plat--ios { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); column-gap: 40px; row-gap: 6px; align-items: start; }
-.plat--ios > * { grid-column: 1; margin: 0; }
-.plat--ios .plat__need { min-height: 0; }
+.plat--ios .plat__how { grid-column: 2; margin-top: 8px; }
 .plat__how a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.plat--ios .plat__how { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
 .plat--ios code { display: block; margin-top: 6px; font: 13px/1.4 ui-monospace, monospace; overflow-wrap: anywhere; color: var(--fg, #f3eee8); }
-@media (max-width: 767px) { .plat--ios { grid-template-columns: minmax(0, 1fr); } .plat--ios .plat__how { grid-column: 1; grid-row: auto; margin-top: 8px; } }
 .plat__none { color: var(--muted); font-size: 14px; margin-top: 10px; }
 
 /* ---- every version ---- */
@@ -187,7 +184,7 @@ main > section.dlv { padding-top: var(--s-8, 72px); padding-bottom: 24px; }
 body { background: #0c0d10; }
 
 @media (max-width: 1100px) {
-  .plats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plat__files { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ver { grid-template-columns: 160px minmax(0, 1fr); }
   .ver__toggle { grid-column: 2; justify-self: start; }
 }
@@ -197,7 +194,10 @@ body { background: #0c0d10; }
 @media (max-width: 639px) {
   main > section.dlh { padding-top: 104px; padding-bottom: 48px; }
   .dlh__main .btn { width: 100%; justify-content: center; }
-  .plats { grid-template-columns: 1fr; margin-top: 40px; }
+  .plats { margin-top: 40px; }
+  .plat { grid-template-columns: minmax(0, 1fr); }
+  .plat > .plat__files, .plat > .plat__none, .plat--ios .plat__how { grid-column: 1; grid-row: auto; margin-top: 10px; }
+  .plat__files { grid-template-columns: minmax(0, 1fr); }
   .plat__need { min-height: 0; }
   main > section.dlv { padding-top: 56px; }
   .ver { grid-template-columns: 1fr; gap: 12px; }
@@ -221,7 +221,7 @@ body { background: #0c0d10; }
       <div class="nav__item"><a class="nav__link" href="../#faq">Questions</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="btn btn--secondary" href="https://github.com/Alnyz/spotifry/">GitHub</a>
+      <a class="btn btn--secondary" href="https://github.com/Spotifry/spotifry/">GitHub</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -238,7 +238,7 @@ body { background: #0c0d10; }
           <p class="t-lead muted dlh__lead">Free, no account. For your phone and your computer.</p>
           <div class="dlh__main">
             <div id="main-dl">
-              <a class="btn btn--primary" href="https://github.com/Alnyz/spotifry/releases/latest">Download</a>
+              <a class="btn btn--primary" href="https://github.com/Spotifry/spotifry/releases/latest">Download</a>
               <span class="dlh__meta">Loading the newest version…</span>
             </div>
             <a class="dlh__store" href="https://www.appsapk.com/spotifry/?utm_source=dev_share&utm_medium=referral&utm_campaign=222967&ref=p160"><img src="https://developers.appsapk.com/badge/222967.svg" alt="Get it on AppsApk" width="180" height="54" loading="lazy"></a>
@@ -272,12 +272,13 @@ body { background: #0c0d10; }
 
 <script>
 (() => {
-  const REPO = 'Alnyz/spotifry';
+  const REPO = 'Spotifry/spotifry';
+  const DESKTOP = 'Spotifry/spotifry-desktop';
   const OS = {
     android: { name: 'Android', need: 'Android 7 or newer. The app updates itself after this.' },
-    linux:   { name: 'Linux',   need: 'AppImage. Needs mpv and ffmpeg installed.' },
+    linux:   { name: 'Linux',   need: 'AppImage, .deb or .rpm. Needs Vulkan graphics drivers.' },
     windows: { name: 'Windows', need: 'Installer for Windows 10 and 11.' },
-    mac:     { name: 'Mac',     need: 'For Macs with an M1 chip or newer. Disk image (.dmg).' },
+    mac:     { name: 'Mac',     need: 'For Apple Silicon and Intel Macs. Disk image (.dmg).' },
   };
   const ORDER = ['android', 'linux', 'windows', 'mac'];
 
@@ -290,7 +291,8 @@ body { background: #0c0d10; }
     const arm = /arm64|aarch64|arm64-v8a/.test(n), x64 = /x86_64|x64|amd64/.test(n), x86 = /i[3-6]86|[-_]x86[-_.]|32bit|win32/.test(n), v7 = /armeabi|armv7/.test(n);
     let label;
     if (os === 'android') label = v7 ? 'Older phones (32-bit)' : arm ? '64-bit phones' : 'All phones';
-    else if (os === 'mac') label = arm ? 'Apple Silicon' : x64 ? 'Intel' : 'Mac';
+    else if (os === 'mac') label = /universal/.test(n) ? 'Universal' : arm ? 'Apple Silicon' : x64 ? 'Intel' : 'Mac';
+    else if (os === 'linux') label = (arm ? 'ARM ' : '') + (n.endsWith('.deb') ? '.deb' : n.endsWith('.rpm') ? '.rpm' : 'AppImage');
     else label = x64 ? '64-bit' : arm ? 'ARM' : x86 ? '32-bit' : '64-bit';
     return { os, label };
   }
@@ -349,12 +351,17 @@ body { background: #0c0d10; }
     return null;
   }
 
-  function renderLatest(g) {
+  /* phone and desktop have their own version numbers, so each system has its own newest */
+  const newestFor = os => groups.find(g => g.files.some(f => f.os === os && !f.beta));
+
+  function renderLatest() {
     const you = yourOs();
+    const g = (you && newestFor(you)) || groups[0];
     const mine = you && g.files.filter(f => f.os === you && !f.beta);
     const main = document.getElementById('main-dl');
-    if (mine && mine.length === 1) {
-      const f = mine[0];
+    const one = mine && (mine.length === 1 ? mine[0] : mine.find(f => f.label === 'Universal'));
+    if (one) {
+      const f = one;
       main.innerHTML = `<a class="btn btn--primary" href="${f.url}">${icon(f.os)}Download for ${OS[f.os].name}</a>
         <span class="dlh__meta">Version ${g.v} · ${size(f.size)} · ${date(g.date)}</span>`;
     } else {
@@ -364,13 +371,17 @@ body { background: #0c0d10; }
     const note = g.notes.find(n => !n.beta) || g.notes[0];
     const body = (note.body || '').replace(/\r/g, '');
     const lead = body.split('\n').find(l => l.trim() && !/^[-*#]/.test(l.trim())) || '';
-    const items = [...body.matchAll(/^[-*]\s+\*\*(.+?)[:*]+\*?\*?\s*(.*)$/gm)].slice(0, 5).map(m => `<li><b>${esc(m[1].replace(/:$/, ''))}</b></li>`).join('');
+    const added = body.split(/^#+.*removed.*$/im)[0];
+    const items = [...added.matchAll(/^[-*]\s+\*\*(.+?)[:*]+\*?\*?\s*(.*)$/gm)].slice(0, 5).map(m => `<li><b>${esc(m[1].replace(/:$/, ''))}</b></li>`).join('');
     document.getElementById('new').innerHTML = `<h2 class="new__h" id="new-h">What's new in ${g.v}</h2>
       <p class="new__lead">${esc(lead)}</p>${items ? `<ul>${items}</ul>` : ''}
       <a class="new__more" href="#v-${g.v}" data-open="${g.v}">All the changes in ${g.v}</a>`;
     document.getElementById('files').innerHTML = ORDER.map(os => {
-      const files = g.files.filter(f => f.os === os);
-      const rows = files.map(f => `<a class="file" href="${f.url}" aria-label="Download ${OS[os].name}, ${f.label}, ${size(f.size)}"><span>${f.label}${f.beta ? ' · beta' : ''}</span><small>${size(f.size)}</small>${arrow}</a>`).join('');
+      const latest = newestFor(os);
+      const files = latest ? latest.files.filter(f => f.os === os) : [];
+      // 64-bit first, then ARM, so Linux reads as two matching lines
+      const arm = f => f.label.startsWith('ARM '), rank = f => ['AppImage', '.deb', '.rpm', 'Universal'].indexOf(f.label.replace('ARM ', '')) >>> 0;
+      const rows = [...files].sort((x, y) => arm(x) - arm(y) || rank(x) - rank(y)).map(f => `<a class="file" href="${f.url}" aria-label="Download ${OS[os].name}, ${f.label}, ${size(f.size)}"><span>${f.label}${f.beta ? ' · beta' : ''}</span><small>${size(f.size)}</small>${arrow}</a>`).join('');
       return `<div class="plat${os === you ? ' is-you' : ''}">
         <div class="plat__name">${icon(os)}${OS[os].name}${os === you ? '<span class="plat__you">Your system</span>' : ''}</div>
         <p class="plat__need">${OS[os].need}</p>
@@ -381,7 +392,7 @@ body { background: #0c0d10; }
 
   /* the iPhone beta lives in its own ios-vX.Y.Z-beta pre-release (only an .ipa); it never counts as a version of the row list above */
   let ios = null;
-  const SOURCE = 'https://alnyz.github.io/spotifry/ios/source.json';
+  const SOURCE = 'https://spotifry.alnyz.space/ios/source.json';
   function iosCard() {
     const f = ios && ios.f;
     const row = f ? `<div class="plat__files"><a class="file" href="${f.browser_download_url}" aria-label="Download iPhone beta, ${size(f.size)}"><span>${esc(ios.v)} · beta</span><small>${size(f.size)}</small>${arrow}</a></div>
@@ -417,14 +428,14 @@ body { background: #0c0d10; }
 
   /* releases.json is written by the site deploy on every release; GitHub's own list is the fallback (60 asks an hour per visitor) */
   const get = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-  get('releases.json').catch(() => get(`https://api.github.com/repos/${REPO}/releases?per_page=100`))
+  get('releases.json').catch(() => Promise.all([REPO, DESKTOP].map(r => get(`https://api.github.com/repos/${r}/releases?per_page=100`))).then(l => l.flat()))
     .then(rel => {
       const r = rel.filter(r => !r.draft && /^ios-v/.test(r.tag_name)).sort((a, b) => b.published_at.localeCompare(a.published_at))
         .find(r => (r.assets || []).some(a => a.name.endsWith('.ipa')));
       ios = r && { v: r.tag_name.replace(/^ios-v/, '').replace(/-beta$/, ''), f: r.assets.find(a => a.name.endsWith('.ipa')) };
       groups = group(rel);
       if (!groups.length) throw new Error('empty');
-      renderLatest(groups[0]); renderList();
+      renderLatest(); renderList();
       let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch {} if (h.startsWith('v-')) { open(h.slice(2)); document.getElementById(h)?.scrollIntoView(); }
     })
     .catch(() => {

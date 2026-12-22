@@ -8,13 +8,13 @@
       "developerName": "Alnyz",
       "subtitle": "Music from YouTube, no ads",
       "localizedDescription": "Music from YouTube without ads or an account. Beta for iPhone.",
-      "iconURL": "https://raw.githubusercontent.com/Alnyz/spotifry/main/ios/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Spotifry/spotifry/main/ios/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
         {
           "version": "1.6.0",
           "date": "2026-12-09T17:12:37+00:00",
           "size": 10447152,
-          "downloadURL": "https://github.com/Alnyz/spotifry/releases/download/ios-v1.6.0-beta/Spotifry-1.6.0-beta-ios.ipa",
+          "downloadURL": "https://github.com/Spotifry/spotifry/releases/download/ios-v1.6.0-beta/Spotifry-1.6.0-beta-ios.ipa",
           "minOSVersion": "16.0"
         }
       ]

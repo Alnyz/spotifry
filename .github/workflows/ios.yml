@@ -142,7 +142,7 @@ jobs:
           This is a beta for iPhone. It can have bugs.
 
           1. Install AltStore, SideStore or Sideloadly on your iPhone or computer (see the README for which one fits you).
-          2. In AltStore or SideStore, add this source address: https://alnyz.github.io/spotifry/ios/source.json (or open the .ipa file with the app).
+          2. In AltStore or SideStore, add this source address: https://spotifry.alnyz.space/ios/source.json (or open the .ipa file with the app).
           3. A free Apple ID needs a refresh every 7 days, and allows 3 apps at a time.
           EOF
           # a run that failed after this step can be run again: the files of the existing pre-release are replaced

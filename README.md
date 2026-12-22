@@ -6,7 +6,7 @@
 [![Android 7 or newer, iPhone beta](https://img.shields.io/badge/Android%207%2B%20%C2%B7%20iPhone%20beta-FF8A3D?style=for-the-badge&labelColor=2B1408)](#download)
 [![GPL-3.0 license](https://img.shields.io/badge/license-GPL--3.0-FF8A3D?style=for-the-badge&labelColor=2B1408)](LICENSE)
 
-[**Website**](https://alnyz.github.io/spotifry/) · [**Download**](#download) · [**Features**](#features) · [**Disclaimer**](#disclaimer) · [**Build**](#build) · [**Discord**](https://discord.gg/HXEdru9u2y)
+[**Website**](https://spotifry.alnyz.space/) · [**Download**](#download) · [**Features**](#features) · [**Disclaimer**](#disclaimer) · [**Build**](#build) · [**Discord**](https://discord.gg/HXEdru9u2y)
 
 </div>
 
@@ -67,7 +67,7 @@ Spotifry is not on the App Store yet. The beta is a file ending in `.ipa`, and y
 - **Sideloadly** (Windows or Mac) installs a file you pick.
 
 1. Install one of these helper apps and follow its own setup.
-2. In AltStore or SideStore, add the source `https://alnyz.github.io/spotifry/ios/source.json`. Spotifry then shows up in its list and updates by itself. With Sideloadly, download `Spotifry-x.y.z-beta-ios.ipa` from the iPhone (beta) release on [Releases](../../releases) and pick it in the app.
+2. In AltStore or SideStore, add the source `https://spotifry.alnyz.space/ios/source.json`. Spotifry then shows up in its list and updates by itself. With Sideloadly, download `Spotifry-x.y.z-beta-ios.ipa` from the iPhone (beta) release on [Releases](../../releases) and pick it in the app.
 3. Sign in with your Apple ID in the helper app. A free Apple ID is enough.
 
 What to expect with a free Apple ID:
